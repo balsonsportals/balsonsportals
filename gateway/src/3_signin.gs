@@ -237,9 +237,11 @@ function endSeat_(b, me) {
 }
 
 function config_(seat) {
-  const set = {};
-  rows_('Settings').forEach(function (r) { set[r.name] = r.value; });
-  const c = { environment: ENVIRONMENT, gateway: D.VERSION, idleMinutes: Math.max(2, Math.min(120, Number(set.idleMinutes) || 15)), offlineHours: OFFLINE_HOURS[seat] };
-  if (seat === 'admin') { const id = json_('FOLDERS', {}).root; c.vaultLink = id ? 'https://drive.google.com/drive/folders/' + id : ''; }
+  const c = { environment: ENVIRONMENT, gateway: D.VERSION, idleMinutes: idleMinutes_(), offlineHours: OFFLINE_HOURS[seat], letterhead: LETTERHEAD };
+  if (seat === 'admin') {
+    const ids = json_('FOLDERS', {}), link = function (k) { return ids[k] ? 'https://drive.google.com/drive/folders/' + ids[k] : ''; };
+    c.vaultLink = link('root'); c.vaults = {};
+    D.DEPARTMENTS.forEach(function (d) { c.vaults[d] = link(d); });
+  }
   return c;
 }

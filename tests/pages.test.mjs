@@ -1,51 +1,16 @@
-/* The page in a real Chrome, with the Google stand-in behind it. */
+/* The shared parts in a real Chrome, on the device check page, with the Google stand-in behind it. */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
-import { chromium } from 'playwright';
-import { assemble } from '../tools/assemble.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createGoogle, readyGoogle } from './google-emulator.mjs';
+import * as W from './browser.mjs';
 
-const GATEWAY = 'https://script.google.com/macros/s/TEST-ADDRESS/exec';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
-async function serve() {
-  const dir = mkdtempSync(join(tmpdir(), 'site-'));
-  assemble('TEST', dir, GATEWAY);
-  const server = http.createServer((q, s) => { const p = join(dir, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!existsSync(p)) { s.writeHead(404).end(); return; } s.writeHead(200, { 'content-type': TYPES[extname(p)] || 'text/plain', 'cache-control': 'no-store' }).end(readFileSync(p)); });
-  await new Promise(ok => server.listen(0, ok));
-  return { dir, server, base: `http://localhost:${server.address().port}/` };
-}
+const { signIn, open, msg } = W;
 let main, site, base, browser;
-before(async () => {
-  main = await serve(); site = main.dir; base = main.base;
-  browser = await chromium.launch(existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {});
-});
+before(async () => { main = await W.serve(); site = main.dir; base = main.base + 'check.html'; browser = await W.startBrowser(); });
 after(async () => { await browser.close(); main.server.close(); main.server.closeAllConnections(); });
-
-/** One device: its own storage, with a switch for the connection to Google. */
-async function device(g, options = {}, address = base) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options }), d = { ctx, online: true, dropReplies: 0, errors: [], outside: [], sent: 0 };
-  await ctx.route(/^https?:\/\/(?!localhost)/, async r => {
-    if (r.request().url() !== GATEWAY) { d.outside.push(r.request().url()); return r.abort(); }
-    if (d.hold) { const wait = d.hold; d.hold = null; await wait; return r.abort(); }
-    if (!d.online) return r.abort();
-    d.sent++;
-    const reply = g.post(r.request().postData());
-    if (d.dropReplies > 0 && /"action":"save"/.test(r.request().postData())) { d.dropReplies--; return r.abort(); }
-    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(reply) });
-  });
-  d.page = async () => { const p = await ctx.newPage(); p.on('pageerror', e => d.errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) d.errors.push(m.text()); }); await p.goto(address); return p; };
-  d.net = async on => { d.online = on; await ctx.setOffline(!on); };
-  return d;
-}
-async function signIn(p, g, seat, pin = g.pins[seat], name = 'Test ' + seat) {
-  await p.fill('#in-user', seat === 'admin' ? 'chief' : seat + '.desk'); await p.fill('#in-pin', pin); await p.fill('#in-name', name); await p.click('#bp-gate [type=submit]');
-}
-const open = p => p.waitForSelector('#bp-bar');
-const msg = p => p.waitForFunction(() => { const m = document.querySelector('#bp-gate .bp-msg'); return m && m.className === 'bp-msg' && m.textContent; }).then(h => h.jsonValue());
+const device = (g, options, address = base) => W.device(browser, g, address, options);
 async function addVisitor(p, name) { await p.fill('#v-name', name); await p.fill('#v-host', 'Test Host'); await p.click('#visitor [type=submit]'); await p.waitForFunction(() => document.querySelector('#v-name').value === ''); }
 const stored = p => p.evaluate(async () => { const B = window.BALSONS; const all = await B.storage.tx('queue', 'readonly', s => s.getAll()); return all.length; });
 
@@ -228,8 +193,8 @@ test('The connection comes back while an attempt is still failing: the entry goe
 });
 
 test('R-HO-04 a new version is offered and does not reload by itself', async () => {
-  const update = await serve();
-  const g = readyGoogle(), d = await device(g, {}, update.base), p = await d.page();
+  const update = await W.serve();
+  const g = readyGoogle(), d = await device(g, {}, update.base + 'check.html'), p = await d.page();
   await signIn(p, g, 'gate'); await open(p); await p.waitForFunction(() => document.querySelector('#t0 .ok'), null, { timeout: 30000 });
   await p.fill('#v-name', 'Typing');
   const old = await p.evaluate(() => window.BALSONS_CONFIG.version);

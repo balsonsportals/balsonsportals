@@ -1,0 +1,7 @@
+/* BALSONS v2027 360° Dossier */
+.ad-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-chips button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: 600 14px var(--font); cursor: pointer; } .ad-chips button:hover { background: var(--teal-50); }
+.ad-chips b { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; } .ad-chips [aria-pressed="true"] { background: var(--teal-900); border-color: var(--teal-900); color: #fff; } .ad-chips [aria-pressed="true"] b { color: #CFE7EC; }
+.ad-alerts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.ad-dhead + p { margin: 6px 0 12px; } .ad-dbtn { margin-bottom: 14px; }
+.bp-win .ad-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin-bottom: 6px; }

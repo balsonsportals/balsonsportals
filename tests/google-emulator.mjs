@@ -6,6 +6,9 @@ import crypto from 'node:crypto';
 import { buildGateway } from '../tools/build-gateway.mjs';
 
 export const OWNER = 'owner@example.com';
+/* Invented company details, in the form of the private letterhead file. */
+export const LETTERHEAD = { company: 'SAMPLE HEAVY LIFT PVT. LTD.', shortName: 'SAMPLE HEAVY LIFT', tagline: 'Sample services', address: ['Sample street 1,', 'Sample town'], phones: '000 111', email: 'office@example.com', website: 'www.example.com', motto: 'Sample motto', signatory: 'SAMPLE SIGNATORY',
+  special: [['Sample lifting'], ['Sample logistics']], sectors: 'Sample sectors.', from: { name: 'Sample Sender', address: 'Sender road', gstin: '' }, to: { name: 'Sample Client', address: 'Client road', gstin: '' }, note: 'Sample note for job work.', site: 'JTRWF Project' };
 let ids = 0;
 const newId = p => p + '_' + String(++ids).padStart(6, '0') + '_' + crypto.randomBytes(8).toString('hex');
 const toSigned = buf => Array.from(buf, b => (b > 127 ? b - 256 : b));
@@ -65,7 +68,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     g.folders[f.id] = f; return f;
   };
   const makeFile = (name, parent, body) => {
-    const f = { id: newId('file'), name, parent, trashed: false, description: '', ...body, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
+    const f = { id: newId('file'), name, parent, trashed: false, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
       getParents: () => iter([f.parent]), moveTo(p) { f.parent = p; }, getMimeType: () => f.type, getSize: () => (f.bytes || []).length, setDescription(d) { f.description = d; }, getDescription: () => f.description,
       getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes }),
       makeCopy: (n, p) => makeFile(n, p, f.sheets ? { sheets: f.sheets.map(s => s.clone()) } : { bytes: f.bytes, type: f.type }) };
@@ -100,7 +103,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
       formatDate(d, zone, f) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new RealDate(d.getTime())).map(x => [x.type, x.value])); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute); },
       base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (bytes, type, name) => ({ bytes, type, name })
     },
-    DriveApp: { Access: { PRIVATE: 'PRIVATE' }, createFolder: n => makeFolder(n, rootFolder),
+    DriveApp: { Access: { PRIVATE: 'PRIVATE', ANYONE: 'ANYONE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, createFolder: n => makeFolder(n, rootFolder),
       getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },
       getStorageUsed: () => 1e9, getStorageLimit: () => 15e9 },
     SpreadsheetApp: { create: n => book(makeFile(n, rootFolder, { sheets: [new Sheet('Sheet1')] })), openById: id => { const f = g.files[id]; if (!f || !f.sheets) throw new Error('Document not found'); return guarded(book(f)); }, flush() {} },
@@ -109,12 +112,14 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
   g.context = vm.createContext(sandbox);
-  vm.runInContext(buildGateway(environment, OWNER), g.context, { filename: 'gateway.gs' });
+  vm.runInContext(buildGateway(environment, OWNER, LETTERHEAD), g.context, { filename: 'gateway.gs' });
   if (openTables) vm.runInContext(`OPEN_TABLES.length = 0; OPEN_TABLES.push(...${JSON.stringify(openTables)});`, g.context);
   g.run = code => { vm.runInContext('PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};', g.context); try { return vm.runInContext(code, g.context); } finally { g.locked = false; } };
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };
   g.sheet = (db, table) => g.files[g.props['DB_' + db]].sheets.find(s => s.name === table);
   g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
+  /** A file that is already in the Drive of the owner account. */
+  g.driveFile = (name, type, bytes = [1], sharing = 'PRIVATE') => Object.assign(makeFile(name, rootFolder, { bytes, type }), { sharing }).getUrl();
   g.setupCode = () => (g.logs.join('\n').match(/SETUP CODE: (\S+)/g) || []).pop()?.split(' ').pop();
   return g;
 }

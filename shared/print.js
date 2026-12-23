@@ -9,11 +9,8 @@
    * html: the document, with every value already passed through esc(). page: a CSS page size such as "A4 portrait" or "62mm 96mm".
    * plain: true leaves out the reference line, for layouts that already show it, such as the ID card.
    */
-  async function print(html, o) {
+  async function fill(f, html, o) {
     if (!o.reference) throw new Error('A print needs a reference.');
-    const f = document.createElement('iframe');
-    f.className = 'bp-print-frame'; f.title = 'Print'; f.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(f);
     const d = f.contentDocument, base = new URL('./', location.href).href;
     d.open();
     d.write('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' + esc(o.reference) + '</title><base href="' + esc(base) + '"><link rel="stylesheet" href="fonts/fonts.css"><style>' +
@@ -24,11 +21,33 @@
     await new Promise(ok => { if (d.readyState === 'complete') ok(); else f.onload = ok; });
     await d.fonts.ready;
     await Promise.all(Array.from(d.images, i => i.decode().catch(() => {})));
-    if (B.session.me()) B.session.note({ action: 'PRINT', record: o.reference, detail: o.title || 'Document' });
+  }
+  const noted = o => { if (B.session.me()) B.session.note({ action: 'PRINT', record: o.reference, detail: o.title || 'Document' }); };
+  async function print(html, o) {
+    const f = document.createElement('iframe');
+    f.className = 'bp-print-frame'; f.title = 'Print'; f.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(f);
+    await fill(f, html, o);
+    noted(o);
     if (o.preview) return f;
     f.contentWindow.focus(); f.contentWindow.print();
     setTimeout(() => f.remove(), 60000);                              // phones print after the call returns
     return f;
+  }
+  /** Shows the document in the element, made smaller to fit. Nothing is noted as printed until print() of the answer is called. */
+  async function preview(el, html, o) {
+    const f = document.createElement('iframe');
+    f.title = (o.title || 'Document') + ' ' + o.reference; el.replaceChildren(f);
+    await fill(f, html, o);
+    const d = f.contentDocument, edge = d.createElement('style'); edge.textContent = '@media screen { body { padding: 7mm; } }'; d.head.appendChild(edge);   // the paper's margin, on the screen only
+    const fit = () => {
+      if (!el.isConnected) { root.removeEventListener('resize', fit); return; }
+      const wide = Math.max(794, d.documentElement.scrollWidth), k = Math.min(1, el.clientWidth / wide);
+      f.style.cssText = 'border:0;display:block;transform-origin:0 0;width:' + wide + 'px;transform:scale(' + k + ')';
+      f.style.height = '0'; const high = d.body.scrollHeight + 24; f.style.height = high + 'px'; el.style.height = Math.ceil(high * k) + 'px';
+    };
+    fit(); root.addEventListener('resize', fit);
+    return { frame: f, print: () => { noted(o); f.contentWindow.focus(); f.contentWindow.print(); } };
   }
 
   /** One line for each record. A mark at the start keeps Hindi readable in Excel. Text that Excel would run as a formula gets an apostrophe. */
@@ -46,5 +65,5 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
-  B.paper = { esc: esc, when: when, print: print, csv: csv, download: download };
+  B.paper = { esc: esc, when: when, print: print, preview: preview, csv: csv, download: download };
 })(typeof self === 'object' ? self : globalThis);

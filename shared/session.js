@@ -157,6 +157,10 @@
   // ---- Idle time, shared by all open tabs
   function active(force) { const t = Date.now(); if (force || t - Number(localStorage.getItem(ACTIVE) || 0) > 5000) localStorage.setItem(ACTIVE, String(t)); }
   function idleFor() { return Date.now() - Number(localStorage.getItem(ACTIVE) || 0); }
+  /** Milliseconds until the portal locks by itself. */
+  const idleLeft = () => me && me.config ? Math.max(0, me.config.idleMinutes * 60000 - idleFor()) : 0;
+  /** Admin changed the idle time. It applies to a portal that is already open. */
+  function setIdle(minutes) { if (me && me.config && minutes >= 2 && minutes <= 120 && me.config.idleMinutes !== minutes) { me.config.idleMinutes = minutes; keepInTab(); emit('changed'); } }
   function watch() {
     ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(e => root.addEventListener(e, () => { if (me) active(); }, { passive: true, capture: true }));
     setInterval(() => {
@@ -173,5 +177,5 @@
   async function changeMode(mode, pin) { const r = await call('changeMode', { mode: mode, pin: pin }); me.mode = r.mode; keepInTab(); emit('changed'); }
 
   B.session = { me: () => me, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
-    changeOperator: changeOperator, changeMode: changeMode, note: noteForLater, sendEvents: sendEvents, connected: () => !!(me && me.token) };
+    changeOperator: changeOperator, changeMode: changeMode, note: noteForLater, idleLeft: idleLeft, setIdle: setIdle, sendEvents: sendEvents, connected: () => !!(me && me.token) };
 })(self);

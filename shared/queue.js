@@ -28,28 +28,36 @@
   function list(table) {
     const out = new Map(Array.from(tables[table] || [], ([k, v]) => [k, Object.assign({}, v)]));
     waiting.filter(q => q.kind === 'save' && q.table === table).forEach(q => {
-      const id = q.operation === 'create' ? q.code : q.recordId, r = Object.assign(out.get(id) || { recordId: id, version: 0 }, q.data);
+      const id = q.operation === 'create' ? q.code : q.recordId, r = Object.assign(out.get(id) || Object.assign({ recordId: id, version: 0, createdAt: q.at }, first(table)), q.data);
       if (q.operation === 'cancel') r.status = 'Cancelled';
       r[q.state === 'refused' ? '_refused' : '_waiting'] = true;
       out.set(id, r);
     });
     return Array.from(out.values());
   }
+  /** The values that a new record starts with, for example the status Active. */
+  const first = table => Object.fromEntries(D.TABLES[table].fields.filter(c => c.start !== undefined).map(c => [c.name, c.start]));
   const find = (table, name, value) => list(table).find(r => r[name] === value) || null;
+
+  /** Entries that a new record of this device must reach the gateway before, for example the worker before the medical record. */
+  const parents = q => q.kind !== 'save' ? [] : Object.entries(q.data || {}).filter(([k, v]) => typeof v === 'string' && v[0] === '@' && (D.field(q.table, k) || {}).link).map(e => e[1].slice(1));
 
   // ---- Adding entries
   const payload = q => { const p = Object.assign({}, q); ['n', 'code', 'kind', 'at', 'state', 'error'].forEach(k => delete p[k]); return p; };
   async function row(q) { return Object.assign({ seat: seat(), code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '', box: await S.seal(payload(q)) }, q.n ? { n: q.n } : {}); }
-  async function add(q) {
-    Object.assign(q, { at: new Date(X.now()).toISOString(), state: 'waiting', operator: X.me().operator });
-    const r = await row(q);
-    q.n = await S.tx('queue', 'readwrite', s => s.add(r));
-    waiting.push(q);
+  /** Keeps the entries on the device, all or none, and then sends them. */
+  async function add(list) {
+    const at = new Date(X.now()).toISOString();
+    list.forEach(q => Object.assign(q, { at: at, state: 'waiting', operator: X.me().operator }));
+    const rows = await Promise.all(list.map(row)), keys = [];
+    await S.tx('queue', 'readwrite', s => { rows.forEach((r, i) => { s.add(r).onsuccess = e => { keys[i] = e.target.result; }; }); });
+    list.forEach((q, i) => { q.n = keys[i]; waiting.push(q); });
     changed();
     await send();
-    const still = waiting.find(x => x.code === q.code);
-    if (still) return { state: still.state, code: q.code, error: still.error || lastError };
-    return Object.assign({ code: q.code }, results.get(q.code) || { state: 'saved' });
+    return list.map(q => {
+      const still = waiting.find(x => x.code === q.code);
+      return still ? { state: still.state, code: q.code, error: still.error || lastError } : Object.assign({ code: q.code }, results.get(q.code) || { state: 'saved' });
+    });
   }
   const results = new Map();                                           // answers of this visit, for the screen that is waiting for one
 
@@ -57,9 +65,12 @@
    * Saves one change. operation: create, update or cancel. The answer's state is saved, waiting, refused or clash.
    * Only "saved" means that the gateway has it.
    */
-  async function save(table, operation, data, more) {
+  const save = async (table, operation, data, more) => (await saveAll([[table, operation, data, more]]))[0];
+  /** Several entries that belong together, for example a challan and its items. list: [table, operation, data, more] for each. */
+  async function saveAll(list) { return add(list.map(x => entry(...x))); }
+  function entry(table, operation, data, more) {
     more = more || {};
-    const now = operation === 'create' ? {} : list(table).find(r => r.recordId === more.recordId);
+    const now = operation === 'create' ? {} : B.records.list(table).find(r => r.recordId === more.recordId);
     if (!now) throw X.fail('NOT_FOUND', 'That record is not on this device.');
     const clean = {};
     Object.keys(data || {}).forEach(k => { const c = D.field(table, k); if (!c) throw new Error('The field ' + k + ' is not in the dictionary.'); clean[k] = C.clean(c, data[k]); });
@@ -69,10 +80,10 @@
       const bad = C.validate(table, full, operation === 'create' ? undefined : Object.keys(clean));
       if (Object.keys(bad).length) throw X.fail('BAD_INPUT', Object.values(bad)[0], { fields: bad });
     } else if (String(more.reason || '').trim().length < 3) throw X.fail('BAD_INPUT', 'Give a reason for cancelling this record.');
-    return add({ kind: 'save', code: X.uid(), table: table, operation: operation, recordId: more.recordId || '', base: now.version || 0, data: clean, reason: more.reason || '' });
+    return { kind: 'save', code: more.code || X.uid(), table: table, operation: operation, recordId: more.recordId || '', base: now.version || 0, data: clean, reason: more.reason || '' };
   }
   /** file: a data URL. info: folder, title, reference, category, expiry, note, or kind "signOff" with signer, signerRole and summary. */
-  function upload(file, info) { return add({ kind: 'upload', code: X.uid(), file: file, info: info }); }
+  async function upload(file, info) { return (await add([{ kind: 'upload', code: X.uid(), file: file, info: info }]))[0]; }
 
   // ---- Sending, in order. One tab sends at a time.
   function send() {
@@ -90,7 +101,8 @@
       for (;;) {
         // A change waits while an earlier change of the same record was refused.
         const stuck = new Set(waiting.filter(q => q.state === 'refused' && q.kind === 'save').map(q => q.operation === 'create' ? q.code : q.recordId));
-        const ready = waiting.filter(q => q.state === 'waiting' && !(q.kind === 'save' && stuck.has(q.recordId)));
+        for (let n = -1; n !== stuck.size;) { n = stuck.size; waiting.forEach(q => { if (parents(q).some(c => stuck.has(c))) stuck.add(q.operation === 'create' ? q.code : q.recordId); }); }
+        const ready = waiting.filter(q => q.state === 'waiting' && !(q.kind === 'save' && (stuck.has(q.recordId) || stuck.has(q.code))));
         if (!ready.length) break;
         if (ready[0].kind === 'upload') await sendFile(ready[0]);
         else { const next = ready.findIndex(q => q.kind !== 'save'); await sendEntries(ready.slice(0, Math.min(BATCH, next === -1 ? BATCH : next))); }
@@ -127,13 +139,20 @@
     // Later waiting changes of this record now build on the version that was just confirmed.
     const follow = a.state === 'clash' ? [] : waiting.filter(x => x.kind === 'save' && x.recordId && x.recordId === id && x.code !== q.code);
     follow.forEach(x => { x.base = a.version; });
+    // Other records that the gateway changed because of this entry, for example the stock after an issue.
+    const also = await Promise.all((a.also || []).map(async o => {
+      waiting.filter(x => x.kind === 'save' && x.recordId === o.recordId && x.base === o.from && x.code !== q.code).forEach(x => { x.base = o.record.version; if (!follow.includes(x)) follow.push(x); });
+      return [o.table, o.record, await S.seal(o.record)];
+    }));
     const rows = await Promise.all(follow.map(row)), mine = seat();
     await S.tx(['records', 'queue'], 'readwrite', (recs, queue) => {
       if (box) recs.put({ table: q.table, box: box }, [mine, q.table, id]);
+      also.forEach(([t, r, b]) => recs.put({ table: t, box: b }, [mine, t, r.recordId]));
       rows.forEach(x => queue.put(x));
       queue.delete(q.n);
     });
     if (a.record) put(q.table, a.record);
+    also.forEach(([t, r]) => put(t, r));
     waiting = waiting.filter(x => x.code !== q.code);
     results.set(q.code, { state: a.state === 'already' ? 'saved' : a.state, key: a.key, record: a.record });
     if (a.state === 'clash') X.emit('clash', a);
@@ -152,12 +171,14 @@
     await S.tx('queue', 'readwrite', s => { s.put(r); });
     await send();
   }
-  /** Only a person can remove an entry that was never sent. It is written to the audit log. */
-  async function remove(code) {
+  /** Only a person can remove an entry that was never sent. It is written to the audit log. quiet: the form that made the entry is still open and shows why it was refused. */
+  async function remove(code, quiet) {
     const q = waiting.find(x => x.code === code);
-    await X.note({ action: 'WAITING_ENTRY_REMOVED', record: q.table || 'file', detail: (q.operation || 'upload') + ' made at ' + q.at + (q.error ? ', refused: ' + q.error : '') });
+    if (!q) return;
+    if (!quiet) await X.note({ action: 'WAITING_ENTRY_REMOVED', record: q.table || 'file', detail: (q.operation || 'upload') + ' made at ' + q.at + (q.error ? ', refused: ' + q.error : '') });
     await S.tx('queue', 'readwrite', s => { s.delete(q.n); });
     waiting = waiting.filter(x => x.code !== code);
+    for (const x of waiting.filter(x => parents(x).includes(code) || (q.operation === 'create' && x.kind === 'save' && x.recordId === code))) await remove(x.code, quiet);
     changed();
   }
 
@@ -167,7 +188,7 @@
     const mine = seat(), kept = await S.get('since:' + mine) || { since: {}, epochs: {} };
     let r;
     do {
-      r = await X.call('changes', { since: kept.since, epochs: kept.epochs });
+      r = await X.call('changes', { since: kept.since, epochs: kept.epochs, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
       if (!X.me() || seat() !== mine) return;
       const boxes = await Promise.all(r.rows.map(async ([t, rec]) => [t, rec.recordId, await S.seal(rec)]));
       const old = Object.keys(D.TABLES).filter(t => r.reset.includes(D.TABLES[t].db));
@@ -182,6 +203,7 @@
     } while (r.more);
     lastSync = kept.at;
     B.records.clashCount = r.clashes;
+    X.setIdle(r.idleMinutes);
     changed();
   }
   /** Send first, then receive. Returns true when both were confirmed. */
@@ -189,6 +211,21 @@
     await send();
     if (lastError) return false;
     try { await receive(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { changed(); }
+  }
+  /** Loads every record again from the gateway. What is still waiting to be sent stays. */
+  async function reload() {
+    if (!X.connected()) throw X.fail('OFFLINE', 'There is no connection. Nothing was changed on this device.');
+    const mine = seat(), kept = await S.get('since:' + mine) || {}, old = tables;
+    await S.set('since:' + mine, { since: {}, epochs: {}, at: kept.at });
+    tables = {};
+    if (await sync()) {                                               // a copy of a record that the gateway no longer sends is removed
+      const keep = new Set(Object.entries(tables).flatMap(([t, m]) => Array.from(m.keys(), k => t + ' ' + k)));
+      await S.tx('records', 'readwrite', s => { Object.entries(old).forEach(([t, m]) => m.forEach((v, k) => { if (!keep.has(t + ' ' + k)) s.delete([mine, t, k]); })); });
+      return true;
+    }
+    Object.entries(old).forEach(([t, m]) => m.forEach((v, k) => { if (!(tables[t] && tables[t].has(k))) put(t, v); }));
+    changed();
+    return false;
   }
   function watch() {
     root.addEventListener('online', () => { if (X.me()) sync(); });
@@ -213,5 +250,5 @@
     return S.tx('kv', 'readwrite', s => new Promise(ok => { s.get(key).onsuccess = ev => { const l = ev.target.result || [], n = l.shift() || ''; s.put(l, key); ok(n); }; }));
   }
 
-  B.records = { load: load, clear: clear, list: list, find: find, save: save, upload: upload, send: send, sync: sync, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, clashCount: 0 };
+  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, clashCount: 0 };
 })(self);

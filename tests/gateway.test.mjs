@@ -334,7 +334,7 @@ test('R-GT-05, R-GT-06 challan numbers follow the April to March year and can be
   g.run("C.todayIndia = function () { return '2027-03-31'; }");
   const r = g.as('gate', 'reserveNumbers', { series: 'CHL', count: 20 });
   assert.equal(r.numbers.length, 20); assert.equal(r.numbers[0], 'BHLS-CHL-26-27-0001');
-  const challan = ref => entry('Challans', 'create', { ref, date: '2027-03-31', type: 'Returnable' });
+  const challan = ref => entry('Challans', 'create', { ref, date: '2027-03-31', type: 'Returnable', expectedBack: '2027-05-31' });
   assert.equal(saveOne(g, 'gate', challan('BHLS-CHL-26-27-0003')).key, 'BHLS-CHL-26-27-0003');
   assert.equal(saveOne(g, 'gate', challan('BHLS-CHL-26-27-0003')).reason, 'IN_USE');
   assert.equal(saveOne(g, 'gate', challan('BHLS-CHL-26-27-0099')).reason, 'BAD_NUMBER');
@@ -371,7 +371,7 @@ test('R-SH-11 formula-like and tag-like text stays plain text', () => {
 
 test('R-ST-02 TBD is kept as TBD and is never 0', () => {
   const g = readyGoogle({ openTables: ['Tools'] });
-  const tool = qty => ({ itemId: 'T-' + code().slice(0, 8), category: 'Test', name: 'Item', uom: 'EA', qty });
+  const tool = qty => ({ category: 'Safety & PPE', name: 'Item', uom: 'EA', qty });
   const make = q => saveOne(g, 'store', entry('Tools', 'create', tool(q)));
   assert.equal(make('tbd').record.qty, 'TBD'); assert.equal(make('').record.qty, 'TBD'); assert.equal(make(0).record.qty, 0); assert.equal(make('12').record.qty, 12);
   assert.equal(make(-1).state, 'refused'); assert.equal(make('many').state, 'refused'); assert.equal(make(1.5).state, 'refused');

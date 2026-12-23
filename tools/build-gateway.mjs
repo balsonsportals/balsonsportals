@@ -1,12 +1,12 @@
-/* Joins the dictionary, the checks and the four gateway parts into the one file that is pasted into Apps Script.
- * Use: node tools/build-gateway.mjs TEST|LIVE owner@example.com outputFile
- * The owner's address is given here and is not written in the public repository. */
+/* Joins the dictionary, the checks and the five gateway parts into the one file that is pasted into Apps Script.
+ * Use: node tools/build-gateway.mjs TEST|LIVE owner@example.com outputFile letterheadFile
+ * The owner's address and the company letterhead are given here and are not written in the public repository. */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const home = join(dirname(fileURLToPath(import.meta.url)), '..');
-export function buildGateway(environment, owner) {
+export function buildGateway(environment, owner, letterhead = null) {
   if (!['TEST', 'LIVE'].includes(environment)) throw new Error('Say TEST or LIVE.');
   if (!/^[\w.+-]+@[\w.-]+$/.test(owner || '')) throw new Error('Give the Google address that will own this environment.');
   const read = f => readFileSync(join(home, f), 'utf8');
@@ -28,14 +28,17 @@ export function buildGateway(environment, owner) {
  */
 const ENVIRONMENT = '${environment}';
 const OWNER_EMAIL = '${owner.toLowerCase()}';
+/* Company details for the printed documents. */
+const LETTERHEAD = ${JSON.stringify(letterhead)};
 `,
     read('shared/dictionary.js'), read('shared/checks.js'),
-    ...['1_setup', '2_data', '3_signin', '4_web'].map(n => read(`gateway/src/${n}.gs`))
+    ...['1_setup', '2_data', '3_signin', '4_web', '5_rules'].map(n => read(`gateway/src/${n}.gs`))
   ].join('\n');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , environment, owner, out] = process.argv;
-  const text = buildGateway(environment, owner);
+  const [, , environment, owner, out, letterhead] = process.argv;
+  if (!letterhead) throw new Error('Give the file with the company letterhead, so that the printed documents are complete.');
+  const text = buildGateway(environment, owner, JSON.parse(readFileSync(letterhead, 'utf8')));
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, text);
   console.log(`${out}: ${Math.round(text.length / 1024)} KB`);

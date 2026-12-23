@@ -1,0 +1,183 @@
+/* BALSONS v2027 editing parts for every portal: fields made from the dictionary, a window for a full record,
+ * editing in the row, cancelling with a reason, the change history and lists that turn into cards on a phone. */
+(function (root) {
+  'use strict';
+  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
+  const esc = B.paper.esc, when = B.paper.when, $ = U.$;
+  const tag = (kind, text) => '<span class="bp-tag ' + kind + '">' + esc(text) + '</span>';
+  const localTime = iso => iso ? new Date(Date.parse(iso) + 19800000).toISOString().slice(0, 16) : '';
+  const isoTime = local => local ? new Date(local + ':00+05:30').toISOString() : '';
+  const nowLocal = () => localTime(new Date(X.now()).toISOString());
+  /** The value as a person reads it. */
+  function show(table, name, v) {
+    const f = D.field(table, name);
+    if (v === '' || v === undefined || v === null) return '';
+    if (f.type === 'b') return v ? 'Yes' : 'No';
+    if (f.type === 'd') return B.docs.dmy(v);
+    if (f.type === 't') return when(v);
+    if (f.type === 'm') return Number(v).toLocaleString('en-IN');
+    if (f.type === 'j') return typeof v === 'object' ? Object.values(v).filter(x => typeof x !== 'object').join(', ') : String(v);
+    return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
+  }
+  /** Where the record is now: nothing when the gateway has it. */
+  const state = r => r._refused ? ' ' + tag('bad', 'Not accepted') : r._waiting ? ' ' + tag('warn', 'Waiting to send') : '';
+
+  // ---------------------------------------------------------------- Fields
+  /** o: label, options, value, required, list (suggestions), hint, id */
+  function input(table, name, o) {
+    o = o || {};
+    const f = D.field(table, name), id = o.id || 'f-' + name, v = o.value === undefined ? '' : o.value, need = o.required === undefined ? !!f.req : o.required;
+    const same = ' id="' + id + '" name="' + name + '"' + (need ? ' required' : '') + ' aria-describedby="' + id + '-m"';
+    const options = o.options || (f.one ? (need ? [] : [['', 'Not set']]).concat(f.one.filter(x => x !== 'Cancelled')) : f.type === 'b' ? [['', 'No'], ['YES', 'Yes']] : null);
+    let html;
+    if (options) html = '<select' + same + '>' + options.map(x => { const p = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(p[0]) + '"' + (String(p[0]) === String(v === true ? 'YES' : v) ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select>';
+    else if (f.type === 'l') html = '<textarea' + same + ' rows="2" maxlength="2000">' + esc(v) + '</textarea>';
+    else {
+      const type = f.type === 'd' ? 'date' : f.type === 't' ? 'datetime-local' : f.check === 'mobile' ? 'tel' : f.check === 'month' ? 'month' : 'text', num = ['n', 'm', 'q'].includes(f.type);
+      html = '<input' + same + ' type="' + type + '" value="' + esc(f.type === 't' ? localTime(v) : v) + '" autocomplete="off"' + (num ? ' inputmode="' + (f.type === 'q' ? 'text' : 'decimal') + '"' : '') + (type === 'text' ? ' maxlength="300"' : '') + (o.list ? ' list="' + id + '-l"' : '') + (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + '>' +
+        (o.list ? '<datalist id="' + id + '-l">' + o.list.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' : '');
+    }
+    return '<div class="bp-field"' + (o.wide ? ' style="grid-column:1/-1"' : '') + '><label for="' + id + '">' + esc(o.label || f.heading) + (need ? ' <span class="bp-need" aria-hidden="true">*</span>' : '') + '</label>' + html + (o.hint ? '<small>' + esc(o.hint) + '</small>' : '') + '<small class="bp-bad" id="' + id + '-m"></small></div>';
+  }
+  /** The typed values of these fields, in the form that is stored. */
+  function read(box, table, names) {
+    const out = {};
+    names.forEach(n => { const el = box.querySelector('[name="' + n + '"]'); if (!el) return; const f = D.field(table, n); out[n] = C.clean(f, f.type === 't' ? isoTime(el.value) : f.type === 'b' ? el.value === 'YES' : el.value); });
+    return out;
+  }
+  function mark(box, fields) {
+    box.querySelectorAll('.bp-bad').forEach(m => { m.textContent = ''; }); box.querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
+    Object.entries(fields || {}).forEach(([n, text], i) => { const el = box.querySelector('[name="' + n + '"]'); if (!el) return; el.setAttribute('aria-invalid', 'true'); const m = $(el.id + '-m'); if (m) m.textContent = text; if (!i) el.focus(); });
+  }
+  /** Saves entries. If the gateway refuses one, nothing stays in the waiting list and the form that is still open shows why. */
+  async function send(list) {
+    const answers = await R.saveAll(list), bad = answers.find(a => a.state === 'refused');
+    if (!bad) return answers;
+    for (const a of answers.filter(a => a.state === 'refused' || (a.state === 'waiting' && answers[0].state === 'refused'))) await R.remove(a.code, true);
+    throw X.fail('BAD_INPUT', bad.error + (answers.some(a => a.state === 'saved') ? ' The entries before it were saved.' : ''));
+  }
+  /** Connects a form: checks, saves, empties it and says where the entry is now. o: box, build() returns the entries, what, done(answers) */
+  function form(el, o) {
+    U.onSubmit(el, el.querySelector('.bp-msg'), async () => {
+      mark(el);
+      try {
+        const a = await send(await o.build());
+        if (!o.keep) { el.reset(); if (o.after) o.after(); }
+        U.toast(U.outcome(a[0], o.what)); if (o.done) o.done(a);
+      } catch (e) { mark(el, e.fields); throw e; }
+    });
+  }
+
+  // ---------------------------------------------------------------- One record in a window
+  /**
+   * o: table, rec, title, groups: [[heading, [names]]], options: { name: settings for input() }, data: fixed values for a new record,
+   *    reason(changes): text of the question when a reason is needed, hidden: true shows a button for the private details, done(answer)
+   */
+  function record(o) {
+    const isNew = !o.rec, hidden = (o.rec || {})._hidden || [], opened = Object.assign({}, o.rec);
+    const draw = secret => {
+      const names = o.groups.flatMap(g => g[1]).filter(n => isNew || secret || !D.field(o.table, n).private || (hidden.length === 0 && !/\u2022/.test(opened[n] || '')));
+      const left = o.groups.flatMap(g => g[1]).length > names.length;
+      U.openWindow(o.title, '<form>' + o.groups.map(g => { const l = g[1].filter(n => names.includes(n)); return l.length ? '<h3 class="bp-group">' + esc(g[0]) + '</h3><div class="bp-two">' + l.map(n => input(o.table, n, Object.assign({ value: opened[n] === undefined ? (o.data || {})[n] : opened[n], id: 'w-' + n }, (o.options || {})[n]))).join('') + '</div>' : ''; }).join('') +
+        (left ? '<div class="bp-note">Contact, identity, bank and pay details are hidden. Opening them is written to the audit log. <button type="button" class="bp-link" id="w-open">Open private details</button></div>' : '') +
+        '<div class="bp-field" id="w-reason-box" hidden><label for="w-reason">Reason</label><input id="w-reason" maxlength="500"></div><div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn" type="submit">Save</button><button type="button" class="bp-btn soft" id="w-cancel">Cancel</button></div></form>', box => {
+        const el = box.querySelector('form');
+        $('w-cancel').onclick = () => U.closeWindow();
+        if (left) $('w-open').onclick = async () => { try { Object.assign(opened, (await X.call('reveal', { table: o.table, recordId: o.rec.recordId })).fields); draw(true); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
+        U.onSubmit(el, el.querySelector('.bp-msg'), async () => {
+          mark(el);
+          const typed = read(el, o.table, names), data = {};
+          Object.keys(typed).forEach(n => { if (isNew ? typed[n] !== '' : JSON.stringify(typed[n]) !== JSON.stringify(opened[n] === undefined ? '' : opened[n])) data[n] = typed[n]; });
+          if (!Object.keys(data).length) { U.closeWindow(true); U.toast('Nothing was changed.'); return; }
+          const ask = o.reason && o.reason(data), reason = $('w-reason').value.trim();
+          if (ask && reason.length < 3) { $('w-reason-box').hidden = false; $('w-reason-box').querySelector('label').textContent = ask; $('w-reason').focus(); throw X.fail('BAD_INPUT', 'Please give the reason.'); }
+          try {
+            const a = await send([[o.table, isNew ? 'create' : 'update', isNew ? Object.assign({}, o.data, data) : data, { recordId: (o.rec || {}).recordId, reason: reason }]]);
+            U.closeWindow(true); U.toast(U.outcome(a[0], o.what || 'The record')); if (o.done) o.done(a[0]);
+          } catch (e) { mark(el, e.fields); throw e; }
+        });
+      });
+    };
+    draw(false);
+  }
+  /** Asks one question before a step that cannot simply be undone. run(reason) */
+  function ask(title, text, button, run, o) {
+    o = o || {};
+    U.openWindow(title, '<form><p>' + esc(text) + '</p>' + (o.noReason ? '' : U.field('w-why', 'Reason', { max: 300, required: !o.optional })) + '<div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn' + (o.calm ? '' : ' danger') + '" type="submit">' + esc(button) + '</button><button type="button" class="bp-btn soft" id="w-no">Go back</button></div></form>', box => {
+      $('w-no').onclick = () => U.closeWindow(true);
+      U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const m = await run($('w-why') ? U.val('w-why') : ''); U.closeWindow(true); if (m) U.toast(m); });
+    });
+  }
+  function cancel(table, rec, what) {
+    const id = rec[D.TABLES[table].key] || 'this entry';
+    ask('Cancel ' + id, what || 'The record leaves the working lists. It stays in the log with your reason, and its number is not used again.', 'Cancel the record', async why => U.outcome((await send([[table, 'cancel', {}, { recordId: rec.recordId, reason: why }]]))[0], 'The cancellation'));
+  }
+  async function history(table, rec) {
+    U.openWindow('History of ' + (rec[D.TABLES[table].key] || 'this record'), '<p class="bp-muted">Loading\u2026</p>', async box => {
+      try {
+        const list = (await X.call('history', { table: table, recordId: rec.recordId })).history.reverse(), text = (n, v) => v === '' || v === undefined || v === null ? '(empty)' : D.field(table, n) && !/^\(|\u2022/.test(v) ? show(table, n, v) : String(v);
+        if (!box.isConnected) return;
+        box.innerHTML = '<ul class="bp-list">' + list.map(h => '<li><b>' + esc({ create: 'Created', update: 'Changed', cancel: 'Cancelled' }[h.operation]) + '</b> by ' + esc(h.operator) + ' (' + esc(D.LABEL[h.seat] || h.seat) + '), ' + esc(when(h.madeAt)) + (h.reason ? '<br>Reason: ' + esc(h.reason) : '') + (h.operation === 'update' ? Object.entries(h.changes).filter(e => Array.isArray(e[1]) || e[1] === '(private)').map(([n, c]) => '<br><span class="bp-muted">' + esc((D.field(table, n) || {}).heading || n) + ':</span> ' + (Array.isArray(c) ? esc(text(n, c[0])) + ' \u2192 <b>' + esc(text(n, c[1])) + '</b>' : 'private detail changed')).join('') : '') + '</li>').join('') + '</ul>';
+      } catch (e) { if (box.isConnected) box.innerHTML = '<div class="bp-note warn">' + esc(e.code === 'OFFLINE' ? 'The history opens only with internet.' : e.message) + '</div>'; }
+    });
+  }
+
+  // ---------------------------------------------------------------- Lists
+  /**
+   * o: table, rows, empty, page, cols: [{ name, label, html(rec), edit: true or settings for input(), num }], actions(rec): [[label, run, kind]], pick: Set of chosen record codes
+   * A cell with edit is changed in the row: click or press Enter, type, Enter saves, Escape leaves it as it was.
+   */
+  function grid(el, o) {
+    if (el.querySelector('.bp-editing')) return;                       // never redraw under a person who is typing
+    const max = Number(el.dataset.max) || o.page || 25, rows = o.rows.slice(0, max);
+    const label = c => c.label || D.field(o.table, c.name).heading;
+    const cell = (r, c) => c.html ? c.html(r) : esc(show(o.table, c.name, r[c.name]));
+    el.innerHTML = !o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
+      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick"><input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '></td>' : '') + o.cols.map((c, k) => { const html = cell(r, c) || '<span class="bp-muted">\u2014</span>'; return '<td data-label="' + esc(label(c)) + '"' + (c.num ? ' class="num"' : '') + '>' + (c.edit && r.status !== 'Cancelled' && !r._refused ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
+        (o.actions ? '<td class="act">' + o.actions(r).map((a, k) => '<button type="button" class="bp-mini' + (a[2] ? ' ' + a[2] : '') + '" data-a="' + k + '">' + esc(a[0]) + '</button>').join('') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
+      (o.rows.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + o.rows.length + ')</button>' : '');
+    el.onclick = e => {
+      if (e.target.closest('[data-more]')) { el.dataset.max = max + 50; grid(el, o); return; }
+      const b = e.target.closest('button'), tr = e.target.closest('tr[data-i]');
+      if (!b || !tr) return;
+      const r = rows[tr.dataset.i];
+      if (b.dataset.a !== undefined) o.actions(r)[b.dataset.a][1](r, b);
+      else if (b.dataset.k !== undefined) editCell(el, b, r, o, o.cols[b.dataset.k]);
+    };
+    if (o.pick) el.onchange = e => { const tr = e.target.closest('tr[data-i]'); if (!tr || e.target.type !== 'checkbox') return; const id = rows[tr.dataset.i].recordId; if (e.target.checked) o.pick.add(id); else o.pick.delete(id); if (o.picked) o.picked(); };
+  }
+  function editCell(el, b, r, o, c) {
+    if (el.querySelector('.bp-editing')) return;
+    const td = b.parentElement, before = td.innerHTML, holder = document.createElement('div'); let over = false;
+    holder.className = 'bp-editing';
+    holder.innerHTML = input(o.table, c.name, Object.assign({ value: r[c.name], id: 'c-' + c.name, required: false }, c.edit === true ? {} : c.edit));
+    holder.querySelector('label').className = 'bp-hide';
+    td.replaceChildren(holder);
+    const i = holder.querySelector('input, select, textarea'), msg = holder.querySelector('.bp-bad');
+    const leave = () => { over = true; td.innerHTML = before; const x = td.querySelector('button'); if (x) x.focus(); X.emit('records'); };
+    const save = async () => {
+      if (over) return;
+      const v = read(holder, o.table, [c.name])[c.name];
+      if (JSON.stringify(v) === JSON.stringify(r[c.name] === undefined ? '' : r[c.name])) { leave(); return; }
+      over = true; i.disabled = true; msg.textContent = ''; holder.insertAdjacentHTML('beforeend', '<span class="bp-muted">Saving\u2026</span>');
+      const go = async why => { const a = await send([[o.table, 'update', { [c.name]: v }, { recordId: r.recordId, reason: why }]]); holder.classList.remove('bp-editing'); U.toast(U.outcome(a[0], D.field(o.table, c.name).heading)); X.emit('records'); };
+      try {
+        const why = c.reason && c.reason(r, v);
+        if (why) { leave(); ask('Reason needed', why, 'Save', async t => { await go(t); }, { calm: true }); return; }
+        await go('');
+      } catch (e) { over = false; i.disabled = false; holder.querySelector('.bp-muted:last-child').remove(); msg.textContent = e.message; i.focus(); }
+    };
+    i.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } else if (e.key === 'Enter' && i.tagName !== 'TEXTAREA') { e.preventDefault(); save(); } };
+    i.onblur = () => { if (!i.disabled) save(); };
+    i.focus(); if (i.select) i.select();
+  }
+  /** Exports exactly the rows of a list. A private field is never in it. */
+  function csv(name, cols, rows) {
+    B.paper.download('BALSONS_' + name + '_' + C.todayIndia() + '.csv', B.paper.csv(cols.map(c => c[0]), rows.map(r => cols.map(c => c[1](r)))));
+    X.note({ action: 'EXPORT', record: name, detail: rows.length + ' rows' }); U.toast(rows.length + ' rows exported.');
+  }
+  const csvCols = (table, names) => names.map(n => [D.field(table, n).heading, r => r[n]]);
+  const matches = (text, ...values) => { const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean), all = values.join(' ').toLowerCase(); return words.every(w => all.includes(w)); };
+
+  B.work = { input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime };
+})(self);

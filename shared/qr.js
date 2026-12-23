@@ -48,6 +48,9 @@
     new root.QRCode(el, { text: value, width: size || 160, height: size || 160, correctLevel: root.QRCode.CorrectLevel.M });
   }
 
+  /** The code as a picture for a printed document. */
+  function image(value, size) { const el = document.createElement('div'); draw(el, value, size || 200); return el.querySelector('canvas').toDataURL('image/png'); }
+
   let loading = null;
   function library() {
     if (root.Html5Qrcode) return Promise.resolve();
@@ -90,6 +93,6 @@
     await h.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => { if (!done) { stop(); found(t); } }, () => {});
     return stop;
   }
-  B.qr = { text: text, read: read, draw: draw, fromImage: fromImage, camera: camera };
+  B.qr = { text: text, read: read, draw: draw, image: image, fromImage: fromImage, camera: camera };
   if (typeof module === 'object' && module.exports) module.exports = B.qr;
 })(typeof self === 'object' ? self : globalThis);

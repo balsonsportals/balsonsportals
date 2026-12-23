@@ -1,0 +1,278 @@
+// ===========================================================================
+// PART 5. Rules of each kind of record, and what one entry changes in another record
+// ===========================================================================
+/* check(c) runs before an entry is saved. It may refuse the entry, or fill fields that only the server may fill.
+ * after(c) runs when the entry is saved. It changes the records that depend on it, for example the stock after an issue.
+ * c = { operation, rec: the stored record (null for a new one), data, me, reason, code, at, codes, also } */
+const RULES = {
+  Employees: { check: checkEmployee_ }, Compliance: { check: checkCompliance_ },
+  Tools: { check: checkTool_ }, Loans: { check: checkLoan_, after: afterLoan_ }, Gate_Acceptance: { check: checkAcceptance_, after: afterAcceptance_ },
+  Material_Inward: { check: checkMaterial_, after: afterMaterial_ }, Material_Outward: { check: checkMaterial_ },
+  Challans: { check: checkChallan_ }, Challan_Items: { check: checkChallanItem_ },
+  Vault_Documents: { check: checkDocument_ }, Rate_Table: { check: checkRate_ }, Settings: { check: checkSetting_, after: afterSetting_ }
+};
+const SETTINGS = { idleMinutes: [function (v) { return /^\d+$/.test(v) && Number(v) >= 2 && Number(v) <= 120; }, 'The idle time must be 2 to 120 minutes.'] };
+const CONTRACT_BLANK = ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'bata', 'bank', 'account', 'ifsc'];
+
+function refuse_(message, code) { throw fail_(code || 'NOT_ALLOWED', message); }
+/** The record as it will be after the change. */
+function next_(c) { return Object.assign({}, c.rec || {}, c.data); }
+function live_(table, name, value) { return rows_(table).filter(function (r) { return r[name] === value && r.status !== 'Cancelled'; }); }
+function known_(table, value, what) {
+  const r = value ? live_(table, D.TABLES[table].key, value)[0] : null;
+  if (!r) refuse_(what + ' ' + text_(value, 60) + ' was not found.', 'BAD_INPUT');
+  return r;
+}
+function fixed_(c, names, message) { names.forEach(function (n) { if (c.rec && c.data[n] !== undefined && c.data[n] !== c.rec[n]) refuse_(message || D.field(c.table, n).heading + ' cannot be changed. Cancel this record and enter it again.'); }); }
+function serverOnly_(c, names) { names.forEach(function (n) { if (c.data[n] !== undefined && c.data[n] !== '' && c.data[n] !== (c.rec || {})[n]) refuse_(D.field(c.table, n).heading + ' is filled by the system.', 'BAD_INPUT'); delete c.data[n]; }); }
+function round_(n) { return Math.round(n * 1000) / 1000; }
+
+/** An entry that was made offline can point to a record that was made just before it: '@' and the code of that record. */
+function resolveLinks_(t, data) {
+  t.fields.forEach(function (f) {
+    const v = data[f.name];
+    if (!f.link || typeof v !== 'string' || v[0] !== '@') return;
+    const parent = findRow_(f.link, 'recordId', v.slice(1));
+    if (!parent) throw fail_('WAIT', 'This entry waits for the record that it belongs to.');
+    data[f.name] = parent[D.TABLES[f.link].key];
+  });
+}
+/** Changes another record because of this entry. It is done once, also when the entry is finished after an interruption. */
+function effect_(c, n, table, recordId, change) {
+  const code = c.code + '~' + n, db = D.TABLES[table].db, rec = findRow_(table, 'recordId', recordId);
+  if (!rec) return;
+  let version = 0;
+  if (c.codes[code]) version = c.codes[code] > 0 ? rowAt_(D.HISTORY(db), c.codes[code]).version : rec.version;
+  else if (rec.entryCode === code) { history_(table, rec, { note: 'completed after an interruption' }, 'update', code, c.me, '', c.at); c.codes[code] = -1; version = rec.version; }
+  else {
+    const data = change(rec), changes = {};
+    Object.keys(data).forEach(function (k) { if (rec[k] !== data[k]) { changes[k] = [rec[k], data[k]]; rec[k] = data[k]; } });
+    if (!Object.keys(changes).length) return;
+    store_(table, rec, changes, 'update', code, c.me, 'Because of ' + c.key, c.at);
+    c.codes[code] = -1; version = rec.version;
+  }
+  c.also.push({ table: table, recordId: recordId, from: version - 1, version: version, record: rec });
+}
+/** The record that effect number n of an earlier entry had changed. */
+function effectOf_(db, code, n) { return findRow_(D.HISTORY(db), 'entryCode', code + '~' + n); }
+
+// ---- HR
+function openLoans_(empId) { return live_('Loans', 'empId', empId).filter(function (l) { return l.status === 'Open'; }); }
+function checkEmployee_(c) {
+  const e = next_(c);
+  if (c.operation !== 'create' && (c.operation === 'cancel' || (c.data.status === 'Exited' && c.rec.status !== 'Exited'))) {
+    const n = openLoans_(c.rec.empId).length;
+    if (n && !(c.operation === 'update' && c.me.seat === 'admin' && text_(c.reason, 500).length >= 3)) refuse_('Hold Exit: ' + c.rec.name + ' still has ' + n + ' tool issue(s) open in Store.' + (c.operation === 'update' ? ' Only Admin can allow an exception, with a reason.' : ''), 'HOLD_EXIT');
+    if (n) audit_(c.me, 'EXIT_EXCEPTION', c.rec.empId, n + ' open tool issue(s). Reason: ' + text_(c.reason, 300), c.code);
+  }
+  if (c.operation === 'cancel') return;
+  if (c.data.status === 'Exited' && !e.exitDate) c.data.exitDate = C.todayIndia();
+  fixed_(c, ['category'], 'The category cannot be changed, because the ID depends on it. Mark this record as Exited and register the worker again.');
+  if (e.category === 'Contract') {
+    CONTRACT_BLANK.forEach(function (n) { if (c.data[n] !== undefined && c.data[n] !== '') refuse_('A contract worker is paid by the contractor. Leave ' + D.field('Employees', n).heading + ' empty.', 'BAD_INPUT'); });
+    if (c.operation === 'create' || c.data.contractorId !== undefined || c.data.workOrderId !== undefined) {
+      if (!e.contractorId) refuse_('Choose the contractor of this worker.', 'BAD_INPUT');
+      const con = known_('Contractors', e.contractorId, 'Contractor');
+      if (con.status === 'Ended') refuse_(con.agency + ' is marked as ended. New workers cannot be added.');
+      if (e.workOrderId && known_('Work_Orders', e.workOrderId, 'Work order').contractorId !== e.contractorId) refuse_('That work order belongs to another contractor.', 'BAD_INPUT');
+    }
+  } else if (c.data.contractorId || c.data.workOrderId) refuse_('Only a contract worker has a contractor and a work order.', 'BAD_INPUT');
+  if (c.data.aadhaar) {
+    const same = live_('Employees', 'aadhaar', c.data.aadhaar).filter(function (x) { return x.status !== 'Exited' && x.recordId !== (c.rec || {}).recordId; })[0];
+    if (same) refuse_('This Aadhaar number is already registered for ' + same.empId + '.', 'IN_USE');
+  }
+}
+function checkCompliance_(c) {
+  if (c.operation === 'cancel') return;
+  fixed_(c, ['empId', 'type']);
+  if (c.operation !== 'create') return;
+  known_('Employees', c.data.empId, 'Worker');
+  if (c.data.type !== 'Trade' && live_('Compliance', 'empId', c.data.empId).some(function (x) { return x.type === c.data.type; })) refuse_(c.data.empId + ' already has a ' + c.data.type + ' record. Change that one, so that its history stays together.', 'IN_USE');
+}
+
+// ---- Store
+function checkTool_(c) {
+  serverOnly_(c, ['qtyConfirmedBy', 'qtyConfirmedAt']);
+  if (c.operation === 'cancel') {
+    if (live_('Loans', 'itemId', c.rec.itemId).some(function (l) { return l.status === 'Open'; })) refuse_(c.rec.itemId + ' is still on loan. Take it back first.');
+    return;
+  }
+  if (c.operation === 'create' && c.data.itemId) c.data.itemId = c.data.itemId.toUpperCase();
+  if (c.data.itemId && !/^[A-Z]{2,6}-\d{3,}$/.test(c.data.itemId)) refuse_('An item code has 2 to 6 letters, a dash and at least 3 digits, for example HF-262.', 'BAD_INPUT');
+  if (c.data.category !== undefined && c.data.category !== (c.rec || {}).category && !D.SERIES.ITEM.letters[c.data.category]) refuse_('Choose one of the 7 Store categories.', 'BAD_INPUT');
+  if (c.data.qty === undefined || (c.rec && c.data.qty === c.rec.qty)) return;
+  if (c.data.qty === '') c.data.qty = C.TBD;
+  if (typeof c.data.qty === 'number') { c.data.qtyConfirmedBy = c.me.operator; c.data.qtyConfirmedAt = now_(); return; }
+  if (c.data.qty !== C.TBD || !c.rec) return;
+  if (typeof c.rec.qty === 'number' && text_(c.reason, 500).length < 3) refuse_('Give a reason for setting a confirmed count back to TBD.', 'BAD_INPUT');
+  c.data.qtyConfirmedBy = ''; c.data.qtyConfirmedAt = '';
+}
+function checkLoan_(c) {
+  if (c.operation === 'cancel') return;
+  if (c.operation === 'update') {
+    fixed_(c, ['itemId', 'empId', 'qty', 'issued']);
+    if (c.rec.status === 'Returned') refuse_('This issue was already returned.');
+    if (c.data.status === 'Returned' && !c.data.returned) c.data.returned = C.clean({ type: 't' }, c.at) || now_();
+    return;
+  }
+  const tool = known_('Tools', c.data.itemId, 'Item'), worker = known_('Employees', c.data.empId, 'Worker');
+  const bad = C.issueProblem(tool, worker, c.data.qty);
+  if (bad) refuse_(bad);
+  c.data.status = 'Open'; c.data.returned = '';
+  if (!c.data.issued) c.data.issued = C.clean({ type: 't' }, c.at) || now_();
+}
+function moveStock_(c, n, itemId, by) {
+  const tool = findRow_('Tools', 'itemId', itemId);
+  if (tool) effect_(c, n, 'Tools', tool.recordId, function (t) { return t.qty === C.TBD || !by ? {} : { qty: Math.max(0, round_(t.qty + by)) }; });
+}
+function afterLoan_(c) {
+  if (c.operation === 'create') moveStock_(c, 0, c.rec.itemId, -c.rec.qty);
+  else if (c.operation === 'cancel' ? !c.rec.returned : c.data.status === 'Returned') moveStock_(c, 0, c.rec.itemId, c.rec.qty);
+}
+function gateEntry_(ref) { return findRow_('Material_Inward', 'ref', ref) || findRow_('Material_Outward', 'ref', ref); }
+/** Stock changes only here: when Store accepts what the Gate has entered. */
+function checkAcceptance_(c) {
+  if (c.operation === 'update') refuse_('A decision cannot be edited. Cancel it with a reason and decide again.');
+  if (c.operation === 'cancel') return;
+  const g = gateEntry_(c.data.gateRef), status = c.data.status || 'Accepted';
+  if (!g || g.status === 'Cancelled') refuse_('The Gate entry ' + text_(c.data.gateRef, 40) + ' was not found.', 'BAD_INPUT');
+  if (live_('Gate_Acceptance', 'gateRef', g.ref).length) refuse_('The Gate entry ' + g.ref + ' was already decided.', 'IN_USE');
+  if (status !== 'Accepted' && text_(c.data.reason, 500).length < 3) refuse_('Give a reason.', 'BAD_INPUT');
+  if (status === 'Rejected') return;
+  if (status === 'Accepted') {
+    if (!g.itemCode) refuse_(g.ref + ' has no item code. Correct it by choosing the item.', 'BAD_INPUT');
+    if ((c.data.itemId && c.data.itemId !== g.itemCode) || (c.data.qty !== undefined && c.data.qty !== '' && c.data.qty !== g.qty)) refuse_('To change the item or the quantity, correct the entry and give a reason.', 'BAD_INPUT');
+    c.data.itemId = g.itemCode; c.data.qty = g.qty;
+  }
+  const tool = known_('Tools', c.data.itemId, 'Item');
+  if (!(c.data.qty > 0)) refuse_('Quantity must be more than 0.', 'BAD_INPUT');
+  if (status === 'Accepted' && g.unit !== tool.uom && !(['EA', 'NOS'].indexOf(g.unit) !== -1 && ['EA', 'NOS'].indexOf(tool.uom) !== -1)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
+  if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
+}
+function afterAcceptance_(c) {
+  const sign = /^OUT-/.test(c.rec.gateRef) ? -1 : 1;
+  if (c.operation === 'create' && c.rec.status !== 'Rejected') moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
+  if (c.operation === 'cancel' && effectOf_('store', c.rec.recordId, 0)) moveStock_(c, 0, c.rec.itemId, -sign * c.rec.qty);
+}
+
+// ---- Main Gate
+function checkMaterial_(c) {
+  if (c.rec) {
+    const what = ['qty', 'unit', 'itemCode', 'description', 'challan'], touched = c.operation === 'cancel' || what.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; });
+    if (touched && live_('Gate_Acceptance', 'gateRef', c.rec.ref).length) refuse_('Store has already decided about ' + c.rec.ref + '. Store must cancel that decision first.');
+    if (c.operation === 'cancel') return;
+    if (c.rec.challan) fixed_(c, what, c.rec.ref + ' belongs to challan ' + c.rec.challan + '. Cancel this entry and enter it again.');
+    else if (c.data.challan) refuse_('A challan is linked when the entry is made. Cancel this entry and enter it again.');
+  }
+  const m = next_(c);
+  if (c.data.gross !== undefined || c.data.tare !== undefined) c.data.net = typeof m.gross === 'number' && typeof m.tare === 'number' ? round_(m.gross - m.tare) : '';
+  if (c.operation === 'create' && c.data.challan) {
+    if (c.table === 'Material_Outward') refuse_('Only an inward entry can return material of a challan.', 'BAD_INPUT');
+    challanLine_(c.data);
+  }
+}
+/** The line of the challan that this material belongs to. */
+function challanLine_(m) {
+  const ch = known_('Challans', m.challan, 'Challan');
+  if (ch.type !== 'Returnable') refuse_(ch.ref + ' is not returnable.', 'BAD_INPUT');
+  if (ch.status !== 'Open' && ch.status !== 'Partially Returned') refuse_(ch.ref + ' is ' + ch.status.toLowerCase() + '. Nothing is pending on it.');
+  const norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+  const fits = live_('Challan_Items', 'ref', ch.ref).filter(function (l) { return l.unit === m.unit && (m.itemCode && l.itemCode ? l.itemCode === m.itemCode : norm(l.description) === norm(m.description)); });
+  if (!fits.length) refuse_('This item is not on ' + ch.ref + ', or its unit is different.', 'BAD_INPUT');
+  const line = fits.filter(function (l) { return C.pending(l) >= m.qty; })[0];
+  if (!line) refuse_('Only ' + Math.max.apply(null, fits.map(C.pending)) + ' ' + m.unit + ' of this item is pending on ' + ch.ref + '.', 'BAD_INPUT');
+  return line;
+}
+function afterMaterial_(c) {
+  if (!c.rec.challan) return;
+  const sign = c.operation === 'cancel' ? -1 : 1;
+  if (c.operation === 'update') return;
+  const before = c.operation === 'cancel' ? effectOf_('gate', c.rec.recordId, 0) : null;
+  const started = effectOf_('gate', c.code, 0) || findRow_('Challan_Items', 'entryCode', c.code + '~0');
+  const line = started || (c.operation === 'cancel' ? before : challanLine_(c.rec));
+  if (!line) return;
+  const lineId = line.recordId;
+  effect_(c, 0, 'Challan_Items', lineId, function (l) { return { receivedBack: Math.max(0, round_((l.receivedBack || 0) + sign * c.rec.qty)) }; });
+  const ch = findRow_('Challans', 'ref', c.rec.challan), lines = live_('Challan_Items', 'ref', c.rec.challan);
+  const none = lines.every(function (l) { return !l.receivedBack; }), all = lines.every(function (l) { return C.pending(l) <= 0; });
+  effect_(c, 1, 'Challans', ch.recordId, function (x) { return x.status === 'Closed' ? {} : { status: all ? 'Returned' : none ? 'Open' : 'Partially Returned' }; });
+}
+function checkChallan_(c) {
+  if (c.operation === 'create') {
+    if (c.data.status && c.data.status !== 'Open') refuse_('A new challan starts as Open.', 'BAD_INPUT');
+    if (!c.data.type) refuse_('Choose Returnable or Non-Returnable.', 'BAD_INPUT');
+    if (c.data.type === 'Returnable' && !c.data.expectedBack) refuse_('Enter the expected return date.', 'BAD_INPUT');
+    return;
+  }
+  const lines = live_('Challan_Items', 'ref', c.rec.ref);
+  if (c.operation === 'cancel') { if (lines.some(function (l) { return l.receivedBack > 0; })) refuse_('Material was already received back on ' + c.rec.ref + '. Close it with a reason instead.'); return; }
+  if (c.rec.status === 'Closed') refuse_(c.rec.ref + ' is closed and cannot be changed.');
+  fixed_(c, ['date', 'type']);
+  if (c.data.status === undefined || c.data.status === c.rec.status) return;
+  if (c.data.status !== 'Closed') refuse_('The status follows the material that comes back. You can only close the challan.', 'BAD_INPUT');
+  const open = c.rec.type === 'Returnable' ? lines.filter(function (l) { return C.pending(l) > 0; }) : [];
+  if (open.length && text_(c.reason, 500).length < 3) refuse_(open.length + ' line(s) of ' + c.rec.ref + ' are still pending: ' + open.map(function (l) { return l.description + ' ' + C.pending(l) + ' ' + l.unit; }).join(', ') + '. Give a reason to close it anyway.', 'PENDING');
+  if (open.length) audit_(c.me, 'CHALLAN_CLOSED_PENDING', c.rec.ref, open.length + ' line(s) pending. Reason: ' + text_(c.reason, 300), c.code);
+}
+function checkChallanItem_(c) {
+  serverOnly_(c, ['receivedBack', 'line']);
+  fixed_(c, ['ref']);
+  const ch = known_('Challans', (c.rec || c.data).ref, 'Challan'), lines = live_('Challan_Items', 'ref', ch.ref);
+  if (ch.status === 'Closed' || ch.status === 'Returned') refuse_(ch.ref + ' is ' + ch.status.toLowerCase() + '. Its items cannot be changed.');
+  if (c.operation === 'create') {
+    if (lines.length >= 12) refuse_('Challan v4 has 12 lines. Use a second challan for more items.');
+    c.data.line = lines.reduce(function (n, l) { return Math.max(n, l.line || 0); }, 0) + 1; c.data.receivedBack = 0;
+    if (!c.data.unit) refuse_('Choose the unit.', 'BAD_INPUT');
+  } else if (c.rec.receivedBack > 0 && (c.operation === 'cancel' || (c.data.qty !== undefined && c.data.qty < c.rec.receivedBack) || (c.data.unit !== undefined && c.data.unit !== c.rec.unit))) refuse_(c.rec.receivedBack + ' ' + c.rec.unit + ' of this line was already received back.');
+}
+
+// ---- Admin
+function checkDocument_(c) {
+  if (c.operation === 'create') refuse_('Add a document with its file or its Drive link.', 'BAD_INPUT');
+  serverOnly_(c, ['fileName', 'fileType', 'fileSize']);
+  fixed_(c, ['department'], 'A document stays in the vault of its department. Add it again in the other vault.');
+  if (c.data.folder && !Object.prototype.hasOwnProperty.call(D.VAULTS[c.rec.department].folders, c.data.folder)) refuse_('Choose a folder of this vault.', 'BAD_INPUT');
+}
+function checkRate_(c) {
+  if (c.operation === 'cancel') return;
+  const r = next_(c);
+  if (c.rec && c.rec.status === 'Confirmed') fixed_(c, ['name', 'value', 'startDate', 'source', 'confirmedBy', 'status'], 'A confirmed rate is not edited, because past months use it. Add a new rate with its own start date, or cancel this one with a reason.');
+  if (r.status !== 'Confirmed') return;
+  if (!r.source || !r.confirmedBy) refuse_('A confirmed rate needs its source and the name of the person who confirmed it.', 'BAD_INPUT');
+  if (live_('Rate_Table', 'name', r.name).some(function (x) { return x.status === 'Confirmed' && x.startDate === r.startDate && x.recordId !== (c.rec || {}).recordId; })) refuse_('A confirmed rate "' + r.name + '" with this start date exists already.', 'IN_USE');
+}
+function checkSetting_(c) {
+  const s = next_(c), rule = Object.prototype.hasOwnProperty.call(SETTINGS, s.name) ? SETTINGS[s.name] : null;
+  if (!rule) refuse_('This setting is not known.', 'BAD_INPUT');
+  if (!rule[0](String(s.value))) refuse_(rule[1], 'BAD_INPUT');
+}
+function afterSetting_(c) { if (c.rec.name === 'idleMinutes') setProp_('IDLE_MINUTES', c.rec.value); }
+function idleMinutes_() {
+  if (!prop_('IDLE_MINUTES')) { const r = rows_('Settings').filter(function (x) { return x.name === 'idleMinutes'; })[0]; props_().IDLE_MINUTES = String(r ? r.value : 15); }
+  return Math.max(2, Math.min(120, Number(prop_('IDLE_MINUTES')) || 15));
+}
+
+/** Admin approves or returns what HR has submitted. b.decision: approve or return. */
+const DECISIONS = {
+  Pay_Runs: { from: 'Submitted', approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
+  Contract_Bills: { from: 'Checked', approve: function () { return { status: 'Approved' }; }, back: function () { return { status: 'Returned' }; } }
+};
+function decide_(b, me) {
+  const rule = Object.prototype.hasOwnProperty.call(DECISIONS, b.table) ? DECISIONS[b.table] : null, code = String(b.code || ''), why = text_(b.comment, 500);
+  if (!rule || !/^[\w-]{16,60}$/.test(code) || ['approve', 'return'].indexOf(b.decision) === -1) throw fail_('BAD_INPUT', 'The decision could not be read.');
+  const rec = findRow_(b.table, 'recordId', String(b.recordId || '')), t = D.TABLES[b.table];
+  if (!rec) throw fail_('NOT_FOUND', 'That record was not found.');
+  const answer = function () { return { key: rec[t.key], record: view_(b.table, rec, me.seat, readable_(b.table, me.seat)) }; };
+  if (rec.entryCode === code) return answer();
+  if (rec.status !== rule.from) refuse_(rec[t.key] + ' is ' + rec.status + '. Only a record with the status ' + rule.from + ' can be decided.');
+  if (Number(b.version) !== rec.version) throw fail_('CLASH', 'HR has changed this record in the meantime. Look at it again before you decide.');
+  if (b.decision === 'return' && why.length < 3) throw fail_('BAD_INPUT', 'Write what HR has to correct.');
+  if (b.decision === 'approve' && b.table === 'Contract_Bills') {
+    const wo = findRow_('Work_Orders', 'workOrderId', rec.workOrderId);
+    const used = live_('Contract_Bills', 'workOrderId', rec.workOrderId).filter(function (x) { return ['Approved', 'Part paid', 'Paid'].indexOf(x.status) !== -1; }).reduce(function (n, x) { return n + (x.amount || 0); }, 0);
+    if (wo && typeof wo.value === 'number' && used + (rec.amount || 0) > wo.value && why.length < 3) throw fail_('OVER_VALUE', 'This bill takes the work order above its value. Give a reason to approve the extra amount.');
+  }
+  applyChange_(b.table, rec, b.decision === 'approve' ? rule.approve(rec, me, why) : rule.back(rec, me, why), code, me, why, '');
+  audit_(me, b.decision === 'approve' ? (b.table === 'Pay_Runs' ? 'PAYROLL_LOCKED' : 'BILL_APPROVED') : 'RETURNED_TO_HR', rec[t.key], why, code);
+  return answer();
+}
