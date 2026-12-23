@@ -32,6 +32,6 @@
   .hr-month th:first-child, .hr-month td:first-child { min-width: 106px; max-width: 106px; }
   .hr-review { grid-template-columns: 88px minmax(0, 1fr); } .hr-review > img { width: 88px; }
 }
-.bp-btn[aria-pressed="true"] { background: var(--teal-900); color: #fff; }
+.bp-btn[aria-pressed="true"], .bp-btn.soft[aria-pressed="true"]:hover { background: var(--teal-900); color: #fff; }
 .ad-view > :empty { display: none; } .bp-row + .ad-filter { margin-top: 12px; }
 .ad-tabrow { position: relative; } .ad-tabrow button { white-space: nowrap; flex: none; }
