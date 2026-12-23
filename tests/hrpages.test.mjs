@@ -41,7 +41,7 @@ const SCREENS = ['home', 'registrations', 'monthly', 'daily', 'attendance:day', 
 
 describe('HR Portal', { concurrency: 4 }, () => {
 test('HR-03 to HR-05, HR-36, R-HR-02 dashboard figures, charts, menu, tab order and search', async () => {
-  const a = await hr({ prepare: g => { ask(g, 'markDays', { marks: month(ENGINEER).concat(month(FITTER)) }); } }), { p } = a, t = await p.innerText('#h-tiles');
+  const a = await hr({ prepare: g => { ask(g, 'markDays', { marks: month(ENGINEER).concat(month(FITTER)) }); } }), { p } = a; await p.waitForFunction(() => /1 monthly/.test(document.querySelector('#h-tiles').innerText)); const t = await p.innerText('#h-tiles');
   assert.match(t, /Direct staff\s+2\s+1 monthly, 1 daily/); assert.match(t, /Contract workers\s+1/); assert.match(t, /Monthly payout[^\n]*\s+₹ [\d,]+\s+Not submitted yet/); assert.match(t, /Pay rate TBD\s+0/);
   assert.match(await p.innerText('#h-alerts'), /Medical fitness[^]*Blocked[^]*Labour licence/); assert.match(await p.innerText('#h-cat'), /Monthly Basis\s+1\s+Daily Wages Basis\s+1\s+Contract Employee\s+1/);
   await p.click('.ad-drop > button >> text=Workforce'); assert.deepEqual(await p.locator('.ad-sub:visible button').allTextContents(), ['Monthly Basis', 'Daily Wages Basis', 'Contract Employees']);

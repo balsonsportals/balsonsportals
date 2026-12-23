@@ -26,7 +26,7 @@ npm ci
 npm run scan          # secrets, personal data, outside links, field names, offline files
 npm test              # gateway, shared parts and pages
 npm run site          # builds the TEST site in dist/
-node tools/build-gateway.mjs TEST owner@example.com gateway.local.gs letterhead.json
+node tools/build-gateway.mjs TEST owner@example.com gateway.local letterhead.json   # three files to paste
 ```
 
 `letterhead.json` holds the company address, tax numbers and signatory for the printed documents. It is private and stays out of this repository. The pages receive it from the gateway after sign-in.

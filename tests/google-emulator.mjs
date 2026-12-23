@@ -113,7 +113,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
   g.context = vm.createContext(sandbox);
-  vm.runInContext(buildGateway(environment, OWNER, LETTERHEAD), g.context, { filename: 'gateway.gs' });
+  buildGateway(environment, OWNER, LETTERHEAD).forEach(p => vm.runInContext(p.text, g.context, { filename: p.name + '.gs' }));   // one after the other, as Google does
   if (openTables) vm.runInContext(`OPEN_TABLES.length = 0; OPEN_TABLES.push(...${JSON.stringify(openTables)});`, g.context);
   g.run = code => { vm.runInContext('PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};', g.context); try { return vm.runInContext(code, g.context); } finally { g.locked = false; } };
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };
