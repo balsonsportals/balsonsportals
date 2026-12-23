@@ -141,7 +141,10 @@ function restoreOneBackup() {
 // ---------------------------------------------------------------------------
 // Daily jobs. They also run from the Admin portal.
 // ---------------------------------------------------------------------------
-function dailyBackup() { return job_('Backup', backupAll_); }
+function dailyBackup() {
+  try { job_('Old registrations', eraseOld_); } catch (err) { /* noted as a failed job; the backup is made all the same */ }
+  return job_('Backup', backupAll_);
+}
 function dailyDigest() { return job_('Digest', digest_); }
 
 function job_(name, fn) {

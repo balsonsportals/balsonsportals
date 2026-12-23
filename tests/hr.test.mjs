@@ -30,6 +30,9 @@ const MOBILE = ['98765', '43210'].join(''), AADHAAR = ['2341', '2341', '2346'].j
 const form = (more = {}) => ({ code: code(), language: 'or', consentVersion: '2027-1', consent: true, personal: { name: 'Rakesh Example', father: 'Father Example', dob: '1995-05-05', phone: MOBILE, emergency: 'Wife ' + MOBILE, address: 'Sample village', blood: 'O+', gender: 'Male' },
   trade: { trade: 'Fitter', dept: 'Mechanical & Erection', site: 'Sample site', certName: 'Rigging certificate', certExpiry: day(200) }, identity: { aadhaar: AADHAAR, bank: 'Sample Bank', account: '001234567890', ifsc: 'TEST0123456' }, files: { photo: JPG, aadhaar: JPG, bank: PNG, signature: PNG, cert: JPG }, ...more });
 
+/** Invented Aadhaar numbers with a right check digit. */
+const other = n => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => ['2341', '2341', '23' + n].join('') + x).find(x => !C.problem({ t: 's', label: 'Aadhaar', check: 'aadhaar' }, x));
+
 describe('HR', { concurrency: 4 }, () => {
 test('An older TEST database gets the new columns, card codes and samples at the first request', () => {
   const g = createGoogle(); g.run('setupFreshEnvironment()');
@@ -170,6 +173,25 @@ test('PUB-01 to PUB-06 registration: only sends, never reads, and becomes a work
   let last; for (let i = 0; i < 4; i++) last = g.post({ action: 'register', ...form() }); assert.equal(last.code, 'BUSY', 'one number cannot fill the list');
 });
 
+test('A rejected registration is erased by HR at once, or by the daily job after 90 days', () => {
+  const g = readyGoogle(), send_ = last => { const r = fine(g.post({ action: 'register', ...form({ personal: { ...form().personal, phone: MOBILE.slice(0, 9) + last }, identity: { ...form().identity, aadhaar: other(last) } }) })); return row(g, 'Registrations', r.regId); }, a = send_('1'), b = send_('2'), c = send_('3'), d = send_('4');
+  assert.ok(!JSON.stringify(g.table('Change_History_HR')).includes('Rakesh'), 'new history lines hold no details');
+  // a line as an older version had written it
+  const cells = g.sheet('hr', 'Change_History_HR').cells, at = D.columns('Change_History_HR').findIndex(x => x.name === 'changes'), line = cells.find(l => l && l.includes(a.recordId)); line[at] = JSON.stringify({ language: 'or', personal: a.personal, trade: a.trade }); assert.ok(JSON.stringify(cells).includes('Rakesh'));
+  const erase = (r, more = {}, seat = 'hr') => ask(g, 'eraseRegistration', { recordId: r.recordId, reason: 'Sent as a trial', ...more }, seat), files = r => Object.values(r.files).map(f => g.files[f.fileId]);
+  bad(erase(a), /Only the details of a rejected/); for (const r of [a, b, d]) saved(change(g, 'hr', 'Registrations', r.regId, { status: 'Rejected', reason: 'Not needed' }));
+  assert.ok(!erase(a, {}, 'admin').ok); assert.ok(!erase(a, {}, 'gate').ok); bad(erase(a, { reason: '' }), /reason/); const seen = g.as('hr', 'changes').since;
+  const ap = fine(ask(g, 'approveRegistration', { recordId: c.recordId, worker: { category: 'Daily' } })); bad(erase(c), /Only the details of a rejected/);
+  const same = { code: code() }, done = fine(erase(a, same)), after = row(g, 'Registrations', a.regId); assert.equal(fine(erase(a, same)).regId, a.regId, 'the same request again changes nothing'); assert.equal(audit(g, 'REGISTRATION_ERASED').length, 1);
+  for (const k of ['personal', 'trade', 'identity', 'files']) assert.deepEqual(after[k], {}); assert.ok(after.erasedAt); assert.equal(after.status, 'Rejected'); assert.equal(after.reason, 'Not needed'); assert.ok(after.rev > a.rev); assert.ok(files(a).every(f => f.trashed)); assert.deepEqual(done.rows[0][1].personal, {});
+  assert.ok(!JSON.stringify(cells.filter(l => l && l.includes(a.recordId))).includes('Rakesh')); assert.ok(g.table('Change_History_HR').some(h => h.recordId === a.recordId && h.operation === 'erase')); assert.ok(!JSON.stringify(audit(g, 'REGISTRATION_ERASED')).includes('Rakesh')); assert.deepEqual(g.as('hr', 'changes', { since: seen }).rows.filter(x => x[0] === 'Registrations' && x[1].regId === a.regId).map(x => x[1].personal), [{}]);
+  fine(ask(g, 'openRegistration', { recordId: a.recordId })); fine(g.as('admin', 'checkAudit'));
+  // the daily job: one is old enough, one is not, and a file that belongs to no registration
+  const when_ = D.columns('Registrations').findIndex(x => x.name === 'updatedAt'), age = (r, n) => { g.sheet('hr', 'Registrations').cells.find(l => l && l.includes(r.regId))[when_] = new Date(Date.now() - n * 86400000).toISOString(); }; age(b, 91); age(d, 89);
+  const folder = files(d)[0].parent, loose = [100, 10].map(n => { const f = folder.createFile({ name: 'left', bytes: [1], type: 'image/png' }); f.made = new Date(Date.now() - n * 86400000); return f; }); files(d)[0].made = new Date(0);
+  g.run('dailyBackup()'); assert.ok(row(g, 'Registrations', b.regId).erasedAt); assert.ok(files(b).every(f => f.trashed)); assert.ok(!row(g, 'Registrations', d.regId).erasedAt); assert.ok(files(d).every(f => !f.trashed)); assert.deepEqual(loose.map(f => f.trashed), [true, false]);
+  assert.equal(row(g, 'Employees', ap.empId).name, 'Rakesh Example'); assert.ok(files(c).every(f => !f.trashed)); assert.match(g.table('Jobs').find(j => j.job === 'Old registrations').detail, /^1 registrations erased, 1 loose/); assert.equal(g.table('Jobs').find(j => j.job === 'Backup').result, 'OK');
+});
 test('PUB-07 the card check needs the code of the card and shows four facts', () => {
   const g = readyGoogle(), w = row(g, 'Employees', FITTER), v = (id, check) => g.post({ action: 'verify', id, check }); assert.deepEqual({ ...v(FITTER, w.cardCode), time: 0 }, { ok: true, found: true, name: 'Sample Fitter', empId: FITTER, dept: 'Mechanical', status: 'Valid', time: 0 });
   for (const x of [v(FITTER, ''), v(FITTER, 'AAAAAA'), v('BHLS-OR-D-009', w.cardCode), v('', '')]) assert.deepEqual({ ...x, time: 0 }, { ok: true, found: false, time: 0 }); let r; for (let i = 0; i < 70; i++) r = v(FITTER, 'AAAAAA'); assert.equal(r.code, 'BUSY');
@@ -189,8 +211,6 @@ test('HR-06 backup file, Clear All with PIN and words, and import', () => {
 });
 
 test('Phase 3 done: one worker of each category goes from registration to payment', () => {
-  /* Invented numbers with a right check digit. */
-  const other = n => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => ['2341', '2341', '23' + n].join('') + x).find(x => !C.problem({ t: 's', label: 'Aadhaar', check: 'aadhaar' }, x));
   const g = readyGoogle(), first = MONTH + '-01', join = (wanted, name, last, worker) => { const phone = MOBILE.slice(0, 9) + last, r = fine(g.post({ action: 'register', ...form({ personal: { ...form().personal, name, phone }, identity: { ...form().identity, aadhaar: other(last) }, trade: { ...form().trade, wanted } }) })), reg = row(g, 'Registrations', r.regId); assert.equal(reg.trade.wanted, wanted); return fine(ask(g, 'approveRegistration', { recordId: reg.recordId, worker: { category: wanted, joinDate: first, ...worker } })).empId; };
   const wo = saved(one(g, 'hr', 'Work_Orders', 'create', { contractorId: 'CON-001', number: 'LAST-MONTH', start: first, end: day(30), value: 100000, taxTreatment: 'GST added to the bill' })).key; saved(one(g, 'hr', 'Work_Order_Rates', 'create', { workOrderId: wo, trade: 'Fitter', rate: 900, startDate: first }));
   const m = join('Monthly', 'Mohan Example', 1, { basic: 18000, da: 0, hra: 4000 }), d = join('Daily', 'Deepa Example', 2, { dailyRate: 800, bata: 50 }), c = join('Contract', 'Chetan Example', 3, { contractorId: 'CON-001', workOrderId: wo });

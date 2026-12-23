@@ -442,8 +442,11 @@ test('R-AD-05 a failed job is noted, logged and shown to Admin', () => {
   g.run("backupAll_ = function () { throw new Error('Drive is full'); }");
   assert.throws(() => g.run('dailyBackup()'));
   const h = g.as('admin', 'health');
-  assert.deepEqual(h.jobs.map(j => [j.job, j.result, j.detail]), [['Backup', 'FAILED', 'Drive is full']]);
+  assert.deepEqual(h.jobs.map(j => [j.job, j.result, j.detail]), [['Old registrations', 'OK', '0 registrations erased, 0 loose files moved to the bin'], ['Backup', 'FAILED', 'Drive is full']]);
   assert.ok(g.table('Audit_Log').some(a => a.action === 'JOB_FAILED'));
+  // erasing old registrations can fail without stopping the backup
+  const k = readyGoogle(); k.run("eraseOld_ = function () { throw new Error('No folder'); }"); k.run('dailyBackup()');
+  assert.deepEqual(k.as('admin', 'health').jobs.map(j => [j.job, j.result]), [['Old registrations', 'FAILED'], ['Backup', 'OK']]);
 });
 
 test('R-CL-04 files stay private, are checked by content, and open only for their department', () => {

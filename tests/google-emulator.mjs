@@ -69,7 +69,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     g.folders[f.id] = f; return f;
   };
   const makeFile = (name, parent, body) => {
-    const f = { id: newId('file'), name, parent, trashed: false, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
+    const f = { id: newId('file'), name, parent, trashed: false, made: new Date(), getDateCreated: () => f.made, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
       getParents: () => iter([f.parent]), moveTo(p) { f.parent = p; }, getMimeType: () => f.type, getSize: () => (f.bytes || []).length, setDescription(d) { f.description = d; }, getDescription: () => f.description,
       getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes }),
       makeCopy: (n, p) => makeFile(n, p, f.sheets ? { sheets: f.sheets.map(s => s.clone()) } : { bytes: f.bytes, type: f.type }) };

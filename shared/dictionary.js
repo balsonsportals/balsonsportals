@@ -82,7 +82,7 @@
     Registrations: { db: 'hr', key: 'regId', series: 'REG', fields: [
       f('regId', 's', 'Registration No'), f('language', 's', 'Language'), f('personal', 'j', 'Personal Details', P), f('trade', 'j', 'Trade and Safety', P), f('identity', 'j', 'Identity and Bank Details', { secret: true }), f('files', 'j', 'Files', { secret: true }),
       f('consentVersion', 's', 'Consent Version'), status(['New', 'Approved', 'Rejected', 'Cancelled']),
-      late('duplicate', 's', 'Already Known As'), late('reason', 'l', 'Reason'), late('decidedBy', 's', 'Decided By'), late('empId', 's', 'Employee ID')] },
+      late('duplicate', 's', 'Already Known As'), late('reason', 'l', 'Reason'), late('decidedBy', 's', 'Decided By'), late('empId', 's', 'Employee ID'), late('erasedAt', 't', 'Details Erased At')] },
     Attendance: { db: 'hr', key: 'attendanceId', natural: ['date', 'empId'], days: 120, fields: [
       f('attendanceId', 's', 'Attendance Key'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('mark', 's', 'Mark', { one: ['P', 'A', 'HD', 'WO', 'PH', 'L'] }), f('otHours', 'n', 'Overtime Hours', { check: 'overtime' }), f('site', 's', 'Site'), status(['Active', 'Cancelled'])] },
     Leaves: { db: 'hr', key: 'leaveId', series: 'LV', fields: [
@@ -230,7 +230,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.4', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.5', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

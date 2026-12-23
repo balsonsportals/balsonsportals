@@ -196,7 +196,7 @@ function historyLine_(table, rec, changes, operation, code, me, reason, madeAt) 
   const safe = {};
   Object.keys(changes).forEach(function (k) {                    // identity and bank numbers are not repeated in the history
     const c = D.field(table, k);
-    safe[k] = c && c.secret && c.type === 'j' ? '(private)' : c && (c.mask || c.secret) ? (operation === 'create' ? C.mask(rec[k]) : ['(changed)', C.mask(rec[k])]) : changes[k];
+    safe[k] = c && c.type === 'j' && (c.secret || table === 'Registrations') ? '(private)' : c && (c.mask || c.secret) ? (operation === 'create' ? C.mask(rec[k]) : ['(changed)', C.mask(rec[k])]) : changes[k];
   });
   return { entryCode: code, table: table, recordId: rec.recordId, version: rec.version, operation: operation, changes: safe, reason: text_(reason, 500), madeAt: C.clean({ type: 't' }, madeAt) || rec.updatedAt, savedAt: rec.updatedAt, seat: me.seat, operator: me.operator };
 }

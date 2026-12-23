@@ -647,6 +647,53 @@ function approveRegistration_(b, me) {
   recs.push(['Registrations', r]);
   return { empId: w.empId, rows: recs.reduce(function (l, x) { return l.concat(shown_(x[0], [x[1]], me)); }, []) };
 }
+// The details of a person who was not taken are not kept for ever: HR erases them at once, or the daily job does it after 90 days.
+const REG_KEEP_DAYS = 90;
+/** An approved registration belongs to a worker, and its files stand in the folder of that worker. */
+function mayErase_(r) { return (r.status === 'Rejected' || r.status === 'Cancelled') && !r.empId && !r.erasedAt; }
+/** Number, dates, decision and reason stay. Must run inside withLock_. The record is written last, so that an interrupted run can be repeated. */
+function eraseDetails_(r, code, me, reason) {
+  const pending = folder_('hr.pending').getId(), files = r.files || {}, table = D.HISTORY('hr'), lines = [];
+  let n = 0;
+  Object.keys(files).forEach(function (k) {
+    let file = null;
+    try { file = DriveApp.getFileById(files[k].fileId); } catch (err) { return; }          // it is gone already
+    const home = file.getParents();
+    if (!home.hasNext() || home.next().getId() !== pending) return;                         // it was moved to the folder of a worker
+    file.setTrashed(true); n++;
+  });
+  column_(table, 'recordId').forEach(function (id, i) { if (id === r.recordId) lines.push(rowAt_(table, i + 2)); });
+  const old = lines.filter(function (h) {
+    let hit = false;
+    if (h.table === 'Registrations' && h.changes) ['personal', 'trade', 'identity', 'files'].forEach(function (k) { if (h.changes[k] !== undefined && h.changes[k] !== '(private)') { h.changes[k] = '(private)'; hit = true; } });
+    return hit;
+  });
+  if (old.length) updateRows_(table, old);
+  storeMany_('Registrations', [{ rec: r, data: { personal: {}, trade: {}, identity: {}, files: {}, erasedAt: now_() } }], code, me, reason, 'erase');
+  audit_(me, 'REGISTRATION_ERASED', r.regId, n + (n === 1 ? ' file' : ' files') + ' moved to the Drive bin', code);
+}
+function eraseRegistration_(b, me) {
+  onlyHr_(me);
+  const code = codeOf_(b), r = regOf_(b), reason = text_(b.reason, 500);
+  if (!r.erasedAt) {
+    if (!mayErase_(r)) refuse_('Only the details of a rejected registration can be erased.');
+    if (reason.length < 3) refuse_('Give a reason for erasing these details.', 'BAD_INPUT');
+    eraseDetails_(r, code, me, reason);
+  }
+  return { regId: r.regId, rows: shown_('Registrations', [r], me) };
+}
+/** Daily job: rejected registrations, and files of forms that never became a registration, after 90 days. One lock for each, so that entries can pass in between. */
+function eraseOld_() {
+  const before = Date.now() - REG_KEEP_DAYS * 86400000, due = function (r) { return mayErase_(r) && Date.parse(r.updatedAt) < before; };
+  let n = 0, loose = 0;
+  rows_('Registrations').filter(due).slice(0, 40).forEach(function (x) {
+    withLock_(function () { const r = findRow_('Registrations', 'recordId', x.recordId); if (r && due(r)) { eraseDetails_(r, 'erase-' + r.recordId, SYSTEM_, REG_KEEP_DAYS + ' days after the decision'); n++; } });
+  });
+  const known = {}, it = folder_('hr.pending').getFiles();
+  rows_('Registrations').forEach(function (r) { Object.keys(r.files || {}).forEach(function (k) { known[r.files[k].fileId] = true; }); });
+  while (it.hasNext() && loose < 100) { const f = it.next(); if (!known[f.getId()] && f.getDateCreated().getTime() < before) { f.setTrashed(true); loose++; } }
+  return { detail: n + ' registrations erased, ' + loose + ' loose files moved to the bin' };
+}
 /** The public check of an ID card. It needs the check code of the card, and answers with four facts only. */
 function verify_(b) {
   publicLimit_('verify_minute', 60, 60); publicLimit_('verify', 900, 3600);
@@ -711,7 +758,7 @@ function hrImport_(b, me) {
       (Array.isArray(tables[t]) ? tables[t] : []).forEach(function (x) {
         if (!x || typeof x !== 'object' || x.status === 'Cancelled' || !/^[\w~|. -]{1,90}$/.test(String(x.recordId)) || !x[key]) return;
         const now = byCode[x.recordId], data = {};
-        if (now ? now.status !== 'Cancelled' || kept(t, now) || now[key] !== x[key] : byKey[x[key]]) return;
+        if (now ? now.status !== 'Cancelled' || now.erasedAt || kept(t, now) || now[key] !== x[key] : byKey[x[key]]) return;
         D.TABLES[t].fields.forEach(function (c) { if (c.name === 'files') return; data[c.name] = C.clean(c, x[c.name]); });
         const bad = C.validate(t, data);
         if (Object.keys(bad).length) throw fail_('BAD_INPUT', 'The file was not imported. ' + text_(x[key], 60) + ': ' + bad[Object.keys(bad)[0]]);
