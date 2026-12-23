@@ -1,0 +1,143 @@
+/* A small stand-in for the Google services that the gateway uses, so that it can be tested without a Google account.
+ * It copies the behaviour of Sheets that causes faults: dates, numbers and formulas typed as text are converted unless the cell is plain text.
+ * It is not Google. The setup report and the G1 checks prove the real thing. */
+import vm from 'node:vm';
+import crypto from 'node:crypto';
+import { buildGateway } from '../tools/build-gateway.mjs';
+
+export const OWNER = 'owner@example.com';
+let ids = 0;
+const newId = p => p + '_' + String(++ids).padStart(6, '0') + '_' + crypto.randomBytes(8).toString('hex');
+const toSigned = buf => Array.from(buf, b => (b > 127 ? b - 256 : b));
+const iter = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
+
+class Sheet {
+  constructor(name) { this.name = name; this.cells = []; this.formats = []; this.maxRows = 1000; this.maxCols = 26; }
+  getName() { return this.name; }
+  getMaxRows() { return this.maxRows; }
+  getMaxColumns() { return this.maxCols; }
+  insertRowsAfter(_, n) { this.maxRows += n; }
+  insertColumnsAfter(_, n) { this.maxCols += n; }
+  getLastRow() { for (let r = this.cells.length; r > 0; r--) if ((this.cells[r - 1] || []).some(v => v !== '' && v !== undefined)) return r; return 0; }
+  getLastColumn() { return Math.max(0, ...this.cells.map(r => { let n = (r || []).length; while (n && (r[n - 1] === '' || r[n - 1] === undefined)) n--; return n; })); }
+  setFrozenRows() {}
+  getRange(r, c, h = 1, w = 1) {
+    if (r < 1 || c < 1 || h < 1 || w < 1 || r + h - 1 > this.maxRows || c + w - 1 > this.maxCols) throw new Error(`Range out of bounds on ${this.name}: ${r},${c},${h},${w}`);
+    const sh = this;
+    const range = {
+      getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => { const v = (sh.cells[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
+      setValues(vals) {
+        if (vals.length !== h || vals.some(l => l.length !== w)) throw new Error('The number of rows or columns does not match.');
+        vals.forEach((l, i) => l.forEach((v, j) => {
+          (sh.cells[r - 1 + i] ||= [])[c - 1 + j] = Sheet.typed(v, ((sh.formats[r - 1 + i] || [])[c - 1 + j]));
+        }));
+        return range;
+      },
+      setNumberFormats(f) { f.forEach((l, i) => l.forEach((v, j) => { (sh.formats[r - 1 + i] ||= [])[c - 1 + j] = v; })); return range; },
+      setFontWeight: () => range
+    };
+    return range;
+  }
+  static typed(v, format) {
+    if (v === null || v === undefined) return '';
+    if (typeof v !== 'string') return v;
+    if (v.length > 50000) throw new Error('Your input contains more than the maximum of 50000 characters in a single cell.');
+    if (v[0] === "'") return v.slice(1);
+    if (/^[=+]/.test(v)) return '#ERROR!';
+    if (format === '@') return v;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(v + 'T00:00:00+05:30');
+    if (v !== '' && isFinite(Number(v))) return Number(v);
+    if (/^(true|false)$/i.test(v)) return /^true$/i.test(v);
+    return v;
+  }
+  clone() { const s = new Sheet(this.name); Object.assign(s, { cells: this.cells.map(r => r && r.slice()), formats: this.formats.map(r => r && r.slice()), maxRows: this.maxRows, maxCols: this.maxCols }); return s; }
+}
+
+export function createGoogle({ environment = 'TEST', user = OWNER, openTables = null } = {}) {
+  const g = { user, props: {}, cache: {}, files: {}, folders: {}, triggers: [], mails: [], logs: [], failAfterWrites: Infinity, writes: 0, clock: 0 };
+  const makeFolder = (name, parent) => {
+    const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
+      getSharingAccess: () => f.sharing, getEditors: () => [], getViewers: () => [], createFolder: n => makeFolder(n, f),
+      getFoldersByName: n => iter(Object.values(g.folders).filter(x => x.parent === f && x.name === n && !x.trashed)),
+      getFilesByName: n => iter(Object.values(g.files).filter(x => x.parent === f && x.name === n && !x.trashed)),
+      getFiles: () => iter(Object.values(g.files).filter(x => x.parent === f && !x.trashed)),
+      createFile: blob => makeFile(blob.name, f, { bytes: blob.bytes, type: blob.type }) };
+    g.folders[f.id] = f; return f;
+  };
+  const makeFile = (name, parent, body) => {
+    const f = { id: newId('file'), name, parent, trashed: false, description: '', ...body, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
+      getParents: () => iter([f.parent]), moveTo(p) { f.parent = p; }, getMimeType: () => f.type, getSize: () => (f.bytes || []).length, setDescription(d) { f.description = d; }, getDescription: () => f.description,
+      getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes }),
+      makeCopy: (n, p) => makeFile(n, p, f.sheets ? { sheets: f.sheets.map(s => s.clone()) } : { bytes: f.bytes, type: f.type }) };
+    g.files[f.id] = f; return f;
+  };
+  const rootFolder = makeFolder('My Drive', null);
+  const book = file => ({
+    getId: () => file.id, setSpreadsheetTimeZone() {}, getSheets: () => file.sheets.slice(), getSheetByName: n => file.sheets.find(s => s.name === n) || null,
+    insertSheet(n) { if (file.sheets.some(s => s.name === n)) throw new Error('A sheet with that name exists.'); const s = new Sheet(n); file.sheets.push(s); return s; },
+    deleteSheet(s) { file.sheets.splice(file.sheets.indexOf(s), 1); }
+  });
+  const rawSet = Sheet.prototype.getRange;
+  // Lets a test stop the script in the middle, as Google does after 6 minutes.
+  const guard = sh => new Proxy(sh, { get(t, k) {
+    if (k !== 'getRange') { const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; }
+    return (...a) => { const r = rawSet.apply(t, a), set = r.setValues; r.setValues = v => { if (++g.writes > g.failAfterWrites) throw new Error('Exceeded maximum execution time'); return set(v); }; return r; };
+  } });
+  const guarded = b => ({ ...b, getSheetByName: n => { const s = b.getSheetByName(n); return s ? guard(s) : null; }, insertSheet: n => guard(b.insertSheet(n)), deleteSheet: s => b.deleteSheet(b.getSheetByName(s.getName())) });
+
+  const RealDate = Date;
+  class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + g.clock); } static now() { return RealDate.now() + g.clock; } }
+  const sandbox = {
+    Date: FakeDate,
+    console: { log: t => g.logs.push(String(t)), error: t => g.logs.push('ERROR ' + t) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => g.user }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperties: () => ({ ...g.props }), getProperty: k => g.props[k] ?? null, setProperty(k, v) { if (String(v).length > 9216) throw new Error('Property value too large'); g.props[k] = String(v); }, deleteProperty(k) { delete g.props[k]; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => g.cache[k] ?? null, put(k, v) { g.cache[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ tryLock() { if (g.locked) return false; g.locked = true; return true; }, releaseLock() { g.locked = false; } }) },
+    Utilities: {
+      getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (_, t) => toSigned(crypto.createHash('sha256').update(t, 'utf8').digest()), computeHmacSha256Signature: (t, k) => toSigned(crypto.createHmac('sha256', k).update(t, 'utf8').digest()),
+      formatDate(d, zone, f) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new RealDate(d.getTime())).map(x => [x.type, x.value])); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute); },
+      base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (bytes, type, name) => ({ bytes, type, name })
+    },
+    DriveApp: { Access: { PRIVATE: 'PRIVATE' }, createFolder: n => makeFolder(n, rootFolder),
+      getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },
+      getStorageUsed: () => 1e9, getStorageLimit: () => 15e9 },
+    SpreadsheetApp: { create: n => book(makeFile(n, rootFolder, { sheets: [new Sheet('Sheet1')] })), openById: id => { const f = g.files[id]; if (!f || !f.sheets) throw new Error('Document not found'); return guarded(book(f)); }, flush() {} },
+    ScriptApp: { getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn })), newTrigger: fn => { const t = { fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
+    MailApp: { sendEmail: (to, subject, body) => g.mails.push({ to, subject, body }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
+  };
+  g.context = vm.createContext(sandbox);
+  vm.runInContext(buildGateway(environment, OWNER), g.context, { filename: 'gateway.gs' });
+  if (openTables) vm.runInContext(`OPEN_TABLES.length = 0; OPEN_TABLES.push(...${JSON.stringify(openTables)});`, g.context);
+  g.run = code => { vm.runInContext('PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};', g.context); try { return vm.runInContext(code, g.context); } finally { g.locked = false; } };
+  g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };
+  g.sheet = (db, table) => g.files[g.props['DB_' + db]].sheets.find(s => s.name === table);
+  g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
+  g.setupCode = () => (g.logs.join('\n').match(/SETUP CODE: (\S+)/g) || []).pop()?.split(' ').pop();
+  return g;
+}
+
+/** A finished TEST environment with four seats that can sign in. */
+export function readyGoogle(options) {
+  const g = createGoogle(options);
+  g.run('setupFreshEnvironment()');
+  const pins = { admin: '482915', hr: '573826', gate: '264917', store: '918264' }, s = {};
+  const first = g.post({ action: 'firstRun', setupCode: g.setupCode(), username: 'chief', pin: pins.admin, operator: 'Test Admin' });
+  if (!first.ok) throw new Error(first.error);
+  s.admin = first;
+  for (const seat of ['hr', 'gate', 'store']) {
+    const made = g.post({ action: 'saveSeat', token: first.session.token, seat, username: seat + '.desk', pin: '135790' });
+    if (!made.ok) throw new Error(made.error);
+    const one = g.post({ action: 'signIn', username: seat + '.desk', pin: '135790', operator: 'Test ' + seat });
+    const two = g.post({ action: 'changePin', token: one.session.token, oldPin: '135790', newPin: pins[seat] });
+    if (!two.ok) throw new Error(two.error);
+    s[seat] = { ...one, ...two };
+  }
+  g.pins = pins; g.seats = s;
+  g.as = (seat, action, body = {}) => g.post({ action, token: g.seats[seat].session.token, ...body });
+  g.signIn = (seat, extra = {}) => { const r = g.post({ action: 'signIn', username: seat === 'admin' ? 'chief' : seat + '.desk', pin: pins[seat], operator: 'Test ' + seat, ...extra }); if (r.ok) g.seats[seat] = r; return r; };
+  return g;
+}
+export const code = () => crypto.randomUUID();

@@ -1,0 +1,177 @@
+/* BALSONS v2027 sign-in on the device: gateway calls, session, offline unlock, idle lock. No screens here, see balsons-ent-suite.js. */
+(function (root) {
+  'use strict';
+  const B = root.BALSONS, S = B.storage, cfg = root.BALSONS_CONFIG;
+  const TAB = S.NAME + '-session', ACTIVE = S.NAME + '-active';
+  const OFFLINE_TRIES = 10, CLOCK_SLACK = 5 * 60000;
+  let me = null, offset = 0, lastSeen = 0;
+  const listeners = {};
+  const on = (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); };
+  const off = (name, fn) => { listeners[name] = (listeners[name] || []).filter(x => x !== fn); };
+  const emit = (name, x) => { (listeners[name] || []).slice().forEach(fn => fn(x)); };
+  const channel = 'BroadcastChannel' in root ? new BroadcastChannel(S.NAME) : null;
+
+  const uid = () => crypto.randomUUID();
+  const fail = (code, message, more) => Object.assign(new Error(message), { code: code }, more);
+  /** The time, corrected with the gateway's clock when it was last reached. */
+  const now = () => Date.now() + offset;
+
+  // ---- Clock. The latest time ever seen is kept, so that turning the device clock back does not extend offline use.
+  async function loadClock() { const c = await S.get('clock'); if (c) { lastSeen = Math.max(lastSeen, c.lastSeen); offset = c.offset || 0; } }
+  async function noteClock(serverTime) {
+    if (serverTime) { offset = Math.abs(serverTime - Date.now()) > 60000 ? serverTime - Date.now() : 0; lastSeen = serverTime; }
+    else lastSeen = Math.max(lastSeen, now());
+    await S.set('clock', { lastSeen: lastSeen, offset: offset });
+  }
+
+  // ---- Gateway
+  async function post(body, timeout) {
+    if (!cfg.gateway) throw fail('NO_GATEWAY', 'This site is not connected to its database yet.');
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeout || 60000);
+    let r;
+    try {
+      const res = await fetch(cfg.gateway, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', credentials: 'omit', signal: stop.signal });
+      r = JSON.parse(await res.text());
+    } catch (e) { throw fail('OFFLINE', navigator.onLine === false ? 'There is no internet.' : 'The server could not be reached.'); } finally { clearTimeout(timer); }
+    if (r.time) noteClock(r.time).catch(() => {});
+    if (!r.ok) throw Object.assign(fail(r.code || 'SERVER', r.error || 'The server gave no reason.'), { fields: r.fields, retryInSeconds: r.retryInSeconds });
+    return r;
+  }
+  async function call(action, body, timeout) {
+    if (!me || !me.token) throw fail('SIGN_IN_REQUIRED', 'Enter your PIN to connect again.');
+    const token = me.token;
+    try { return await post(Object.assign({}, body, { action: action, token: token }), timeout); } catch (e) {
+      if (e.code === 'SIGN_IN_REQUIRED' && me && me.token === token) { me.token = ''; keepInTab(); emit('disconnected', e.message); }
+      throw e;
+    }
+  }
+
+  // ---- Session. It lives in this tab. Other open tabs of this device can ask for it. Closing all tabs ends it.
+  function keepInTab() { if (me) sessionStorage.setItem(TAB, JSON.stringify(me)); else sessionStorage.removeItem(TAB); }
+  async function begin(r, username, pin) {
+    const devices = await S.get('devices') || {};
+    devices[r.session.seat] = r.device; await S.set('devices', devices);
+    me = Object.assign({}, r.session, { offline: false });
+    if (r.session.mustChange) return me;
+    await finish(r, pin);
+    return me;
+  }
+  async function finish(r, pin) {
+    me = Object.assign(me, { mustChange: false, deviceLock: r.deviceLock, config: r.config });
+    await S.unlock(me.deviceLock);
+    keepInTab();
+    if (channel) channel.postMessage({ type: 'session', me: me });
+    await rememberForOffline(pin);
+    S.keep();
+    active(true);
+  }
+  async function signIn(f) {
+    const devices = Object.values(await S.get('devices') || {});
+    try { return await begin(await post({ action: 'signIn', username: f.username, pin: f.pin, operator: f.operator, devices: devices }), f.username, f.pin); } catch (e) {
+      if (e.code !== 'OFFLINE') throw e;
+      return offlineUnlock(f);
+    }
+  }
+  async function firstRun(f) { return begin(await post(Object.assign({ action: 'firstRun' }, f)), f.username, f.pin); }
+  async function changePin(oldPin, newPin) { const r = await call('changePin', { oldPin: oldPin, newPin: newPin }); await finish(r, newPin); return me; }
+
+  // ---- Offline unlock: the session is kept encrypted with a key made from the PIN
+  const boxName = username => 'offline:' + String(username).trim().toLowerCase();
+  async function rememberForOffline(pin) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const box = await S.seal(me, await S.pinKey(pin, salt));
+    await S.set(boxName(me.username), { salt: salt, box: box, until: now() + me.config.offlineHours * 3600000, wrong: 0, hours: me.config.offlineHours });
+  }
+  async function offlineUnlock(f) {
+    const o = await S.get(boxName(f.username));
+    if (!o) throw fail('OFFLINE', 'There is no internet, and this seat has not signed in on this device before. Connect once to sign in.');
+    if (now() < lastSeen - CLOCK_SLACK) throw fail('CLOCK', 'The date or time of this device was moved back. Correct it, or connect to the internet.');
+    if (now() > o.until) throw fail('OFFLINE', 'The ' + o.hours + ' hours of offline use are over. Connect to the internet to sign in. Waiting entries are kept.');
+    let kept;
+    try { kept = await S.unseal(o.box, await S.pinKey(f.pin, o.salt)); } catch (e) {
+      o.wrong++;
+      if (o.wrong >= OFFLINE_TRIES) {
+        await S.del(boxName(f.username));
+        await noteForLater({ action: 'OFFLINE_ACCESS_REMOVED', detail: OFFLINE_TRIES + ' wrong PINs without internet for ' + f.username });
+        throw fail('OFFLINE', 'Too many wrong PINs. Offline use is removed from this device. Connect to the internet to sign in. Waiting entries are kept.');
+      }
+      await S.set(boxName(f.username), o);
+      throw fail('BAD_SIGN_IN', 'The username or PIN is not correct. ' + (OFFLINE_TRIES - o.wrong) + ' tries left without internet.');
+    }
+    o.wrong = 0; await S.set(boxName(f.username), o);
+    me = Object.assign(kept, { operator: f.operator, offline: true, offlineUntil: o.until });
+    if (me.until < now()) me.token = '';
+    await S.unlock(me.deviceLock);
+    keepInTab(); active(true);
+    await noteForLater({ action: 'OFFLINE_UNLOCK', detail: 'Opened without internet by ' + f.operator });
+    return me;
+  }
+  /** Events that the audit log should know, kept until the next connection. They hold no private data. */
+  async function noteForLater(e) {
+    const list = await S.get('events') || [];
+    list.push(Object.assign({ code: uid(), at: new Date(now()).toISOString(), operator: me ? me.operator : '' }, e));
+    await S.set('events', list.slice(-200));
+  }
+  async function sendEvents() {
+    const list = await S.get('events') || [];
+    if (!list.length) return;
+    const part = list.slice(0, 50);
+    await call('logEvents', { events: part });
+    const sent = part.map(e => e.code);
+    await S.set('events', (await S.get('events') || []).filter(e => !sent.includes(e.code)));
+  }
+
+  /** At page load: take the session of this tab, or of another open tab of the same portal site. */
+  async function resume() {
+    await loadClock();
+    let s = null;
+    try { s = JSON.parse(sessionStorage.getItem(TAB)); } catch (e) { /* none */ }
+    if (!s && channel) s = await new Promise(ok => { const t = setTimeout(() => ok(null), 250); on('offered', x => { clearTimeout(t); ok(x); }); channel.postMessage({ type: 'ask' }); });
+    if (!s || !s.deviceLock || (idleFor() > (s.config.idleMinutes || 15) * 60000)) { sessionStorage.removeItem(TAB); return null; }
+    me = s;
+    await S.unlock(me.deviceLock);
+    keepInTab(); active(true);
+    return me;
+  }
+  if (channel) channel.onmessage = ev => {
+    const m = ev.data || {};
+    if (m.type === 'ask' && me && !me.mustChange && me.deviceLock) channel.postMessage({ type: 'offer', me: me });
+    if (m.type === 'offer') emit('offered', m.me);
+    if (m.type === 'session' && me && m.me.seat === me.seat) { me = Object.assign({}, m.me); keepInTab(); emit('changed'); }
+    if (m.type === 'lock' && me) forget('other');
+  };
+
+  function forget(reason) {
+    me = null; S.lock(); keepInTab();
+    emit('locked', reason);
+  }
+  async function lock(reason) {
+    if (!me) return;
+    const token = me.token;
+    if (reason === 'idle') await noteForLater({ action: 'LOCKED_IDLE', detail: 'Locked after ' + me.config.idleMinutes + ' minutes without activity' });
+    if (channel) channel.postMessage({ type: 'lock' });
+    forget(reason);
+    if (token && navigator.onLine !== false) post({ action: 'signOut', token: token, reason: reason }, 15000).catch(() => {});
+  }
+
+  // ---- Idle time, shared by all open tabs
+  function active(force) { const t = Date.now(); if (force || t - Number(localStorage.getItem(ACTIVE) || 0) > 5000) localStorage.setItem(ACTIVE, String(t)); }
+  function idleFor() { return Date.now() - Number(localStorage.getItem(ACTIVE) || 0); }
+  function watch() {
+    ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(e => root.addEventListener(e, () => { if (me) active(); }, { passive: true, capture: true }));
+    setInterval(() => {
+      if (!me || !me.config) return;
+      noteClock().catch(() => {});
+      if (idleFor() > me.config.idleMinutes * 60000) lock('idle');
+      else if (me.offline && !me.token && now() > me.offlineUntil) lock('offline-over');
+    }, 10000);
+  }
+  async function changeOperator(name) {
+    const r = await call('changeOperator', { operator: name });
+    me.operator = r.operator; keepInTab(); emit('changed');
+  }
+  async function changeMode(mode, pin) { const r = await call('changeMode', { mode: mode, pin: pin }); me.mode = r.mode; keepInTab(); emit('changed'); }
+
+  B.session = { me: () => me, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
+    changeOperator: changeOperator, changeMode: changeMode, note: noteForLater, sendEvents: sendEvents, connected: () => !!(me && me.token) };
+})(self);

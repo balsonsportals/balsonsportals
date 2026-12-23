@@ -1,0 +1,370 @@
+// ===========================================================================
+// PART 1. Functions that you run by hand in the Apps Script editor
+// ===========================================================================
+const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS;
+const ZONE = 'Asia/Kolkata';
+const IS_TEST = ENVIRONMENT !== 'LIVE';
+const TAG = IS_TEST ? ' (TEST)' : '';
+const SETUP_CODE_HOURS = 24;
+const DB_NAME = { admin: 'Admin', hr: 'HR', gate: 'Gate', store: 'Store' };
+
+/** Creates everything this environment needs. Safe to run again: it finds what exists and continues from the first unfinished step. */
+function setupFreshEnvironment() {
+  checkOwner_();
+  const report = [], made = [];
+  const step = function (label, fn) {
+    try { report.push(['PASS', label, fn() || 'done']); return true; } catch (err) { report.push(['FAIL', label, err.message]); return false; }
+  };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Another run is still busy. Wait one minute and run it again.');
+  try {
+    step('1. Google account and environment', function () { return OWNER_EMAIL + ', ' + ENVIRONMENT; });
+    step('2. Security keys', function () {
+      ['PIN_SECRET', 'AUDIT_KEY', 'DEVICE_SECRET'].forEach(function (k) {
+        if (prop_(k)) return;
+        setProp_(k, randomHex_() + randomHex_());
+        made.push(k);
+      });
+      return 'kept in the private script settings, never shown';
+    });
+    step('3. Private vault folders', function () {
+      const root = ensureFolder_('root', null, 'BALSONS v2027 Vault' + TAG, made);
+      let n = 0;
+      Object.keys(D.VAULTS).forEach(function (dep) {
+        const vault = ensureFolder_(dep, root, D.VAULTS[dep].name, made);
+        Object.keys(D.VAULTS[dep].folders).forEach(function (k) { ensureFolder_(dep + '.' + k, vault, D.VAULTS[dep].folders[k], made); n++; });
+      });
+      ensureFolder_('databases', root, 'Databases', made);
+      checkPrivate_(root);
+      return '4 vaults with ' + n + ' folders, private to this account. ' + root.getUrl();
+    });
+    D.DEPARTMENTS.forEach(function (db) {
+      step('4. ' + DB_NAME[db] + ' database', function () {
+        const tables = ensureDatabase_(db, made);
+        return tables + ' tables, headings match the dictionary';
+      });
+    });
+    step('4. Write and read check in Google Sheets', sheetSelfTest_);
+    step('5. Starting settings', function () { return startingSettings_(made); });
+    if (IS_TEST) step('5. Invented sample records (TEST only)', function () { return sampleRecords_(made); });
+    step('6. Daily jobs', function () {
+      dailyJob_('dailyBackup', 1, made);
+      dailyJob_('dailyDigest', 7, made);
+      const jobs = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+      ['dailyBackup', 'dailyDigest'].forEach(function (j) { if (jobs.filter(function (x) { return x === j; }).length !== 1) throw new Error(j + ' should be listed once.'); });
+      return 'backup at about 1 AM and digest e-mail at about 7 AM, India time';
+    });
+    step('7. One-time setup code', function () {
+      const admin = seatRow_('admin');
+      if (admin && admin.pinHash) return 'not needed, the Admin seat already exists';
+      return 'SETUP CODE: ' + newSetupCode_() + '   (valid for ' + SETUP_CODE_HOURS + ' hours, for one use)';
+    });
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+
+  const failed = report.filter(function (r) { return r[0] === 'FAIL'; }).length;
+  const text = ['BALSONS v2027 SETUP REPORT, ' + ENVIRONMENT + ', gateway ' + D.VERSION + ', ' + indiaTime_()]
+    .concat(report.map(function (r) { return r.join(' | '); }))
+    .concat(['Newly created in this run: ' + made.length, failed ? 'RESULT: ' + failed + ' LINE(S) FAILED. Run it again. If a line fails twice, send this report to Claude without the setup code.' : 'RESULT: EVERY LINE PASSED']).join('\n');
+  console.log(text);
+  return text;
+}
+
+/** Use this only when the Admin PIN is lost. It makes a new one-time code. The other seats are not changed. */
+function resetAdminPin() {
+  checkOwner_();
+  withLock_(function () {
+    const seat = seatRow_('admin');
+    if (!seat) throw new Error('There is no Admin seat yet. Run setupFreshEnvironment() and use its code.');
+    seat.pinHash = ''; seat.updatedAt = now_();
+    updateRow_('Seats', seat);
+    endSession_('admin', 'PIN reset');
+    delProp_('LOCK_admin');
+    audit_({ seat: 'system', operator: 'Google account owner' }, 'ADMIN_PIN_RESET', 'admin', 'New setup code made in the script editor');
+  });
+  const code = newSetupCode_();
+  console.log('SETUP CODE: ' + code + '   (valid for ' + SETUP_CODE_HOURS + ' hours, for one use)');
+}
+
+/**
+ * TEST only. Puts the newest backup of one database back in use, and compares every table with the counts noted when the backup was made.
+ * It restores the Gate database unless the script property RESTORE_DB says admin, hr or store.
+ * The database that was in use is kept in the Databases folder under the name "Before restore".
+ */
+function restoreOneBackup() {
+  checkOwner_();
+  if (!IS_TEST) throw new Error('A restore into LIVE is not done with this function. Restore into TEST first and compare.');
+  const db = prop_('RESTORE_DB') || 'gate';
+  if (D.DEPARTMENTS.indexOf(db) === -1) throw new Error('RESTORE_DB must be admin, hr, gate or store.');
+  const text = withLock_(function () {
+    const backup = backupsOf_(db)[0];
+    if (!backup) throw new Error('There is no backup of the ' + DB_NAME[db] + ' database yet. Run dailyBackup first.');
+    const noted = JSON.parse(backup.getDescription() || '{}');
+    const keep = db === 'admin' ? rows_('Counters') : [];
+    const old = DriveApp.getFileById(prop_('DB_' + db));
+    const copy = backup.makeCopy('BALSONS v2027 ' + DB_NAME[db] + ' DB' + TAG, folder_('databases'));
+    const book = SpreadsheetApp.openById(copy.getId());
+    const lines = [];
+    let good = true;
+    tablesOf_(db).forEach(function (t) {
+      const sh = book.getSheetByName(t);
+      const n = sh ? sh.getLastRow() - 1 : -1;
+      const ok = noted.counts && n === noted.counts[t];
+      if (!ok) good = false;
+      lines.push((ok ? 'PASS' : 'FAIL') + ' | ' + t + ' | in the backup ' + (noted.counts ? noted.counts[t] : '?') + ', restored ' + n);
+    });
+    if (!good) { copy.setTrashed(true); return 'RESTORE STOPPED. The database in use was not changed.\n' + lines.join('\n'); }
+    old.setName('Before restore ' + indiaTime_() + ' ' + DB_NAME[db]);
+    setProp_('DB_' + db, copy.getId());
+    BOOKS_ = {}; SHEETS_ = {};
+    // Devices drop their copy and load again. Waiting entries on them stay and are sent.
+    setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1));
+    if (db === 'admin') {
+      keep.forEach(function (c) {                              // a number given out after the backup is never given out again
+        const now = rows_('Counters').filter(function (x) { return x.series === c.series; })[0];
+        if (!now) append_('Counters', [c]); else if (now.nextNumber < c.nextNumber) { now.nextNumber = c.nextNumber; updateRow_('Counters', now); }
+      });
+      const last = rows_('Audit_Log').pop();
+      setJson_('AUDIT_HEAD', last ? { seq: last.seq, hash: last.hash } : { seq: 0, hash: 'START' });
+      D.DEPARTMENTS.forEach(function (s) { delProp_('SESSION_' + s); });
+    }
+    audit_({ seat: 'system', operator: 'Google account owner' }, 'BACKUP_RESTORED', DB_NAME[db], backup.getName());
+    return 'RESTORED: ' + backup.getName() + '\n' + lines.join('\n') + '\nRESULT: EVERY TABLE MATCHES THE BACKUP';
+  });
+  console.log(text);
+  return text;
+}
+
+// ---------------------------------------------------------------------------
+// Daily jobs. They also run from the Admin portal.
+// ---------------------------------------------------------------------------
+function dailyBackup() { return job_('Backup', backupAll_); }
+function dailyDigest() { return job_('Digest', digest_); }
+
+function job_(name, fn) {
+  try {
+    const out = fn();
+    jobResult_(name, 'OK', out.detail);
+    return out;
+  } catch (err) {
+    jobResult_(name, 'FAILED', err.message);
+    throw err;
+  }
+}
+function jobResult_(name, result, detail) {
+  try {
+    withLock_(function () {
+      const row = rows_('Jobs').filter(function (j) { return j.job === name; })[0];
+      const rec = Object.assign(row || {}, { job: name, lastRun: now_(), result: result, detail: String(detail || '').slice(0, 1000) });
+      if (row) updateRow_('Jobs', rec); else append_('Jobs', [rec]);
+      if (result !== 'OK') audit_({ seat: 'system' }, 'JOB_FAILED', name, detail);
+    });
+  } catch (err) { console.error('The result of ' + name + ' could not be noted: ' + err.message); }
+}
+
+function backupAll_() {
+  const stamp = Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd_HHmm');
+  const folder = folder_('admin.backups');
+  // The lock keeps entries out while the four copies are made, so that they belong together.
+  const names = withLock_(function () {
+    return D.DEPARTMENTS.map(function (db) {
+      const counts = {};
+      tablesOf_(db).forEach(function (t) { counts[t] = sheet_(t).getLastRow() - 1; });
+      const copy = DriveApp.getFileById(prop_('DB_' + db)).makeCopy('Backup_' + DB_NAME[db] + '_' + stamp, folder);
+      copy.setDescription(JSON.stringify({ environment: ENVIRONMENT, database: db, at: now_(), counts: counts }));
+      return copy.getName();
+    });
+  });
+  D.DEPARTMENTS.forEach(removeOldBackups_);
+  return { detail: names.join(', '), files: names };
+}
+function backupsOf_(db) {
+  const it = folder_('admin.backups').getFiles(), list = [];
+  while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf('Backup_' + DB_NAME[db] + '_') === 0) list.push(f); }
+  return list.sort(function (a, b) { return a.getName() < b.getName() ? 1 : -1; });
+}
+/** Keeps the newest 3 copies of each of the last 30 backup days, and the first copy of each of the last 12 months. */
+function removeOldBackups_(db) {
+  const list = backupsOf_(db), prefix = ('Backup_' + DB_NAME[db] + '_').length;
+  const day = function (f) { return f.getName().substr(prefix, 10); };
+  const keep = keepBackups_(list.map(day));
+  list.forEach(function (f, i) { if (!keep[i]) f.setTrashed(true); });
+}
+/** days: the day of each backup, newest first. Returns true for each one to keep. */
+function keepBackups_(days) {
+  const recent = days.filter(function (d, i) { return days.indexOf(d) === i; }).slice(0, 30);
+  const months = {}, seen = {};
+  days.forEach(function (d, i) { months[d.slice(0, 7)] = i; });                    // the last index is the oldest one of that month
+  const lastMonths = Object.keys(months).sort().slice(-12);
+  return days.map(function (d, i) {
+    seen[d] = (seen[d] || 0) + 1;
+    return (recent.indexOf(d) !== -1 && seen[d] <= 3) || (lastMonths.indexOf(d.slice(0, 7)) !== -1 && months[d.slice(0, 7)] === i);
+  });
+}
+
+/** One e-mail with what has expired, what is due within 30 days, low stock and failed jobs. No e-mail when there is nothing to say. */
+function digest_() {
+  const items = expiryItems_();
+  const low = rows_('Tools').filter(function (t) { return t.status === 'Active' && typeof t.qty === 'number' && typeof t.minPar === 'number' && t.minPar > 0 && t.qty <= t.minPar; });
+  const tbd = rows_('Tools').filter(function (t) { return t.status === 'Active' && t.qty === C.TBD; });
+  const failed = rows_('Jobs').filter(function (j) { return j.result === 'FAILED'; });
+  const part = function (title, list) { return list.length ? [title + ' (' + list.length + ')'].concat(list, '') : []; };
+  const line = function (i) { return '  ' + i.date + '  ' + i.kind + ': ' + i.id + ' ' + i.label; };
+  const groups = [['EXPIRED OR OVERDUE', -1e9, -1], ['DUE WITHIN 7 DAYS', 0, 7], ['DUE WITHIN 15 DAYS', 8, 15], ['DUE WITHIN 30 DAYS', 16, 30]];
+  let body = [];
+  groups.forEach(function (g) { body = body.concat(part(g[0], items.filter(function (i) { return i.days >= g[1] && i.days <= g[2]; }).map(line))); });
+  body = body.concat(part('AT OR BELOW THE REORDER LEVEL', low.map(function (t) { return '  ' + t.itemId + ' ' + t.name + ': ' + t.qty + ' ' + t.uom + ', reorder level ' + t.minPar; })));
+  body = body.concat(part('COUNT NOT CONFIRMED (TBD)', tbd.map(function (t) { return '  ' + t.itemId + ' ' + t.name; })));
+  body = body.concat(part('FAILED JOBS', failed.map(function (j) { return '  ' + j.job + ': ' + j.detail; })));
+  if (!body.length) return { detail: 'Nothing to report, no e-mail sent', emailed: false, items: 0 };
+  MailApp.sendEmail(OWNER_EMAIL, 'BALSONS' + TAG + ' daily digest ' + C.todayIndia(), body.join('\n') + '\nOpen the portal for details. This e-mail is sent by the BALSONS gateway.');
+  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs', emailed: true, items: items.length };
+}
+function expiryItems_() {
+  const today = Date.parse(C.todayIndia() + 'T00:00:00Z'), out = [];
+  D.EXPIRY.forEach(function (x) {
+    rows_(x.table).forEach(function (r) {
+      if (!r[x.date] || x.open.indexOf(r.status) === -1) return;
+      const days = Math.round((Date.parse(r[x.date] + 'T00:00:00Z') - today) / 86400000);
+      if (days <= 30) out.push({ kind: x.kind, id: r[D.TABLES[x.table].key], label: x.label.map(function (l) { return r[l]; }).join(' '), date: r[x.date], days: days });
+    });
+  });
+  return out.sort(function (a, b) { return a.days - b.days; });
+}
+
+// ---------------------------------------------------------------------------
+// Set-up helpers
+// ---------------------------------------------------------------------------
+function checkOwner_() {
+  const who = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (who !== OWNER_EMAIL) throw new Error('STOPPED. Sign in to Google as ' + OWNER_EMAIL + ' only. This run was started by ' + (who || 'an unknown account') + '. Nothing was created.');
+}
+function ensureFolder_(key, parent, name, made) {
+  const ids = json_('FOLDERS', {});
+  if (ids[key]) {
+    let f = null;
+    try { f = DriveApp.getFolderById(ids[key]); } catch (err) { /* handled below */ }
+    if (f && !f.isTrashed()) return f;
+    if (key === 'root' || key === 'databases') throw new Error('The folder "' + name + '" was created before but is now in the Drive bin or cannot be opened. Restore it there. A second one was not created.');
+  }
+  // A run that stopped halfway may have made the folder without noting it.
+  const found = parent ? parent.getFoldersByName(name) : null;
+  const f = found && found.hasNext() ? found.next() : (made.push(name), parent ? parent.createFolder(name) : DriveApp.createFolder(name));
+  ids[key] = f.getId();
+  setJson_('FOLDERS', ids);
+  return f;
+}
+function checkPrivate_(folder) {
+  if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('The vault folder is shared by link. Open its sharing settings and choose Restricted.');
+  if (folder.getEditors().length || folder.getViewers().length) throw new Error('The vault folder is shared with another person. Remove that person in its sharing settings.');
+}
+function ensureDatabase_(db, made) {
+  const key = 'DB_' + db, name = 'BALSONS v2027 ' + DB_NAME[db] + ' DB' + TAG;
+  let id = prop_(key);
+  if (id) {
+    let file = null;
+    try { file = DriveApp.getFileById(id); } catch (err) { /* handled below */ }
+    if (!file || file.isTrashed()) throw new Error(name + ' was created before but is now in the Drive bin or cannot be opened. Restore it there. A new empty one was not created.');
+  } else {
+    const found = folder_('databases').getFilesByName(name);
+    if (found.hasNext()) id = found.next().getId();
+    else {
+      const book = SpreadsheetApp.create(name);
+      id = book.getId();
+      setProp_(key, id);
+      book.setSpreadsheetTimeZone(ZONE);
+      made.push(name);
+    }
+    setProp_(key, id);
+  }
+  const file = DriveApp.getFileById(id), home = folder_('databases').getId();
+  const parents = file.getParents();
+  if (!parents.hasNext() || parents.next().getId() !== home) file.moveTo(folder_('databases'));
+  if (!prop_('EPOCH_' + db)) setProp_('EPOCH_' + db, '1');
+  const names = tablesOf_(db), book = book_(db);
+  names.forEach(function (t) {
+    if (!book.getSheetByName(t)) made.push(name + ': ' + t);
+    ensureTable_(book, t);
+  });
+  // The empty first sheet of a new file has a different name in each language.
+  book.getSheets().forEach(function (s) { if (names.indexOf(s.getName()) === -1 && s.getLastRow() === 0) book.deleteSheet(s); });
+  return names.length;
+}
+/** Adds a missing table or a missing new column at the end. A heading that was changed by hand is an error, because values would land in the wrong column. */
+function ensureTable_(book, table) {
+  const heads = D.columns(table).map(function (c) { return c.heading; });
+  let sh = book.getSheetByName(table);
+  if (!sh) sh = book.insertSheet(table);
+  if (sh.getMaxColumns() < heads.length) sh.insertColumnsAfter(sh.getMaxColumns(), heads.length - sh.getMaxColumns());
+  const width = sh.getLastColumn();
+  const have = width ? sh.getRange(1, 1, 1, width).getValues()[0].map(String) : [];
+  const wrong = have.filter(function (h, i) { return h !== heads[i]; })[0];
+  if (wrong !== undefined) throw new Error('Table ' + table + ' has the heading "' + wrong + '", which is not in the dictionary at that place. Undo the change made by hand in the sheet.');
+  if (have.length < heads.length) {
+    sh.getRange(1, 1, 1, heads.length).setValues([heads]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+}
+/** Proves in the real Google Sheet that dates, leading zeros and formula-like text come back exactly as written. */
+function sheetSelfTest_() {
+  const book = book_('admin'), name = 'Setup_Check';
+  const old = book.getSheetByName(name);
+  if (old) book.deleteSheet(old);
+  const sh = book.insertSheet(name);
+  try {
+    const cols = [{ type: 's' }, { type: 'd' }, { type: 's' }, { type: 's' }, { type: 's' }, { type: 'q' }, { type: 'q' }, { type: 'q' }, { type: 'b' }, { type: 'j' }, { type: 's' }];
+    const values = ['=1+1', '2027-01-05', '000123456789', '+91 text', "'quoted", 'TBD', 0, '', true, { a: ['\u0939\u093f\u0902\u0926\u0940', 1] }, '-5'];
+    writeRange_(sh, 2, cols, [values]);
+    SpreadsheetApp.flush();
+    const back = sh.getRange(2, 1, 1, cols.length).getValues()[0].map(function (v, i) { return fromCell_(cols[i], v); });
+    values.forEach(function (v, i) { if (JSON.stringify(v) !== JSON.stringify(back[i])) throw new Error('Google Sheets changed the value ' + JSON.stringify(v) + ' to ' + JSON.stringify(back[i]) + '.'); });
+    return values.length + ' difficult values came back unchanged';
+  } finally { book.deleteSheet(sh); }
+}
+function startingSettings_(made) {
+  const start = { idleMinutes: '15' };
+  const have = rows_('Settings').map(function (r) { return r.name; });
+  Object.keys(start).forEach(function (k) {
+    if (have.indexOf(k) !== -1) return;
+    insert_('Settings', { name: k, value: start[k] }, 'setting-' + k, SYSTEM_);
+    made.push('Setting ' + k);
+  });
+  return rows_('Settings').map(function (r) { return r.name + ' = ' + r.value; }).join(', ') + '. The rate table starts empty until the accountant confirms the rates.';
+}
+function dailyJob_(fn, hour, made) {
+  if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === fn; })) return;
+  ScriptApp.newTrigger(fn).timeBased().everyDays(1).atHour(hour).inTimezone(ZONE).create();
+  made.push('Daily job ' + fn);
+}
+function newSetupCode_() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', hex = randomHex_();
+  let code = '';
+  for (let i = 0; i < 12; i++) code += (i && i % 4 === 0 ? '-' : '') + abc[parseInt(hex.substr(i * 5, 5), 16) % abc.length];
+  setJson_('SETUP_CODE', { hash: sha256_(code), until: Date.now() + SETUP_CODE_HOURS * 3600000 });
+  delProp_('LOCK_setup');
+  return code;
+}
+
+/** A few invented records, so that TEST has something to show. LIVE never gets them. */
+function sampleRecords_(made) {
+  const day = function (n) { return new Date(Date.parse(C.todayIndia() + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); };
+  const list = [
+    ['Contractors', { agency: 'Sample Rigging Works', contact: 'Sample Contact', headcountLimit: 12, licenceExpiry: day(12), insuranceExpiry: day(200), status: 'Active' }],
+    ['Work_Orders', { contractorId: 'CON-001', number: 'SAMPLE-WO-01', scope: 'Sample rigging support', start: day(-30), end: day(25), value: 250000, status: 'Active' }],
+    ['Employees', { category: 'Monthly', name: 'Sample Engineer', trade: 'Site Engineer', dept: 'Site Engineering', status: 'Active', joinDate: day(-300), basic: 20000, hra: 5000, dailyRate: C.TBD }],
+    ['Employees', { category: 'Daily', name: 'Sample Fitter', trade: 'Fitter', dept: 'Mechanical', status: 'Active', joinDate: day(-90), dailyRate: 800, bata: 100 }],
+    ['Employees', { category: 'Contract', name: 'Sample Rigger', trade: 'Rigger', dept: 'Rigging', status: 'Exited', joinDate: day(-60), exitDate: day(-2), contractorId: 'CON-001', workOrderId: 'WO-001', dailyRate: C.TBD }],
+    ['Compliance', { empId: 'BHLS-OR-D-001', type: 'Medical', status: 'Verified', issue: day(-370), expiry: day(-5) }],
+    ['Tools', { itemId: 'SAMPLE-001', category: 'Sample', name: 'Sample chain block', uom: 'EA', qty: 4, minPar: 5, certRequired: true, certDueDate: day(6), status: 'Active' }],
+    ['Tools', { itemId: 'SAMPLE-002', category: 'Sample', name: 'Sample item without a count', uom: 'EA', qty: C.TBD, status: 'Active' }],
+    ['Visitors', { name: 'Sample Visitor', company: 'Sample Company', host: 'Sample Engineer', purpose: 'Site visit', timeIn: now_(), status: 'Inside' }]
+  ];
+  let n = 0;
+  list.forEach(function (x, i) {
+    const code = 'sample-' + (i + 1);
+    if (findRow_(x[0], 'recordId', code)) return;
+    insert_(x[0], x[1], code, SYSTEM_);
+    made.push('Sample ' + x[0]); n++;
+  });
+  return list.length + ' records, ' + n + ' new';
+}

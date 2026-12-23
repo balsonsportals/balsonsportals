@@ -1,0 +1,140 @@
+/* BALSONS v2027 field checks (Document 06, section 9). The page and the gateway run this same file. */
+(function (root) {
+  'use strict';
+  const D = root.BALSONS_DICTIONARY || require('./dictionary.js');
+  const TBD = 'TBD';
+  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
+
+  function todayIndia() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
+  function isDate(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const t = new Date(s + 'T00:00:00Z');
+    return !isNaN(t) && t.toISOString().slice(0, 10) === s;
+  }
+  function isTime(s) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/.test(s) && !isNaN(Date.parse(s)); }
+
+  function aadhaarOk(s) {                                   // Verhoeff check digit
+    if (!/^[2-9]\d{11}$/.test(s)) return false;
+    // two tables written as one line each: 10 rows of 10 digits, and 8 rows of 10 digits
+    const d = '0123456789123406789523401789563401289567401239567859876043216598710432765982104387659321049876543210';
+    const p = '01234567891576283094580379614289160435279453126870428657390127938064157046913258';
+    let c = 0;
+    for (let i = 0; i < 12; i++) c = Number(d[c * 10 + Number(p[(i % 8) * 10 + Number(s[11 - i])])]);
+    return c === 0;
+  }
+  function gstinOk(s) {
+    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s)) return false;
+    const abc = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    let sum = 0;
+    for (let i = 0; i < 14; i++) { const v = abc.indexOf(s[i]) * (i % 2 ? 2 : 1); sum += Math.floor(v / 36) + v % 36; }
+    return abc[(36 - sum % 36) % 36] === s[14];
+  }
+
+  // Each rule: does the value pass, and what to tell the person when it does not.
+  const RULES = {
+    aadhaar: [aadhaarOk, 'must be a real 12-digit Aadhaar number'],
+    pan: [function (s) { return /^[A-Z]{5}\d{4}[A-Z]$/.test(s); }, 'needs 5 letters, 4 digits and 1 letter'],
+    gstin: [gstinOk, 'must be a correct 15-character GSTIN'],
+    ifsc: [function (s) { return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(s); }, 'needs 4 letters, the digit 0, then 6 letters or digits'],
+    account: [function (s) { return /^\d{6,20}$/.test(s); }, 'must be digits only'],
+    uan: [function (s) { return /^\d{12}$/.test(s); }, 'must be 12 digits'],
+    esic: [function (s) { return /^\d{10}$/.test(s); }, 'must be 10 digits'],
+    mobile: [function (s) { return /^[6-9]\d{9}$/.test(s); }, 'must be 10 digits starting with 6, 7, 8 or 9'],
+    month: [function (s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s); }, 'must be a month such as 2027-01'],
+    notFuture: [function (s) { return s <= todayIndia(); }, 'cannot be in the future'],
+    overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
+    moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
+    vehicle: [function () { return true; }, '']              // an unusual number is allowed after a warning, see vehicleWarning
+  };
+  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle'];
+  const NO_SPACES = ['aadhaar', 'pan', 'gstin', 'ifsc', 'account', 'uan', 'esic', 'mobile', 'vehicle'];
+
+  function vehicleWarning(value) {
+    const s = String(value || '').toUpperCase().replace(/[\s-]/g, '');
+    if (!s || /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/.test(s) || /^\d{2}BH\d{4}[A-Z]{1,2}$/.test(s)) return '';
+    return 'This does not look like an Indian vehicle number. Check it, then save it again if it is right.';
+  }
+
+  /** Turns what was typed into the stored form. Text stays plain text, a blank number stays blank and never becomes 0. */
+  function clean(col, value) {
+    if (value === null || value === undefined) return '';
+    if (col.type === 'b') return value === true || value === 'YES';
+    if (col.type === 'j') return value;
+    if (col.type === 'n' || col.type === 'm' || col.type === 'q') {
+      if (typeof value === 'string') {
+        value = value.trim().replace(/,/g, '');
+        if (value === '') return '';
+        if (col.type === 'q' && value.toUpperCase() === TBD) return TBD;
+      }
+      const n = Number(value);
+      return isFinite(n) ? n : String(value);                // text here fails the check below
+    }
+    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    if (NO_SPACES.indexOf(col.check) !== -1) s = s.replace(/[\s-]/g, '');
+    if (UPPER.indexOf(col.check) !== -1) s = s.toUpperCase();
+    return s;
+  }
+
+  function problem(col, v) {
+    const say = function (t) { return col.heading + ' ' + t + '.'; };
+    if (v === '' || v === undefined || v === null) return col.req ? say('is needed') : '';
+    if (col.type === 'j') return JSON.stringify(v).length > 20000 ? say('is too long') : '';
+    if (col.type === 'b') return '';
+    if (col.type === 'q' && v === TBD) return '';
+    if (col.type === 'n' || col.type === 'm' || col.type === 'q') {
+      if (typeof v !== 'number') return say(col.type === 'q' ? 'must be a number or TBD' : 'must be a number');
+      if (v < 0 && !col.signed) return say('cannot be negative');
+      if (col.type === 'm' && Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) return say('can have 2 decimals at most');
+    } else {
+      if (col.type === 'd' && !isDate(v)) return say('must be a date');
+      if (col.type === 't' && !isTime(v)) return say('must be a date and time');
+      if (v.length > (col.type === 'l' ? 2000 : 300)) return say('is too long');
+      if (col.one && col.one.indexOf(v) === -1) return say('must be one of: ' + col.one.join(', '));
+    }
+    const rule = col.check && RULES[col.check];
+    return rule && !rule[0](v) ? say(rule[1]) : '';
+  }
+
+  // Checks that need more than one field: [table or *, first field, second field, message]
+  const ORDER = [
+    ['Leaves', 'from', 'to', 'The end date cannot be before the start date.'], ['Work_Orders', 'start', 'end', 'The end date cannot be before the start date.'],
+    ['Compliance', 'issue', 'expiry', 'The expiry date cannot be before the issue date.'], ['Rentals', 'hireStart', 'hireEnd', 'The end date cannot be before the start date.'],
+    ['Challans', 'date', 'expectedBack', 'The return date cannot be before the challan date.'], ['*', 'timeIn', 'timeOut', 'The time out cannot be before the time in.'], ['*', 'joinDate', 'exitDate', 'The exit date cannot be before the join date.'],
+    ['*', 'tare', 'gross', 'The gross weight cannot be less than the tare weight.']
+  ];
+
+  /**
+   * record: the full record as it will be after the change. changed: names of the fields being changed.
+   * Returns { fieldName: message }. An empty object means that the record may be saved.
+   */
+  function validate(table, record, changed) {
+    const bad = {};
+    D.TABLES[table].fields.forEach(function (c) {
+      if (changed && changed.indexOf(c.name) === -1 && record[c.name] !== '' && record[c.name] !== undefined) return;
+      const p = problem(c, record[c.name]);
+      if (p) bad[c.name] = p;
+    });
+    ORDER.forEach(function (o) {
+      const a = record[o[1]], b = record[o[2]];
+      if ((o[0] === table || (o[0] === '*' && D.field(table, o[1]) && D.field(table, o[2]))) && a !== '' && a !== undefined && b !== '' && b !== undefined && b < a) bad[o[2]] = o[3];
+    });
+    const unit = record.unit || record.uom;
+    if (typeof record.qty === 'number' && unit && DECIMAL_UNITS.indexOf(unit) === -1 && record.qty % 1 !== 0) bad.qty = 'Quantity can have decimals only for ' + DECIMAL_UNITS.join(', ') + '.';
+    return bad;
+  }
+
+  function mask(value) {
+    const s = String(value || '');
+    return s ? '\u2022\u2022\u2022\u2022' + (s.length > 4 ? s.slice(-4) : '') : '';
+  }
+  function pinProblem(pin) {
+    pin = String(pin || '');
+    if (!/^\d{6}$/.test(pin)) return 'The PIN must be exactly 6 digits.';
+    if (/^(\d)\1{5}$/.test(pin) || /^(\d{2})\1\1$/.test(pin) || /^(\d{3})\1$/.test(pin) || '01234567890'.indexOf(pin) !== -1 || '09876543210'.indexOf(pin) !== -1) return 'That PIN is too easy to guess. Choose another one.';
+    return '';
+  }
+
+  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk };
+  if (typeof module === 'object' && module.exports) module.exports = C;
+  root.BALSONS_CHECKS = C;
+})(typeof globalThis === 'object' ? globalThis : this);

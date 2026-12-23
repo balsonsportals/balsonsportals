@@ -1,0 +1,409 @@
+/* BALSONS Enterprise Suite v2027.2: sign-in screens, toolbar and the shared tools of every portal.
+ * A portal page loads config.js, shared/*.js and this file, then calls BALSONS.start({ portal: 'hr', ready: function (me) { ... } }). */
+(function (root) {
+  'use strict';
+  const B = root.BALSONS, S = B.storage, X = B.session, R = B.records, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, cfg = root.BALSONS_CONFIG;
+  const esc = B.paper.esc, when = B.paper.when;
+  const doc = document, $ = id => doc.getElementById(id);
+  /* Page of each seat. A portal is added here in the phase that builds it. */
+  const PAGE = { admin: 'index.html', hr: 'index.html', gate: 'index.html', store: 'index.html' };
+  const ICON = {
+    qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    sign: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
+    links: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+    vault: '<rect width="8" height="5" x="14" y="17" rx="1"/><path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5"/><path d="M20 17v-2a2 2 0 1 0-4 0v2"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    home: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    tools: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    move: '<path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/>'
+  };
+  const icon = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>';
+  let page = null, opened = false;
+
+  // ---------------------------------------------------------------- Small parts
+  let toastTimer = 0;
+  function toast(text, action) {
+    let t = $('bp-toast');
+    if (!t) { t = doc.createElement('div'); t.id = 'bp-toast'; t.setAttribute('role', 'status'); doc.body.appendChild(t); }
+    t.textContent = text; t.hidden = false;
+    clearTimeout(toastTimer);
+    if (action) { const b = doc.createElement('button'); b.type = 'button'; b.textContent = action.label; b.onclick = () => { t.hidden = true; action.run(); }; t.appendChild(b); }
+    else toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+  }
+  function field(id, label, o) {
+    o = o || {};
+    const same = ' id="' + id + '" name="' + id + '"' + (o.required === false ? '' : ' required') + (o.hint ? ' aria-describedby="' + id + '-hint"' : '');
+    const input = o.options ? '<select' + same + '>' + o.options.map(x => { const v = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(v[0]) + '"' + (v[0] === o.value ? ' selected' : '') + '>' + esc(v[1]) + '</option>'; }).join('') + '</select>'
+      : o.pin ? '<input' + same + ' class="bp-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">'
+      : '<input' + same + ' type="' + (o.type || 'text') + '" value="' + esc(o.value || '') + '" maxlength="' + (o.max || 120) + '" autocomplete="off"' + (o.plain ? ' autocapitalize="none" spellcheck="false"' : '') + (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + '>';
+    return '<div class="bp-field"><label for="' + id + '">' + esc(label) + '</label>' + input + (o.hint ? '<small id="' + id + '-hint">' + esc(o.hint) + '</small>' : '') + '</div>';
+  }
+  const val = id => $(id).value.trim();
+  /** Runs a form action with the button off, and shows what went wrong beside the form. */
+  function onSubmit(form, msg, fn) {
+    form.noValidate = true;
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const empty = Array.from(form.elements).find(i => i.required && !i.value.trim());
+      if (empty) { msg.className = 'bp-msg'; msg.textContent = (form.querySelector('label[for="' + empty.id + '"]') || {}).textContent + ' is needed.'; empty.focus(); return; }
+      const b = form.querySelector('[type=submit]');
+      b.disabled = true; msg.className = 'bp-msg calm'; msg.textContent = 'Checking\u2026';
+      try { await fn(); } catch (e) {
+        msg.className = 'bp-msg'; msg.textContent = e.message;
+        form.querySelectorAll('.bp-pin').forEach(i => { i.value = ''; });
+        if (!e.code) root.console.error(e);
+      } finally { b.disabled = false; if (msg.className === 'bp-msg calm') msg.textContent = ''; }
+    };
+  }
+
+  // ---------------------------------------------------------------- Window
+  let onClose = [], back = null, dirty = false;
+  function openWindow(title, html, ready) {
+    closeWindow(true);
+    const before = doc.activeElement;
+    back = doc.createElement('div'); back.className = 'bp-back';
+    back.innerHTML = '<section class="bp-win" role="dialog" aria-modal="true" aria-labelledby="bp-win-t"><header><h2 id="bp-win-t">' + esc(title) + '</h2><button type="button">Close</button></header><div>' + html + '</div></section>';
+    doc.body.appendChild(back);
+    dirty = false;
+    back.querySelector('header button').onclick = () => closeWindow();
+    back.addEventListener('input', () => { dirty = true; });
+    back.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeWindow(); }
+      if (e.key !== 'Tab') return;
+      const all = Array.from(back.querySelectorAll('button, input, select, textarea, a[href]')).filter(x => !x.disabled && x.offsetParent);
+      if (e.shiftKey && doc.activeElement === all[0]) { e.preventDefault(); all[all.length - 1].focus(); } else if (!e.shiftKey && doc.activeElement === all[all.length - 1]) { e.preventDefault(); all[0].focus(); }
+    });
+    onClose.push(() => { if (before && before.isConnected) before.focus(); });
+    const box = back.querySelector('.bp-win > div');
+    if (ready) ready(box);
+    (box.querySelector('input:not([hidden]), select, button') || back.querySelector('header button')).focus();
+  }
+  function closeWindow(now) {
+    if (!back) return;
+    if (dirty && !now) {
+      let w = back.querySelector('.bp-leave');
+      if (!w) {
+        w = doc.createElement('div'); w.className = 'bp-note warn bp-leave';
+        w.innerHTML = '<p style="margin:0 0 8px"><b>Close without saving?</b> What you typed here will be lost.</p><div class="bp-row"><button type="button" class="bp-btn danger">Close without saving</button><button type="button" class="bp-btn soft">Keep editing</button></div>';
+        const b = w.querySelectorAll('button');
+        b[0].onclick = () => closeWindow(true); b[1].onclick = () => w.remove();
+        back.querySelector('.bp-win > div').prepend(w);
+      }
+      w.querySelectorAll('button')[1].focus(); w.scrollIntoView();
+      return;
+    }
+    const jobs = onClose; onClose = [];
+    back.remove(); back = null; dirty = false;
+    jobs.forEach(f => f());
+  }
+  const formDone = () => { dirty = false; };
+
+  // ---------------------------------------------------------------- Sign-in screens
+  function gate(view, note) {
+    closeWindow(true);
+    let g = $('bp-gate');
+    if (!g) { g = doc.createElement('main'); g.id = 'bp-gate'; doc.body.appendChild(g); }
+    doc.documentElement.classList.add('bp-locked');
+    const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}');
+    const again = 'Do not use 123456, repeated digits or a birthday.';
+    const V = {
+      signIn: ['Sign in', 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-pin', 'PIN', { pin: true }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }), 'Sign in'],
+      change: ['Choose your own PIN', 'The first PIN came from Admin. Replace it before you continue.', field('in-old', 'Present PIN', { pin: true }) + field('in-pin', 'New PIN', { pin: true, hint: again }) + field('in-pin2', 'New PIN again', { pin: true }), 'Save new PIN'],
+      first: ['First-run setup', 'This is done once. The setup code is in the Execution log of the Google script.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
+      closed: ['This portal is not open yet', cfg.environment === 'LIVE' ? 'The live system starts after all tests are signed.' : 'The test site is ready, but the address of its Google script has not been added yet.', '', '']
+    }[view];
+    g.innerHTML = '<form><img src="icons/logo.png" alt="BALSONS" width="135" height="58">' + (cfg.environment === 'TEST' ? '<span class="bp-tag warn" style="float:right">TEST</span>' : '') + '<h1>' + V[0] + '</h1><p>' + V[1] + '</p>' + V[2] +
+      '<div class="bp-msg" role="alert">' + esc(note || '') + '</div>' + (V[3] ? '<button class="bp-btn wide" type="submit">' + V[3] + '</button>' : '') + '</form>';
+    const form = g.querySelector('form'), msg = g.querySelector('.bp-msg');
+    if (!V[3]) return;
+    onSubmit(form, msg, async () => {
+      const pin = val('in-pin'), f = { username: $('in-user') ? val('in-user') : '', pin: pin, operator: $('in-name') ? val('in-name') : '' };
+      if (view !== 'signIn') {
+        const bad = C.pinProblem(pin);
+        if (bad) throw X.fail('BAD_INPUT', bad);
+        if (val('in-pin2') !== pin) throw X.fail('BAD_INPUT', 'The two PINs are not the same.');
+      }
+      let me;
+      if (view === 'signIn') me = await X.signIn(f);
+      else if (view === 'first') me = await X.firstRun(Object.assign(f, { setupCode: val('in-code').toUpperCase() }));
+      else me = await X.changePin(val('in-old'), pin);
+      if (view !== 'change') localStorage.setItem(S.NAME + '-last', JSON.stringify({ username: f.username, operator: f.operator }));
+      if (me.mustChange) { gate('change'); return; }
+      await enter();
+    });
+    const first = Array.from(form.querySelectorAll('input')).find(i => !i.value);
+    if (first) first.focus();
+  }
+  async function enter() {
+    const me = X.me(), wanted = PAGE[me.seat], here = location.pathname.split('/').pop() || 'index.html';
+    if (page.portal !== 'check' && me.seat !== page.portal && me.seat !== 'admin') { location.replace(wanted); return; }
+    if (opened && opened !== me.seat) { location.reload(); return; }   // another department: start with a clean page
+    await R.load();
+    const g = $('bp-gate'); if (g) g.remove();
+    doc.documentElement.classList.remove('bp-locked');
+    drawBar();
+    if (!opened) { opened = me.seat; page.ready(me, here); }
+    X.emit('entered', me);
+    if (me.offline) toast('Opened without internet. New entries wait on this device.');
+    const st = R.status();
+    if (st.unreadable) toast(st.unreadable + ' waiting entries on this device cannot be opened by this seat now. They are kept. Please tell Admin.');
+    R.sync();
+  }
+  /** Asks for the PIN again in a window, for example when the internet is back after offline use. Nothing on the page is lost. */
+  function reconnect() {
+    const me = X.me(), n = R.status().waiting;
+    openWindow('Connect again', '<form><p>' + (n ? n + ' waiting ' + (n === 1 ? 'entry is' : 'entries are') + ' sent after you enter the PIN.' : 'Enter the PIN to receive new records.') + '</p>' + field('re-pin', 'PIN of ' + me.username, { pin: true }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Connect</button></form>', box => {
+      onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
+        const r = await X.signIn({ username: me.username, pin: val('re-pin'), operator: me.operator });
+        if (r.mustChange) { gate('change'); return; }
+        if (!X.connected()) throw X.fail('OFFLINE', 'There is still no connection.');
+        closeWindow(true); X.emit('changed');
+        toast(await R.sync() ? 'Connected. Everything is up to date.' : 'Connected, but not everything was sent. Open Links to see why.');
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- Toolbar
+  function drawBar() {
+    let bar = $('bp-bar');
+    if (!bar) { bar = doc.createElement('nav'); bar.id = 'bp-bar'; bar.setAttribute('aria-label', 'Shared tools'); doc.body.appendChild(bar); }
+    bar.classList.toggle('left', localStorage.getItem(S.NAME + '-bar') === 'left');
+    const b = (id, i, t, title) => '<button type="button" id="' + id + '" title="' + title + '">' + icon(i) + t + '</button>';
+    bar.innerHTML = '<button type="button" class="state" id="bp-state" aria-live="polite"></button><button type="button" class="more" id="bp-more" aria-expanded="false">' + icon('tools') + 'Tools</button><div class="tools">' +
+      (X.me().seat === 'admin' && page.portal !== 'admin' && PAGE.admin !== (location.pathname.split('/').pop() || 'index.html') ? '<a href="' + PAGE.admin + '">' + icon('home') + 'Admin</a>' : '') +
+      b('bp-qr', 'qr', 'Scan', 'Scan a QR code') + b('bp-cam', 'camera', 'Camera', 'Save a photo or PDF in the vault') + b('bp-sig', 'sign', 'Sign', 'Sign-off pad') + b('bp-links', 'links', 'Links', 'Waiting entries and exchange with the database') +
+      b('bp-vault', 'vault', 'Vault', 'Documents of this department') + b('bp-move', 'move', 'Move', 'Move this bar to the other side') + b('bp-lock', 'lock', 'Lock', 'Lock the portal') + '</div>';
+    const on = (id, fn) => { $(id).onclick = () => { bar.classList.remove('open'); $('bp-more').setAttribute('aria-expanded', 'false'); fn(); }; };
+    on('bp-state', linksWindow); on('bp-qr', () => scanWindow()); on('bp-cam', cameraWindow); on('bp-sig', signWindow); on('bp-links', linksWindow); on('bp-vault', vaultWindow); on('bp-lock', () => X.lock('person'));
+    on('bp-move', () => { localStorage.setItem(S.NAME + '-bar', bar.classList.toggle('left') ? 'left' : 'right'); });
+    $('bp-more').onclick = () => { $('bp-more').setAttribute('aria-expanded', String(bar.classList.toggle('open'))); };
+    drawState();
+  }
+  function drawState() {
+    const b = $('bp-state'), me = X.me();
+    if (!b || !me) return;
+    const st = R.status(), online = navigator.onLine !== false && X.connected() && !st.error;
+    const text = st.refused ? st.refused + ' need attention' : st.waiting ? st.waiting + ' waiting to send' : online ? 'Online' : navigator.onLine === false ? 'Offline' : 'Not connected';
+    b.innerHTML = '<span class="dot ' + (st.refused || st.tooLong ? 'bad' : online && !st.waiting ? '' : 'off') + '"></span>' + esc(D.LABEL[me.seat]) + ': ' + esc(text);
+    b.title = me.operator + (me.mode === D.MODES[me.seat][0] ? '' : ', ' + me.mode + ' mode');
+  }
+
+  // ---------------------------------------------------------------- Waiting entries and links
+  function linksWindow() {
+    const draw = box => {
+      const st = R.status(), me = X.me(), list = R.unsent();
+      if (!me) return;
+      const name = q => q.kind === 'upload' ? 'File: ' + (q.info.title || q.info.reference || 'document') : ({ create: 'New', update: 'Change to', cancel: 'Cancel' }[q.operation] + ' ' + q.table.replace(/_/g, ' ').toLowerCase());
+      box.innerHTML =
+        '<p><b>' + esc(D.LABEL[me.seat]) + '</b> seat, ' + esc(me.operator) + ' on duty' + (me.mode !== D.MODES[me.seat][0] ? ', ' + esc(me.mode) + ' mode' : '') + '. Last exchange: ' + (st.lastSync ? esc(when(st.lastSync)) : 'none yet on this device') + '.</p>' +
+        (st.error && !st.busy ? '<div class="bp-note warn">' + esc(st.error) + (list.length ? ' Your entries are safe on this device.' : '') + '</div>' : '') +
+        (st.tooLong ? '<div class="bp-note bad">An entry has waited for more than 24 hours. Connect this device to the internet today.</div>' : '') +
+        '<div class="bp-row" style="margin-bottom:16px">' + (X.connected() ? '<button type="button" class="bp-btn" data-a="sync"' + (st.busy ? ' disabled' : '') + '>Sync now</button>' : '<button type="button" class="bp-btn" data-a="pin">Enter PIN to connect</button>') +
+        '<button type="button" class="bp-btn soft" data-a="person">Change operator</button>' + (D.MODES[me.seat].length > 1 ? '<button type="button" class="bp-btn soft" data-a="mode">Working mode</button>' : '') + (list.length ? '<button type="button" class="bp-btn soft" data-a="file">Save waiting entries to a file</button>' : '') + '</div>' +
+        '<h3>Not sent yet (' + list.length + ')</h3>' + (list.length ? '<ul class="bp-list">' + list.map(q => '<li><b>' + esc(name(q)) + '</b> <span class="bp-tag ' + (q.state === 'refused' ? 'bad">Not accepted' : 'warn">Waiting to send') + '</span><br><span class="bp-muted">' + esc(when(q.at)) + ', ' + esc(q.operator) + '</span>' +
+          (q.state === 'refused' ? '<br>' + esc(q.error) + '<div class="bp-row" style="margin-top:8px"><button type="button" class="bp-btn soft" data-again="' + q.code + '">Try again</button><button type="button" class="bp-btn danger" data-remove="' + q.code + '">Remove</button></div>' : '') + '</li>').join('') + '</ul>' : '<p class="bp-muted">Everything on this device has been confirmed by the server.</p>') +
+        '<div id="bp-clash"></div>';
+      const act = { sync: async () => { toast(await R.sync() ? 'Up to date.' : 'Not finished: ' + R.status().error); }, pin: reconnect, person: personWindow, mode: modeWindow, file: rescueFile };
+      box.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => act[b.dataset.a](); });
+      box.querySelectorAll('[data-again]').forEach(b => { b.onclick = () => R.tryAgain(b.dataset.again); });
+      box.querySelectorAll('[data-remove]').forEach(b => { b.onclick = () => { if (b.dataset.sure) R.remove(b.dataset.remove); else { b.dataset.sure = '1'; b.textContent = 'Remove for good?'; } }; });
+      if (R.clashCount && X.connected()) clashes($('bp-clash'));
+    };
+    openWindow('Links and waiting entries', '', box => {
+      const fresh = () => draw(box);
+      X.on('records', fresh); onClose.push(() => X.off('records', fresh));
+      fresh();
+    });
+  }
+  /** Two versions of one record, side by side. The owner department chooses. */
+  async function clashes(el) {
+    let list;
+    try { list = (await X.call('clashes')).clashes; } catch (e) { return; }
+    if (!el.isConnected || !list.length) return;
+    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    el.innerHTML = '<h3 style="margin-top:18px">Changed in two places (' + list.length + ')</h3><ul class="bp-list">' + list.map(c => '<li><b>' + esc(c.key) + '</b>, by ' + esc(c.operator) + ' (' + esc(D.LABEL[c.seat]) + ') at ' + esc(when(c.madeAt)) +
+      '<table style="width:100%;margin:8px 0;border-collapse:collapse"><tr style="text-align:left"><th>Field</th><th>Now</th><th>Other version</th></tr>' + Object.keys(c.other).map(k => '<tr><td>' + esc(k === 'cancel' ? 'Cancel this record' : (D.field(c.table, k) || {}).heading) + '</td><td>' + esc(show((c.now || {})[k])) + '</td><td>' + esc(show(c.other[k])) + '</td></tr>').join('') + '</table>' +
+      '<div class="bp-row"><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="now">Keep the present one</button><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="other">Use the other version</button></div></li>').join('') + '</ul>';
+    el.querySelectorAll('[data-c]').forEach(b => { b.onclick = async () => { b.disabled = true; try { await X.call('settleClash', { code: b.dataset.c, keep: b.dataset.k }); toast('Your choice is saved.'); await R.sync(); } catch (e) { toast(e.message); b.disabled = false; } }; });
+  }
+  function rescueFile() {
+    const me = X.me(), list = R.unsent();
+    B.paper.download('BALSONS_waiting_' + me.seat + '_' + C.todayIndia() + '.json', JSON.stringify({ system: 'BALSONS v2027', environment: cfg.environment, seat: me.seat, operator: me.operator, savedAt: new Date(X.now()).toISOString(), entries: list }, null, 1), 'application/json');
+    X.note({ action: 'WAITING_SAVED_TO_FILE', detail: list.length + ' entries' });
+    toast('The file holds real records. Keep it private, and give it only to Admin.');
+  }
+  function personWindow() {
+    openWindow('Change operator', '<form><p>The next person takes over this seat. Waiting entries stay under the name of the person who made them.</p>' + field('p-name', 'Name of the person on duty now', { max: 60 }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Change operator</button></form>', box => {
+      onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { await X.changeOperator(val('p-name')); closeWindow(true); toast(X.me().operator + ' is on duty now.'); });
+    });
+  }
+  function modeWindow() {
+    const me = X.me(), all = D.MODES[me.seat];
+    openWindow('Working mode', '<form>' + field('m-mode', 'Mode', { options: all, value: me.mode }) + (me.mode !== all[0] ? field('m-pin', 'PIN of this seat', { pin: true, hint: 'Leaving ' + me.mode + ' mode needs the PIN.' }) : '') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Set mode</button></form>', box => {
+      onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { await X.changeMode(val('m-mode'), $('m-pin') ? val('m-pin') : ''); closeWindow(true); toast('Working mode: ' + X.me().mode + '.'); });
+    });
+  }
+
+  // ---------------------------------------------------------------- Scanner
+  function scanWindow(start) {
+    openWindow('Scan a QR code', '<form>' + field('q-text', 'Or type the number', { plain: true, max: 400, placeholder: 'BHLS-OR-M-001, HF-010 or BHLS-CHL-26-27-0001' }) + '<div class="bp-row"><button class="bp-btn" type="submit">Look up</button><button type="button" class="bp-btn soft" id="q-cam">Start camera</button><label class="bp-btn soft">Use a photo<input type="file" id="q-file" accept="image/*" hidden></label></div><div class="bp-msg" role="alert"></div></form><div class="bp-camera" id="q-live"></div><div id="q-out" aria-live="polite"></div>', box => {
+      let stop = null;
+      const msg = box.querySelector('.bp-msg');
+      const found = t => { $('q-text').value = t; dirty = false; if (stop) { stop(); stop = null; } $('q-out').innerHTML = answer(t); wire(t); };
+      const wire = t => box.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { closeWindow(true); page.scan(B.qr.read(t)); }; });
+      onClose.push(() => { if (stop) stop(); });
+      onSubmit(box.querySelector('form'), msg, async () => { found(val('q-text')); });
+      $('q-cam').onclick = async () => { msg.textContent = ''; try { stop = await B.qr.camera($('q-live'), found); if (!box.isConnected) stop(); } catch (e) { msg.className = 'bp-msg'; msg.textContent = 'The camera could not be opened. Allow camera use for this site, or type the number.'; } };
+      $('q-file').onchange = async e => { if (!e.target.files[0]) return; msg.className = 'bp-msg'; msg.textContent = ''; const t = await B.qr.fromImage(e.target.files[0]).catch(() => ''); if (t) found(t); else msg.textContent = 'No QR code was found in that photo.'; };
+      if (start) found(start);
+    });
+  }
+  /** What this device knows about the code. A department sees only the fields that are shared with it. */
+  function answer(raw) {
+    const c = B.qr.read(raw), tag = (k, t) => '<span class="bp-tag ' + k + '">' + esc(t) + '</span>';
+    const kind = { worker: 'Worker', tool: 'Tool', material: 'Gate material', challan: 'Challan', pass: 'Tool pass' }[c.type];
+    if (!kind) return '<div class="bp-note warn">This is not a BALSONS worker, tool, material, challan or pass code.</div>';
+    let body;
+    if (c.type === 'worker') {
+      const w = R.find('Employees', 'empId', c.id);
+      body = !w ? tag('warn', 'Not in the HR list on this device') : '<b>' + esc(w.name) + '</b>, ' + esc(w.dept || 'no department') + '<br>' + (w.status === 'Active' ? tag('ok', 'Active') : tag('bad', w.status + ': do not admit'));
+    } else if (c.type === 'tool') {
+      const t = R.find('Tools', 'itemId', c.id);
+      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('warn', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (t.certRequired && t.certDueDate && t.certDueDate < C.todayIndia() ? ' ' + tag('bad', 'Certificate expired: do not issue') : '');
+    } else if (c.type === 'material') {
+      const m = R.find('Material_Inward', 'ref', c.id) || R.find('Material_Outward', 'ref', c.id);
+      body = m ? '<b>' + esc(m.description) + '</b>, ' + esc(m.qty) + ' ' + esc(m.unit) : tag('warn', 'Not on this device') + (c.name ? ' ' + esc(c.name) : '');
+    } else {
+      const r = c.type === 'challan' ? R.find('Challans', 'ref', c.id) : R.find('Tool_Passes', 'passId', c.id);
+      body = r ? tag(/Returned|Closed|Accepted/.test(r.status) ? 'ok' : 'warn', r.status) : tag('warn', 'Not on this device');
+    }
+    return '<div class="bp-note" style="margin-top:14px"><span class="bp-muted">' + kind + '</span> <span class="bp-num">' + esc(c.id) + '</span><br>' + body + (page.scan ? '<div class="bp-row" style="margin-top:10px"><button type="button" class="bp-btn" data-open>Open</button></div>' : '') + '</div>';
+  }
+
+  // ---------------------------------------------------------------- Files
+  function blobOf(dataUrl) { const m = dataUrl.match(/^data:([^;,]*);base64,(.*)$/s); return new Blob([Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))], { type: m[1] }); }
+  /** Makes a photo at most 1,400 pixels wide or high. A PDF is kept as it is. Returns a data URL. */
+  async function shrink(file) {
+    if (/^image\//.test(file.type)) {
+      let img;
+      try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { throw X.fail('BAD_INPUT', 'This picture type cannot be opened here. Use JPG or PNG.'); }
+      const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = doc.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.82);
+    }
+    if (file.type !== 'application/pdf') throw X.fail('BAD_INPUT', 'Choose a JPG, PNG or PDF file.');
+    if (file.size > 10 * 1024 * 1024) throw X.fail('BAD_INPUT', 'The PDF is larger than 10 MB.');
+    return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(X.fail('BAD_INPUT', 'The file could not be read.')); r.readAsDataURL(file); });
+  }
+  const CATEGORIES = ['Challan v4', 'E-way bill', 'Gate photo', 'TPI certificate', 'Calibration', 'ID card', 'Salary or wage slip', 'Aadhaar or identity', 'Police or medical', 'Audit or backup', 'Other'];
+  /** One sentence that tells the truth about where the entry is now. */
+  const outcome = (r, what) => r.state === 'saved' ? what + ' saved' + (r.key ? ' as ' + r.key : '') + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : what + ' is waiting to send. It is safe on this device.';
+  function cameraWindow() {
+    const seat = X.me().seat, folders = d => Object.entries(D.VAULTS[d].folders).map(e => [e[0], e[1].slice(3).replace(/_/g, ' ')]);
+    openWindow('Save a photo or PDF', '<form><div class="bp-field"><label for="u-file">Photo or PDF</label><input type="file" id="u-file" accept="image/*,application/pdf" required></div>' +
+      (seat === 'admin' ? field('u-dep', 'Vault', { options: D.DEPARTMENTS.map(d => [d, D.LABEL[d]]), value: 'admin' }) : '') + field('u-folder', 'Folder', { options: folders(seat) }) +
+      '<div class="bp-two">' + field('u-title', 'Title') + field('u-ref', 'Reference', { required: false, hint: 'For example a challan or worker number' }) + field('u-cat', 'Category', { options: CATEGORIES, value: 'Other' }) + field('u-exp', 'Valid until', { type: 'date', required: false }) + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save to vault</button></form>', box => {
+      if ($('u-dep')) $('u-dep').onchange = () => { $('u-folder').innerHTML = folders(val('u-dep')).map(f => '<option value="' + f[0] + '">' + esc(f[1]) + '</option>').join(''); };
+      onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
+        const info = { department: $('u-dep') ? val('u-dep') : seat, folder: val('u-folder'), title: val('u-title'), reference: val('u-ref'), category: val('u-cat'), expiry: val('u-exp') };
+        const r = await R.upload(await shrink($('u-file').files[0]), info);
+        closeWindow(true); toast(outcome(r, 'The file'));
+      });
+    });
+  }
+  function signWindow(o) {
+    o = o && o.reference ? o : {};
+    openWindow('Sign-off pad', '<form><div class="bp-two">' + field('s-name', 'Name of the signer', { value: o.signer }) + field('s-role', 'Role of the signer', { required: false }) + field('s-type', 'Document', { options: ['Returnable challan', 'Tool issue slip', 'Tool return slip', 'Muster sheet', 'Other'] }) + field('s-ref', 'Document number', { value: o.reference }) + '</div>' + field('s-sum', 'What is being signed', { required: false, max: 300, value: o.summary }) +
+      '<div class="bp-field"><label for="s-pad">Signature</label><canvas class="bp-sign" id="s-pad" width="1000" height="300"></canvas></div><div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn" type="submit">Save signature</button><button type="button" class="bp-btn soft" id="s-clear">Clear</button><button type="button" class="bp-btn soft" id="s-down">Download picture</button></div></form>', box => {
+      const pad = $('s-pad'), x = pad.getContext('2d');
+      let drawing = false, ink = 0, from = null;
+      const wipe = () => { x.fillStyle = '#fff'; x.fillRect(0, 0, pad.width, pad.height); ink = 0; };
+      const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; };
+      wipe(); x.lineWidth = 5; x.lineCap = 'round'; x.strokeStyle = '#0B2A6B';
+      pad.onpointerdown = e => { drawing = true; from = at(e); pad.setPointerCapture(e.pointerId); };
+      pad.onpointermove = e => { if (!drawing) return; const p = at(e); x.beginPath(); x.moveTo(from[0], from[1]); x.lineTo(p[0], p[1]); x.stroke(); ink += Math.hypot(p[0] - from[0], p[1] - from[1]); from = p; dirty = true; };
+      pad.onpointerup = pad.onpointercancel = () => { drawing = false; };
+      $('s-clear').onclick = wipe;
+      const picture = () => {                                         // the date, time, seat and operator become part of the picture
+        const c = doc.createElement('canvas'); c.width = 1000; c.height = 390;
+        const y = c.getContext('2d'); y.fillStyle = '#fff'; y.fillRect(0, 0, 1000, 390); y.drawImage(pad, 0, 0);
+        y.fillStyle = '#111'; y.font = '24px Inter, Arial, sans-serif';
+        y.fillText(val('s-name') + '  |  ' + val('s-ref'), 16, 332, 968); y.fillText(when(X.now()) + '  |  ' + D.LABEL[X.me().seat] + ' seat, ' + X.me().operator, 16, 368, 968);
+        return c.toDataURL('image/png');
+      };
+      const need = () => { if (ink < 60) throw X.fail('BAD_INPUT', 'Sign in the box first.'); };
+      $('s-down').onclick = async () => { try { need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
+      onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
+        need();
+        const r = await R.upload(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
+        closeWindow(true); toast(outcome(r, 'The signature'));
+      });
+    });
+  }
+  function vaultWindow() {
+    const me = X.me(), docs = R.list('Vault_Documents').filter(d => d.status !== 'Cancelled').concat(R.list('Sign_Offs').map(s => Object.assign({ sign: true, documentId: s.signOffNo, title: 'Signature of ' + s.signer, category: s.documentType }, s))).sort((a, b) => String(b.updatedAt || 'z').localeCompare(String(a.updatedAt || 'z')));
+    openWindow(me.seat === 'admin' ? 'All vaults' : D.LABEL[me.seat] + ' vault', (me.config.vaultLink ? '<p><a href="' + esc(me.config.vaultLink) + '" target="_blank" rel="noopener">Open the main folder in Google Drive</a></p>' : '') + field('v-find', 'Search', { required: false, placeholder: 'Title, reference or number' }) + '<ul class="bp-list" id="v-list"></ul>', () => {
+      const draw = () => {
+        const t = val('v-find').toLowerCase(), hit = docs.filter(d => [d.documentId, d.title, d.reference, d.category].join(' ').toLowerCase().includes(t)).slice(0, 100);
+        $('v-list').innerHTML = hit.map(d => '<li class="bp-row" style="justify-content:space-between;flex-wrap:nowrap"><span><b>' + esc(d.title) + '</b><br><span class="bp-muted">' + esc([d.documentId, D.LABEL[d.department], d.reference, d.category].filter(Boolean).join(', ')) + (d.expiry ? ', valid until ' + esc(d.expiry) : '') + '</span></span><button type="button" class="bp-btn soft" data-doc="' + esc(d.recordId) + '" data-kind="' + (d.sign ? 'signOff' : '') + '">Open</button></li>').join('') || '<li class="bp-muted">' + (docs.length ? 'Nothing matches.' : 'No document yet. Use Camera to add the first one.') + '</li>';
+        $('v-list').querySelectorAll('[data-doc]').forEach(b => { b.onclick = async () => {
+          b.disabled = true; b.textContent = 'Opening\u2026';
+          try {
+            const r = await X.call('openFile', { recordId: b.dataset.doc, kind: b.dataset.kind }, 120000), url = URL.createObjectURL(blobOf(r.file));
+            const a = doc.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; if (r.type !== 'application/pdf' && !/^image\//.test(r.type)) a.download = r.name;
+            a.click(); setTimeout(() => URL.revokeObjectURL(url), 120000);
+          } catch (e) { toast(e.code === 'OFFLINE' ? 'Files open only with internet.' : e.message); }
+          b.disabled = false; b.textContent = 'Open';
+        }; });
+      };
+      $('v-find').oninput = () => { draw(); formDone(); };
+      draw();
+    });
+  }
+
+  // ---------------------------------------------------------------- Offline helper, new versions and installation
+  let installer = null;
+  function helper() {
+    root.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; X.emit('installable'); });
+    if (!('serviceWorker' in navigator)) return;
+    let asked = false;
+    const offer = w => toast('A new version is ready.', { label: 'Update', run: () => {
+      if (dirty) { toast('Save or close the open form first, then update.'); setTimeout(() => offer(w), 6000); return; }
+      asked = true; w.postMessage('use-new-version');
+    } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (asked) location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
+      setInterval(() => reg.update().catch(() => {}), 30 * 60000);
+    }, () => { /* shown on the check page */ });
+  }
+  async function install() { if (!installer) { toast('Open the browser menu and choose Install app or Add to Home screen.'); return; } installer.prompt(); await installer.userChoice; installer = null; }
+
+  /** Starts a portal page. Nothing of the page is shown before the session is confirmed on this device. */
+  async function start(p) {
+    page = p;
+    doc.documentElement.classList.add('bp-locked');
+    if (root.top !== root) return;                                     // never inside another site's frame
+    helper(); X.watch(); R.watch();
+    X.on('records', drawState); X.on('changed', () => { if ($('bp-bar')) drawBar(); });
+    X.on('disconnected', () => { drawState(); toast('The connection to your seat has ended.', { label: 'Enter PIN', run: reconnect }); });
+    X.on('clash', a => toast((a.key || 'A record') + ' was changed in two places. Both versions are kept.', { label: 'Choose', run: linksWindow }));
+    X.on('locked', why => { R.clear(); closeWindow(true); const b = $('bp-bar'); if (b) b.remove(); gate('signIn', { idle: 'Locked after a time without activity.', 'offline-over': 'The time for offline use is over. Connect to the internet to sign in. Waiting entries are kept.' }[why] || ''); });
+    root.addEventListener('online', () => { drawState(); if (X.me() && !X.connected()) toast('The internet is back.', { label: 'Enter PIN to send', run: reconnect }); });
+    root.addEventListener('offline', drawState);
+    try {
+      if (await X.resume()) { await enter(); return; }
+      gate('signIn');
+      if (!cfg.gateway) { gate('closed'); return; }
+      const ping = await X.post({ action: 'ping' }, 20000);
+      if (!ping.ready) gate('closed', 'The Google setup is not finished. Run setupFreshEnvironment() first.');
+      else if (ping.environment !== cfg.environment) gate('closed', 'This site is ' + cfg.environment + ' but its database is ' + ping.environment + '. It stays closed.');
+      else if (ping.firstRun) gate('first');
+    } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
+  }
+
+  Object.assign(B, { start: start, ui: { toast: toast, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, camera: cameraWindow, links: linksWindow, shrink: shrink, install: install, reconnect: reconnect } });
+})(self);

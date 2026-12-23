@@ -1,0 +1,95 @@
+/* BALSONS v2027 QR codes: one format for workers, tools, material, challans and passes. Older labels already in use are still read. */
+(function (root) {
+  'use strict';
+  const B = root.BALSONS = root.BALSONS || {};
+  const LETTER = { worker: 'W', tool: 'T', material: 'M', challan: 'C', pass: 'P' };
+  const TYPE = Object.fromEntries(Object.entries(LETTER).map(e => [e[1], e[0]]));
+
+  /** The text to print in a QR code. It holds the number only, never a name, phone or date. */
+  const text = (type, id) => 'BALSONS:' + LETTER[type] + ':' + String(id).trim().toUpperCase();
+
+  /** Returns { type, id, name }. type is worker, tool, material, challan, pass, or '' when the code is not one of ours. */
+  function read(raw) {
+    raw = String(raw || '').trim();
+    const hit = (type, id, name) => ({ type: type, id: String(id).trim().toUpperCase(), name: String(name || '').trim(), raw: raw });
+    let m;
+    if ((m = raw.match(/^BALSONS:([WTMCP]):(\S+)$/i))) return hit(TYPE[m[1].toUpperCase()], m[2]);
+    // ---- labels printed by the older portals
+    if (raw[0] === '{') {
+      try {
+        const o = JSON.parse(raw);
+        if (o.empId || o.employeeId || o.EMP_ID) return hit('worker', o.empId || o.employeeId || o.EMP_ID);
+        if (o.challanNo || o.CHALLAN) return hit('challan', o.challanNo || o.CHALLAN);
+        if (o.toolCode || o.TOOL_CODE || o.sku) return hit('tool', o.toolCode || o.TOOL_CODE || o.sku);
+      } catch (e) { /* not JSON */ }
+    }
+    if (/[?&]mode=verify/.test(raw)) {
+      try {
+        const q = new URL(raw, 'https://x.invalid/').searchParams;
+        if (q.get('id')) return hit('worker', q.get('id'));
+        const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(q.get('d').replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+        if (o.id) return hit('worker', o.id);
+      } catch (e) { /* not readable */ }
+    }
+    if ((m = raw.match(/^(?:BALSONS\||STORE:)([^|]+)/i))) return hit('tool', m[1]);
+    if (/JTRWF ASSET/i.test(raw) && (m = raw.match(/Ref:\s*(\S+)/i))) return hit('material', m[1], (raw.match(/Item:\s*([^\r\n]+)/i) || [])[1]);
+    // ---- a number typed by hand, or text that holds one
+    if ((m = raw.match(/BHLS-CHL-\d\d-\d\d-\d+/i))) return hit('challan', m[0]);
+    if ((m = raw.match(/BHLS-GP-\d\d-\d\d-\d+/i))) return hit('pass', m[0]);
+    if ((m = raw.match(/BHLS-OR-[MDC]-\d+/i))) return hit('worker', m[0]);
+    if ((m = raw.match(/^(?:IN|OUT)-\d+$/i))) return hit('material', m[0]);
+    if ((m = raw.match(/^[A-Z]{2,6}-\d{3,}$/i)) && !/^(VIS|CON|VEH|MOV)-/i.test(raw)) return hit('tool', m[0]);
+    return { type: '', id: raw.slice(0, 80), name: '', raw: raw };
+  }
+
+  /** Draws a QR code in the element. qrcodejs reads non-English text wrongly, and our codes are plain English letters. */
+  function draw(el, value, size) {
+    el.textContent = '';
+    new root.QRCode(el, { text: value, width: size || 160, height: size || 160, correctLevel: root.QRCode.CorrectLevel.M });
+  }
+
+  let loading = null;
+  function library() {
+    if (root.Html5Qrcode) return Promise.resolve();
+    return loading || (loading = new Promise((ok, no) => { const s = document.createElement('script'); s.src = './libs/html5-qrcode-2.3.8.js'; s.onload = ok; s.onerror = () => { loading = null; no(new Error('The scanner could not be loaded.')); }; document.head.appendChild(s); }));
+  }
+  async function detector() {
+    if (!('BarcodeDetector' in root)) return null;
+    try { return (await root.BarcodeDetector.getSupportedFormats()).includes('qr_code') ? new root.BarcodeDetector({ formats: ['qr_code'] }) : null; } catch (e) { return null; }
+  }
+  /** Reads a QR code from a picture. Returns its text, or '' when there is none. */
+  async function fromImage(file) {
+    const d = await detector();
+    if (d) { const hits = await d.detect(await createImageBitmap(file)); return hits.length ? hits[0].rawValue : ''; }
+    await library();
+    const box = document.createElement('div'); box.id = 'bp-qr-file'; box.hidden = true; document.body.appendChild(box);
+    try { return await new root.Html5Qrcode('bp-qr-file').scanFile(file, false); } catch (e) { return ''; } finally { box.remove(); }
+  }
+  /** Starts the camera in the element and calls found(text) once. Returns a function that stops it. */
+  async function camera(el, found) {
+    const d = await detector();
+    if (d) {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const v = document.createElement('video');
+      v.playsInline = true; v.muted = true; v.srcObject = stream; el.replaceChildren(v); await v.play();
+      let on = true;
+      const stop = () => { on = false; stream.getTracks().forEach(t => t.stop()); el.replaceChildren(); };
+      const look = async () => {
+        if (!on) return;
+        try { const hits = await d.detect(v); if (hits.length && on) { stop(); found(hits[0].rawValue); return; } } catch (e) { /* next picture */ }
+        setTimeout(look, 120);
+      };
+      look();
+      return stop;
+    }
+    await library();
+    const box = document.createElement('div'); box.id = 'bp-qr-live'; el.replaceChildren(box);
+    const h = new root.Html5Qrcode('bp-qr-live');
+    let done = false;
+    const stop = () => { if (done) return; done = true; h.stop().then(() => el.replaceChildren(), () => {}); };
+    await h.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => { if (!done) { stop(); found(t); } }, () => {});
+    return stop;
+  }
+  B.qr = { text: text, read: read, draw: draw, fromImage: fromImage, camera: camera };
+  if (typeof module === 'object' && module.exports) module.exports = B.qr;
+})(typeof self === 'object' ? self : globalThis);

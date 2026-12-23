@@ -1,0 +1,245 @@
+// ===========================================================================
+// PART 3. Seats, PINs, devices and sessions
+// ===========================================================================
+const SESSION_HOURS = 12, WRONG_PINS = 5, LOCK_MINUTES = [1, 5, 15, 60];
+const OFFLINE_HOURS = { admin: 24, hr: 24, gate: 72, store: 72 };
+
+function seatRow_(seat) { return rows_('Seats').filter(function (s) { return s.seat === seat; })[0] || null; }
+
+/** Salted SHA-256, combined with a secret that is not in the database. A copy of the sheet alone cannot be used to guess PINs. */
+function hashPin_(salt, pin) {
+  if (!prop_('PIN_SECRET')) throw fail_('SETUP_NEEDED', 'Run setupFreshEnvironment() first.');
+  let h = salt + '|' + pin;
+  for (let i = 0; i < 100; i++) h = hmac_(h, prop_('PIN_SECRET'));
+  return h;
+}
+function setPin_(seat, pin) {
+  const bad = C.pinProblem(pin);
+  if (bad) throw fail_('BAD_INPUT', bad);
+  seat.salt = randomHex_().slice(0, 32); seat.pinHash = hashPin_(seat.salt, String(pin)); seat.updatedAt = now_();
+}
+function username_(name, seat) {
+  const u = text_(name, 24).toLowerCase();
+  if (!/^[a-z][a-z0-9._-]{2,23}$/.test(u)) throw fail_('BAD_INPUT', 'The username needs 3 to 24 letters or numbers and must start with a letter.');
+  if (rows_('Seats').some(function (s) { return s.username === u && s.seat !== seat; })) throw fail_('BAD_INPUT', 'Another seat already uses that username.');
+  return u;
+}
+function operator_(v) {
+  const name = text_(v, 60);
+  if (name.length < 2) throw fail_('BAD_INPUT', 'Enter the name of the person on duty.');
+  return name;
+}
+
+// ---- Wrong PINs. A known device has its own count, so a stranger cannot lock a department out of its own device.
+// A username that does not exist is counted in the same way, but in the short-term store, so that made-up names cannot fill the script settings.
+function tries_(key, madeUp) {
+  const cache = CacheService.getScriptCache(), id = 'LOCK_' + sha256_(key);
+  const get = function () { return madeUp ? JSON.parse(cache.get(id) || '{}') : json_('LOCK_' + key, {}); };
+  const put = function (s) { if (madeUp) cache.put(id, JSON.stringify(s), 21600); else setJson_('LOCK_' + key, s); };
+  return {
+    check: function () {
+      const wait = (get().until || 0) - Date.now();
+      if (wait > 0) throw fail_('LOCKED', 'Too many wrong tries. Try again in ' + Math.ceil(wait / 60000) + ' minute(s).', { retryInSeconds: Math.ceil(wait / 1000) });
+    },
+    wrong: function () {
+      const s = get();
+      s.fails = (s.fails || 0) + 1; s.total = (s.total || 0) + 1;
+      let minutes = 0;
+      if (s.fails >= WRONG_PINS) {
+        minutes = LOCK_MINUTES[Math.min(s.level || 0, LOCK_MINUTES.length - 1)];
+        s.level = (s.level || 0) + 1; s.fails = 0; s.until = Date.now() + minutes * 60000;
+      }
+      put(s);
+      return { left: WRONG_PINS - s.fails, minutes: minutes, total: s.total };
+    },
+    clear: function () { delProp_('LOCK_' + key); }
+  };
+}
+/** The device proves itself with a key that it received at its first sign-in. The key is calculated, so it still works after a database is restored. */
+function deviceKey_(seat, id) { return hmac_('device|' + seat + '|' + id, prop_('DEVICE_SECRET')); }
+function device_(b, seat) {
+  const hit = (Array.isArray(b.devices) ? b.devices : []).slice(0, 4).filter(function (d) { return d && /^[\w-]{16,60}$/.test(String(d.id)) && same_(String(d.key), deviceKey_(seat, d.id)); })[0];
+  if (!hit) return null;
+  return findRow_('Devices', 'deviceId', hit.id) || { deviceId: hit.id, seat: seat, firstSeen: now_() };
+}
+
+function signIn_(b) {
+  const username = text_(b.username, 40).toLowerCase(), pin = String(b.pin || ''), operator = operator_(b.operator);
+  const seat = rows_('Seats').filter(function (s) { return s.username === username && s.pinHash; })[0] || null;
+  const device = seat ? device_(b, seat.seat) : null;
+  const tries = tries_(!seat ? username : device ? seat.seat + '_' + device.deviceId : seat.seat, !seat);
+  tries.check();
+  if (!seat || !/^\d{6}$/.test(pin) || !same_(hashPin_(seat.salt, pin), seat.pinHash)) {
+    const r = tries.wrong();
+    if (seat) audit_({ seat: seat.seat, username: username, operator: operator }, r.minutes ? 'SIGN_IN_LOCKED' : 'SIGN_IN_FAILED', seat.seat, (device ? 'Known device. ' : 'New device. ') + (r.minutes ? 'Locked for ' + r.minutes + ' minute(s) after ' + r.total + ' wrong tries' : 'Wrong PIN'));
+    if (device) { device.failedTries = r.total; device.lockUntil = r.minutes ? new Date(Date.now() + r.minutes * 60000).toISOString() : ''; if (device._row) updateRow_('Devices', device); else append_('Devices', [device]); }
+    if (r.minutes) return reject_('LOCKED', 'Too many wrong tries. Try again in ' + r.minutes + ' minute(s).', { retryInSeconds: r.minutes * 60 });
+    return reject_('BAD_SIGN_IN', 'The username or PIN is not correct. ' + r.left + ' tries left.');
+  }
+  if (seat.status !== 'Active') return reject_('NOT_ALLOWED', 'This seat is disabled. Please contact Admin.');
+  tries.clear();
+  return openSession_(seat, operator, b, device, 'SIGN_IN');
+}
+
+function openSession_(seat, operator, b, device, action) {
+  const t = now_();
+  // A device ID that cannot prove itself is not trusted. It gets a new one.
+  const known = !!device;
+  const rec = device || { deviceId: Utilities.getUuid(), seat: seat.seat, firstSeen: t };
+  Object.assign(rec, { failedTries: 0, lockUntil: '', lastSeen: t });
+  if (rec._row) updateRow_('Devices', rec); else append_('Devices', [rec]);
+
+  endSession_(seat.seat, known ? 'New sign-in' : 'Signed in on another device', true);
+  const token = seat.seat + '.' + randomHex_();
+  const s = { hash: sha256_(token), until: Date.now() + SESSION_HOURS * 3600000, operator: operator, deviceId: rec.deviceId, mode: D.MODES[seat.seat][0], startedAt: t };
+  setJson_('SESSION_' + seat.seat, s);
+  append_('Sessions', [{ sessionHash: s.hash, seat: seat.seat, operator: operator, deviceId: rec.deviceId, startedAt: t }]);
+  startShift_(seat.seat, operator, t);
+  seat.lastSignIn = t; seat.lastOperator = operator;
+  updateRow_('Seats', seat);
+  const me = { seat: seat.seat, username: seat.username, operator: operator, deviceId: rec.deviceId, mode: s.mode, mustChange: seat.mustChange };
+  audit_(me, action, seat.seat, known ? 'Known device' : 'New device');
+  return Object.assign({ session: { token: token, seat: seat.seat, username: seat.username, operator: operator, mode: s.mode, mustChange: seat.mustChange, until: s.until }, device: { id: rec.deviceId, key: deviceKey_(seat.seat, rec.deviceId) } },
+    seat.mustChange ? {} : afterSignIn_(me));
+}
+/** The device lock key opens the private data stored on this device. It is given only after a full sign-in, and is the same each time for this seat and device. */
+function afterSignIn_(me) { return { deviceLock: hmac_(me.seat + '|' + me.deviceId, prop_('DEVICE_SECRET')), config: config_(me.seat) }; }
+
+function endSession_(seat, reason, keepForWaiting) {
+  const s = json_('SESSION_' + seat, null);
+  if (!s) return;
+  const row = findRow_('Sessions', 'sessionHash', s.hash);
+  if (row) { row.endedAt = now_(); row.endReason = reason; updateRow_('Sessions', row); }
+  // The older device may still send what it had waiting, for 7 days. It cannot read anything.
+  const old = json_('OLD_SESSIONS_' + seat, []).filter(function (o) { return o.until > Date.now(); }).slice(-4);
+  if (keepForWaiting && s.until > Date.now()) old.push({ hash: s.hash, operator: s.operator, deviceId: s.deviceId, mode: s.mode, endedAt: Date.now(), until: Date.now() + 7 * 86400000 });
+  setJson_('OLD_SESSIONS_' + seat, keepForWaiting ? old : []);
+  delProp_('SESSION_' + seat);
+}
+function startShift_(seat, operator, t) {
+  const open = rows_('Shifts').filter(function (x) { return x.seat === seat && !x.endedAt; });
+  if (open.length && open[open.length - 1].operator === operator) return;
+  open.forEach(function (x) { x.endedAt = t; updateRow_('Shifts', x); });
+  append_('Shifts', [{ seat: seat, operator: operator, startedAt: t }]);
+}
+
+/** Who is calling? Checked for every request. A session made up in the browser finds nothing here. */
+function session_(b, action) {
+  const token = String(b.token || ''), name = token.split('.')[0];
+  const known = D.DEPARTMENTS.indexOf(name) !== -1;
+  let s = known ? json_('SESSION_' + name, null) : null, waiting = false;
+  const hash = sha256_(token);
+  if (!s || !same_(s.hash, hash)) {
+    s = known && (action === 'save' || action === 'upload') ? json_('OLD_SESSIONS_' + name, []).filter(function (o) { return same_(o.hash, hash); })[0] : null;
+    waiting = !!s;
+  }
+  if (!s || s.until < Date.now()) throw fail_('SIGN_IN_REQUIRED', 'Your sign-in has ended. Please sign in again. Entries that are waiting stay on this device.');
+  const seat = seatRow_(name);
+  if (!seat || seat.status !== 'Active') throw fail_('SIGN_IN_REQUIRED', 'This seat is disabled. Please contact Admin.');
+  return { seat: name, username: seat.username, operator: s.operator, deviceId: s.deviceId, mode: s.mode, mustChange: seat.mustChange, until: s.until, onlyWaiting: waiting, endedAt: s.endedAt || 0 };
+}
+function changeSession_(seat, change) { const s = json_('SESSION_' + seat, null); setJson_('SESSION_' + seat, Object.assign(s, change)); }
+
+function firstRun_(b) {
+  const tries = tries_('setup');
+  tries.check();
+  const saved = json_('SETUP_CODE', null), old = seatRow_('admin');
+  if (!saved || (old && old.pinHash)) throw fail_('NOT_ALLOWED', 'First-run setup is closed.');
+  if (saved.until < Date.now()) throw fail_('NOT_ALLOWED', 'The setup code has run out. Run setupFreshEnvironment() again for a new one.');
+  if (!same_(saved.hash, sha256_(text_(b.setupCode, 20).toUpperCase()))) { tries.wrong(); return reject_('BAD_INPUT', 'That setup code is not correct.'); }
+  const operator = operator_(b.operator), seat = Object.assign(old || {}, { seat: 'admin', username: username_(b.username, 'admin'), status: 'Active', mustChange: false });
+  setPin_(seat, b.pin);
+  if (old) updateRow_('Seats', seat); else { append_('Seats', [seat]); seat._row = sheet_('Seats').getLastRow(); }
+  delProp_('SETUP_CODE');
+  tries.clear();
+  return openSession_(seat, operator, b, null, 'FIRST_RUN_SETUP');
+}
+
+function signOut_(b, me) {
+  audit_(me, 'SIGN_OUT', me.seat, b.reason === 'idle' ? 'Locked after no activity' : 'Signed out');
+  endSession_(me.seat, b.reason === 'idle' ? 'Idle' : 'Signed out');
+  return {};
+}
+function changePin_(b, me) {
+  const seat = seatRow_(me.seat), tries = tries_(me.seat + '_' + me.deviceId);
+  tries.check();
+  if (!same_(hashPin_(seat.salt, String(b.oldPin || '')), seat.pinHash)) { tries.wrong(); return reject_('BAD_INPUT', 'The present PIN is not correct.'); }
+  if (String(b.newPin) === String(b.oldPin)) throw fail_('BAD_INPUT', 'Choose a PIN that is different from the present one.');
+  setPin_(seat, b.newPin);
+  seat.mustChange = false;
+  updateRow_('Seats', seat);
+  tries.clear();
+  audit_(me, 'PIN_CHANGED', me.seat, 'Own PIN changed');
+  return afterSignIn_(me);
+}
+/** A new person takes over the same seat. The session and the waiting entries stay. */
+function changeOperator_(b, me) {
+  const operator = operator_(b.operator);
+  changeSession_(me.seat, { operator: operator });
+  startShift_(me.seat, operator, now_());
+  const seat = seatRow_(me.seat);
+  seat.lastOperator = operator; updateRow_('Seats', seat);
+  audit_(Object.assign({}, me, { operator: operator }), 'OPERATOR_CHANGED', me.seat, 'From ' + me.operator + ' to ' + operator);
+  return { operator: operator };
+}
+function changeMode_(b, me) {
+  const modes = D.MODES[me.seat], mode = String(b.mode || '');
+  if (modes.indexOf(mode) === -1) throw fail_('BAD_INPUT', 'Unknown working mode.');
+  if (mode !== me.mode && me.mode !== modes[0]) {                 // leaving a restricted mode
+    const seat = seatRow_(me.seat), tries = tries_(me.seat + '_' + me.deviceId);
+    tries.check();
+    if (!same_(hashPin_(seat.salt, String(b.pin || '')), seat.pinHash)) { tries.wrong(); audit_(me, 'MODE_REFUSED', me.seat, 'Wrong PIN'); return reject_('BAD_SIGN_IN', 'The PIN is not correct.'); }
+    tries.clear();
+  }
+  changeSession_(me.seat, { mode: mode });
+  audit_(me, 'MODE_CHANGED', me.seat, me.mode + ' to ' + mode);
+  return { mode: mode };
+}
+
+// ---- Seats, for Admin only
+function seatList_() {
+  const rows = rows_('Seats');
+  return { seats: D.DEPARTMENTS.map(function (name) {
+    const s = rows.filter(function (r) { return r.seat === name; })[0], live = json_('SESSION_' + name, null);
+    if (!s) return { seat: name, username: '', status: 'Not created' };
+    const locked = Object.keys(props_()).some(function (k) { return (k === 'LOCK_' + name || k.indexOf('LOCK_' + name + '_') === 0) && (json_(k, {}).until || 0) > Date.now(); });
+    return { seat: name, username: s.username, status: s.status, mustChange: s.mustChange, lastSignIn: s.lastSignIn, lastOperator: s.lastOperator, signedIn: !!(live && live.until > Date.now()), mode: live ? live.mode : '', locked: locked };
+  }) };
+}
+function saveSeat_(b, me) {
+  if (D.DEPARTMENTS.indexOf(b.seat) === -1) throw fail_('NOT_ALLOWED', 'There are exactly 4 seats: admin, hr, gate and store. Another one cannot be added.');
+  const old = seatRow_(b.seat);
+  if (b.seat === 'admin' && b.pin) throw fail_('NOT_ALLOWED', 'Use Change my PIN for the Admin seat.');
+  if (b.seat === 'admin' && b.status && b.status !== 'Active') throw fail_('NOT_ALLOWED', 'The Admin seat cannot be disabled.');
+  if (!old && !b.pin) throw fail_('BAD_INPUT', 'Enter a first PIN for the new seat.');
+  const seat = old || { seat: b.seat, status: 'Active', lastSignIn: '', lastOperator: '' }, what = [];
+  if (!old || b.username !== undefined) { seat.username = username_(b.username, b.seat); what.push('username ' + seat.username); }
+  if (b.status === 'Active' || b.status === 'Disabled') { if (seat.status !== b.status) what.push(b.status); seat.status = b.status; }
+  if (b.pin) { setPin_(seat, b.pin); seat.mustChange = true; what.push('first PIN set'); clearLocks_(b.seat); }
+  seat.updatedAt = now_();
+  if (old) updateRow_('Seats', seat); else append_('Seats', [seat]);
+  if (b.pin || seat.status === 'Disabled') endSession_(b.seat, seat.status === 'Disabled' ? 'Seat disabled' : 'PIN reset');
+  audit_(me, old ? 'SEAT_CHANGED' : 'SEAT_CREATED', b.seat, what.join(', '));
+  return seatList_();
+}
+function clearLocks_(seat) { Object.keys(props_()).forEach(function (k) { if (k === 'LOCK_' + seat || k.indexOf('LOCK_' + seat + '_') === 0) delProp_(k); }); }
+function unlockSeat_(b, me) {
+  if (D.DEPARTMENTS.indexOf(b.seat) === -1) throw fail_('BAD_INPUT', 'Unknown seat.');
+  clearLocks_(b.seat);
+  audit_(me, 'SEAT_UNLOCKED', b.seat, '');
+  return seatList_();
+}
+function endSeat_(b, me) {
+  if (D.DEPARTMENTS.indexOf(b.seat) === -1 || b.seat === 'admin') throw fail_('BAD_INPUT', 'Choose the hr, gate or store seat.');
+  endSession_(b.seat, 'Ended by Admin');
+  audit_(me, 'SESSION_ENDED', b.seat, '');
+  return seatList_();
+}
+
+function config_(seat) {
+  const set = {};
+  rows_('Settings').forEach(function (r) { set[r.name] = r.value; });
+  const c = { environment: ENVIRONMENT, gateway: D.VERSION, idleMinutes: Math.max(2, Math.min(120, Number(set.idleMinutes) || 15)), offlineHours: OFFLINE_HOURS[seat] };
+  if (seat === 'admin') { const id = json_('FOLDERS', {}).root; c.vaultLink = id ? 'https://drive.google.com/drive/folders/' + id : ''; }
+  return c;
+}

@@ -1,0 +1,59 @@
+name: Publish
+# Publishes the newest version of each branch that passed its checks:
+# main at the site address, for LIVE, and test under /test/, for TEST.
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [main, test]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Find the versions that passed
+        id: passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for branch in main test; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?branch=$branch&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+            echo "$branch: ${sha:-no version passed yet}"
+            echo "$branch=$sha" >> "$GITHUB_OUTPUT"
+          done
+          grep -q '^main=.' "$GITHUB_OUTPUT" || { echo 'No version of main passed its checks yet, so nothing is published.'; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.passed.outputs.main }}
+          path: main
+      - uses: actions/checkout@v7
+        if: steps.passed.outputs.test != ''
+        with:
+          ref: ${{ steps.passed.outputs.test }}
+          path: test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Put the site together
+        run: |
+          node main/tools/assemble.mjs LIVE "$PWD/site"
+          if [ -d test ]; then node test/tools/assemble.mjs TEST "$PWD/site/test"; fi
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

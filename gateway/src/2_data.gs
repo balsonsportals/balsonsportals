@@ -1,0 +1,243 @@
+// ===========================================================================
+// PART 2. Script settings, databases and records
+// ===========================================================================
+const SYSTEM_ = { seat: 'system', username: '', operator: 'Setup', deviceId: '' };
+let PROPS_ = null, BOOKS_ = {}, SHEETS_ = {};                  // kept for one request only
+
+function props_() { if (!PROPS_) PROPS_ = PropertiesService.getScriptProperties().getProperties(); return PROPS_; }
+function prop_(k) { return props_()[k] || ''; }
+function setProp_(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); props_()[k] = String(v); }
+function delProp_(k) { if (props_()[k] === undefined) return; PropertiesService.getScriptProperties().deleteProperty(k); delete props_()[k]; }
+function json_(k, fallback) { try { return prop_(k) ? JSON.parse(prop_(k)) : fallback; } catch (err) { return fallback; } }
+function setJson_(k, v) { setProp_(k, JSON.stringify(v)); }
+
+function now_() { return new Date().toISOString(); }
+function indiaTime_() { return Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd HH:mm'); }
+function hex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+function sha256_(text) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8)); }
+function hmac_(text, key) { return hex_(Utilities.computeHmacSha256Signature(String(text), String(key), Utilities.Charset.UTF_8)); }
+function randomHex_() { return sha256_(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid()); }
+function same_(a, b) {
+  a = String(a); b = String(b);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+  return diff === 0;
+}
+/** Plain text for the audit log and other server-side fields. */
+function text_(v, max) { return C.clean({ type: 's' }, v).slice(0, max || 300); }
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) throw fail_('BUSY', 'The server is busy. The entry stays on this device and is sent again shortly.');
+  try {
+    PROPS_ = null;                                              // another request may have changed them while this one waited
+    const out = fn();
+    SpreadsheetApp.flush();
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
+function folder_(key) {
+  const id = json_('FOLDERS', {})[key];
+  if (!id) throw fail_('SETUP_NEEDED', 'A vault folder is missing. Run setupFreshEnvironment() again.');
+  return DriveApp.getFolderById(id);
+}
+function tablesOf_(db) { return Object.keys(D.TABLES).filter(function (t) { return D.TABLES[t].db === db; }); }
+function book_(db) {
+  const id = prop_('DB_' + db);
+  if (!id) throw fail_('SETUP_NEEDED', 'The databases are not ready. Run setupFreshEnvironment() first.');
+  if (!BOOKS_[db]) BOOKS_[db] = SpreadsheetApp.openById(id);
+  return BOOKS_[db];
+}
+function sheet_(table) {
+  if (!SHEETS_[table]) {
+    SHEETS_[table] = book_(D.TABLES[table].db).getSheetByName(table);
+    if (!SHEETS_[table]) throw fail_('SETUP_NEEDED', 'The table ' + table + ' is missing. Run setupFreshEnvironment() again.');
+  }
+  return SHEETS_[table];
+}
+
+/**
+ * Sheets runs text that starts with = + or - as a formula and turns 2027-01-05 into a date object.
+ * Every text column is therefore written as plain text, and risky text gets a leading apostrophe that Sheets or fromCell_ removes.
+ */
+function toCell_(col, v) {
+  if (v === null || v === undefined) return '';
+  if (col.type === 'b') return v ? 'YES' : 'NO';
+  if (col.type === 'j') v = v === '' ? '' : JSON.stringify(v);
+  if (typeof v === 'number') return v;
+  v = String(v);
+  return /^[=+\-@']/.test(v) ? "'" + v : v;
+}
+function fromCell_(col, v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, ZONE, 'yyyy-MM-dd');
+  if (col.type === 'b') return v === true || v === 'YES' || v === 'TRUE';
+  if (typeof v === 'string' && /^'[=+\-@']/.test(v)) v = v.slice(1);
+  if (col.type === 'n' || col.type === 'm' || col.type === 'q') return v === '' || v === C.TBD || typeof v === 'number' ? v : (isFinite(Number(v)) ? Number(v) : v);
+  if (col.type === 'j') { try { return v === '' ? '' : JSON.parse(v); } catch (err) { return ''; } }
+  return String(v);
+}
+function isNumberCol_(c) { return c.type === 'n' || c.type === 'm' || c.type === 'q'; }
+function writeRange_(sh, row, cols, lines) {
+  const last = row + lines.length - 1;
+  if (last > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), Math.max(200, last - sh.getMaxRows()));
+  const range = sh.getRange(row, 1, lines.length, cols.length);
+  range.setNumberFormats(lines.map(function () { return cols.map(function (c) { return isNumberCol_(c) ? '0.###' : '@'; }); }));
+  range.setValues(lines.map(function (l) { return l.map(function (v, i) { return toCell_(cols[i], v); }); }));
+}
+function toObject_(cols, line, row) {
+  const rec = { _row: row };
+  cols.forEach(function (c, i) { rec[c.name] = fromCell_(c, line[i]); });
+  return rec;
+}
+function rows_(table) {
+  const sh = sheet_(table), cols = D.columns(table), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); });
+}
+function rowAt_(table, row) { const cols = D.columns(table); return toObject_(cols, sheet_(table).getRange(row, 1, 1, cols.length).getValues()[0], row); }
+function column_(table, name) {
+  const sh = sheet_(table), last = sh.getLastRow(), cols = D.columns(table);
+  const at = cols.map(function (c) { return c.name; }).indexOf(name);
+  if (last < 2) return [];
+  return sh.getRange(2, at + 1, last - 1, 1).getValues().map(function (l) { return fromCell_(cols[at], l[0]); });
+}
+function findRow_(table, name, value) {
+  const i = column_(table, name).indexOf(value);
+  return i === -1 ? null : rowAt_(table, i + 2);
+}
+function append_(table, recs) {
+  if (!recs.length) return;
+  const cols = D.columns(table), sh = sheet_(table);
+  writeRange_(sh, sh.getLastRow() + 1, cols, recs.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
+}
+function updateRow_(table, rec) {
+  const cols = D.columns(table);
+  writeRange_(sheet_(table), rec._row, cols, [cols.map(function (c) { return rec[c.name]; })]);
+}
+
+// ---------------------------------------------------------------------------
+// Numbers. Given out here only, and never used twice.
+// ---------------------------------------------------------------------------
+function financialYear_() {
+  const d = C.todayIndia().split('-').map(Number), y = d[1] >= 4 ? d[0] : d[0] - 1;
+  return String(y).slice(-2) + '-' + String(y + 1).slice(-2);
+}
+function seriesPrefix_(code, rec) {
+  const s = D.SERIES[code];
+  let text = s.text.replace('{FY}', financialYear_());
+  if (s.by) {
+    const letter = s.letters[rec[s.by]];
+    if (!letter) throw fail_('BAD_INPUT', 'No number series is set for the category "' + text_(rec[s.by], 60) + '".');
+    text = text.replace('{CAT}', letter);
+  }
+  return text;
+}
+function takeNumbers_(code, rec, count) {
+  const prefix = seriesPrefix_(code, rec || {});
+  const row = rows_('Counters').filter(function (r) { return r.series === prefix; })[0] || { series: prefix, nextNumber: 1 };
+  const from = row.nextNumber;
+  row.nextNumber = from + count;
+  if (row._row) updateRow_('Counters', row); else append_('Counters', [row]);
+  return { prefix: prefix, from: from, to: from + count - 1 };
+}
+function numberText_(prefix, n, digits) { return prefix + ('00000000' + n).slice(-Math.max(digits, String(n).length)); }
+
+/** A number printed offline is accepted only from a block that this seat had reserved. */
+function reservedNumberOk_(code, value, me) {
+  const m = String(value).match(/^(.*?)(\d+)$/);
+  if (!m) return false;
+  return rows_('Number_Blocks').some(function (b) { return b.series === m[1] && b.seat === me.seat && Number(m[2]) >= b.from && Number(m[2]) <= b.to && numberText_(b.series, Number(m[2]), D.SERIES[code].digits) === value; });
+}
+
+// ---------------------------------------------------------------------------
+// Records. Every change gets a change number and a line in the history.
+// ---------------------------------------------------------------------------
+function nextRev_(db) { const n = Number(prop_('REV_' + db) || 0) + 1; setProp_('REV_' + db, n); return n; }
+
+function giveKey_(table, rec, me) {
+  const t = D.TABLES[table], given = rec[t.key];
+  if (t.natural) { rec[t.key] = t.natural.map(function (n) { return rec[n]; }).join('|'); }
+  else if (!given && t.series) {
+    const n = takeNumbers_(t.series, rec, 1);
+    rec[t.key] = numberText_(n.prefix, n.from, D.SERIES[t.series].digits);
+    return;
+  } else if (given && t.series && (D.SERIES[t.series].reserve || []).length && !reservedNumberOk_(t.series, given, me)) {
+    throw fail_('BAD_NUMBER', 'The number ' + text_(given, 60) + ' was not reserved for this seat. It was not saved.');
+  } else if (given && t.series && !(D.SERIES[t.series].reserve || []).length && t.series !== 'ITEM') {
+    throw fail_('BAD_NUMBER', 'Numbers of this kind are given by the server.');
+  }
+  if (!rec[t.key]) throw fail_('BAD_INPUT', D.field(table, t.key).heading + ' is needed.');
+  if (column_(table, t.key).indexOf(rec[t.key]) !== -1) throw fail_('IN_USE', D.field(table, t.key).heading + ' ' + text_(rec[t.key], 80) + ' is already in use.');
+}
+/** Adds a record after its checks. Returns the stored record. */
+function insert_(table, data, code, me, madeAt) {
+  const rec = {};
+  D.TABLES[table].fields.forEach(function (c) { rec[c.name] = c.start !== undefined && (data[c.name] === undefined || data[c.name] === '') ? c.start : C.clean(c, data[c.name]); });
+  refuseBad_(C.validate(table, rec));
+  giveKey_(table, rec, me);
+  return store_(table, rec, Object.assign({}, data), 'create', code, me, '', madeAt);
+}
+/** Writes the record first and the history second. If the script stops in between, the entry code in the record shows that it was saved. */
+function store_(table, rec, changes, operation, code, me, reason, madeAt) {
+  const db = D.TABLES[table].db, t = now_();
+  Object.assign(rec, { recordId: rec.recordId || code, version: (rec.version || 0) + 1, rev: nextRev_(db), entryCode: code, createdAt: rec.createdAt || t, updatedAt: t, seat: me.seat, operator: me.operator });
+  if (rec._row) updateRow_(table, rec); else { append_(table, [rec]); rec._row = sheet_(table).getLastRow(); }
+  history_(table, rec, changes, operation, code, me, reason, madeAt);
+  return rec;
+}
+function history_(table, rec, changes, operation, code, me, reason, madeAt) {
+  const db = D.TABLES[table].db, safe = {};
+  Object.keys(changes).forEach(function (k) {                    // identity and bank numbers are not repeated in the history
+    const c = D.field(table, k);
+    safe[k] = c && (c.mask || c.secret) ? (operation === 'create' ? C.mask(rec[k]) : ['(changed)', C.mask(rec[k])]) : changes[k];
+  });
+  append_(D.HISTORY(db), [{ entryCode: code, table: table, recordId: rec.recordId, version: rec.version, operation: operation, changes: safe, reason: text_(reason, 500), madeAt: C.clean({ type: 't' }, madeAt) || rec.updatedAt, savedAt: rec.updatedAt, seat: me.seat, operator: me.operator }]);
+}
+function refuseBad_(bad) {
+  const keys = Object.keys(bad);
+  if (keys.length) throw fail_('BAD_INPUT', bad[keys[0]], { fields: bad });
+}
+
+// ---------------------------------------------------------------------------
+// Audit log. Each row carries a keyed hash of itself and of the row before it.
+// ---------------------------------------------------------------------------
+function auditHash_(r) {
+  return hmac_([r.seq, r.time, r.seat, r.username, r.operator, r.action, r.record, r.detail, r.entryCode, r.previousHash].join('\u241f'), prop_('AUDIT_KEY'));
+}
+/** Must run inside withLock_ (or setup), because two rows cannot follow the same row. */
+function audit_(me, action, record, detail, code, time) {
+  auditMany_([{ seat: me.seat, username: me.username, operator: me.operator, action: action, record: record, detail: detail, entryCode: code, time: time }]);
+}
+function auditMany_(events) {
+  if (!events.length) return;
+  const head = json_('AUDIT_HEAD', { seq: 0, hash: 'START' });
+  const rows = events.map(function (e) {
+    const r = { seq: head.seq + 1, time: e.time || now_(), seat: e.seat || '', username: e.username || '', operator: text_(e.operator, 80), action: text_(e.action, 40), record: text_(e.record, 120), detail: text_(e.detail, 900), entryCode: text_(e.entryCode, 80), previousHash: head.hash };
+    r.hash = auditHash_(r);
+    head.seq = r.seq; head.hash = r.hash;
+    return r;
+  });
+  append_('Audit_Log', rows);
+  setJson_('AUDIT_HEAD', head);
+}
+/** Checks up to 20,000 rows in one call. The page calls again with "next" until it is null. */
+function checkAudit_(b) {
+  const cols = D.columns('Audit_Log'), sh = sheet_('Audit_Log'), total = Math.max(0, sh.getLastRow() - 1), head = json_('AUDIT_HEAD', { seq: 0, hash: 'START' });
+  const from = Math.max(1, Math.floor(Number(b.from)) || 1), size = Math.min(20000, total - from + 1);
+  let prev = 'START';
+  if (from > 1) prev = rowAt_('Audit_Log', from).hash;            // sheet row "from" holds number from - 1
+  if (size > 0) {
+    const lines = sh.getRange(from + 1, 1, size, cols.length).getValues();
+    for (let i = 0; i < lines.length; i++) {
+      const r = toObject_(cols, lines[i], 0);
+      if (r.seq !== from + i || r.previousHash !== prev || !same_(r.hash, auditHash_(r))) return { intact: false, rows: total, brokenAt: from + i, next: null };
+      prev = r.hash;
+    }
+  }
+  const end = from + Math.max(size, 0);
+  if (end <= total) return { intact: true, rows: total, next: end };
+  if (total !== head.seq || prev !== head.hash) return { intact: false, rows: total, brokenAt: total + 1, next: null };
+  return { intact: true, rows: total, next: null };
+}
