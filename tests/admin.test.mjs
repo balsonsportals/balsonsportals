@@ -201,7 +201,9 @@ test('DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and
 });
 
 test('Before the Google script is updated, the Admin Portal says so and still opens', async () => {
-  const a = await admin({}, g => g.run("D.VERSION = '2027.2';")), { p } = a; assert.match(await p.innerText('#old'), /Google script is older than this page/); for (const v of VIEWS) await a.go(v); await a.end();
+  const a = await admin({}, g => g.run("D.VERSION = '2027.2';")), { p } = a; assert.match(await p.innerText('#old'), /Google script is older than this page/); for (const v of VIEWS) await a.go(v);
+  // after the update a reload is enough, without a new sign-in
+  const newest = await p.evaluate(() => window.BALSONS_DICTIONARY.VERSION); a.g.run(`D.VERSION = '${newest}';`); await p.reload(); await p.waitForSelector('#bp-bar'); await p.waitForFunction(() => document.querySelector('#old').hidden && window.BALSONS.session.me().config.gateway === window.BALSONS_DICTIONARY.VERSION); await a.end();
 });
 
 test('R-SH-11 tag-like text stays text on every screen and on paper', async () => {

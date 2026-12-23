@@ -131,7 +131,13 @@
     me = s;
     await S.unlock(me.deviceLock);
     keepInTab(); active(true);
+    if (me.token && me.config.gateway !== root.BALSONS_DICTIONARY.VERSION) renewConfig();
     return me;
+  }
+  /** The settings came with the sign-in. The Google script may have been updated since then. */
+  function renewConfig() {
+    const token = me.token;
+    call('me').then(r => { if (me && me.token === token) { me.config = r.config; keepInTab(); emit('changed'); } }, () => {});
   }
   if (channel) channel.onmessage = ev => {
     const m = ev.data || {};
