@@ -6,7 +6,7 @@
   const esc = B.paper.esc, when = B.paper.when;
   const doc = document, $ = id => doc.getElementById(id);
   /* Page of each seat. A portal is added here in the phase that builds it. Until then the seat opens the device check. */
-  const PAGE = { admin: 'index.html', hr: 'check.html', gate: 'check.html', store: 'check.html' };
+  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'check.html', store: 'check.html' };
   const ICON = {
     qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
@@ -16,7 +16,10 @@
     lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     home: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
     tools: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
-    move: '<path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/>'
+    move: '<path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/>',
+    person: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    money: '<path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>'
   };
   const icon = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>';
   let page = null, opened = false;
@@ -59,7 +62,7 @@
 
   // ---------------------------------------------------------------- Window
   let onClose = [], back = null, dirty = false;
-  /** o.wide: a wider window for documents and long tables. */
+  /** o.wide: a wider window for documents and long tables. o.closed: runs when the window closes. */
   function openWindow(title, html, ready, o) {
     closeWindow(true);
     const before = doc.activeElement;
@@ -75,7 +78,7 @@
       const all = Array.from(back.querySelectorAll('button, input, select, textarea, a[href]')).filter(x => !x.disabled && x.offsetParent);
       if (e.shiftKey && doc.activeElement === all[0]) { e.preventDefault(); all[all.length - 1].focus(); } else if (!e.shiftKey && doc.activeElement === all[all.length - 1]) { e.preventDefault(); all[0].focus(); }
     });
-    onClose.push(() => { if (before && before.isConnected) before.focus(); });
+    onClose.push(() => { if (before && before.isConnected) before.focus(); }); if (o && o.closed) onClose.push(o.closed);
     const box = back.querySelector('.bp-win > div');
     if (ready) ready(box);
     (box.querySelector('input:not([hidden]), select, button') || back.querySelector('header button')).focus();

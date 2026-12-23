@@ -145,7 +145,7 @@ function markDays_(b, me) {
       seen[id] = true;
       if (m.otHours !== undefined) d.otHours = C.clean({ type: 'n' }, m.otHours);
       if (rec && rec.mark && b.onlyEmpty) return;
-      const full = Object.assign({}, rec || {}, d), data = Object.assign(d, markOf_(table, full, x));
+      const full = Object.assign({}, rec || {}, rec && !rec.mark ? { workOrderId: '', trade: '' } : {}, d), data = Object.assign(d, markOf_(table, full, x));
       refuseBad_(C.validate(table, Object.assign({}, rec || {}, data), rec ? ['mark', 'otHours'] : undefined));
       if (rec) change.push({ rec: rec, data: data }); else if (data.mark) add.push({ data: data, code: code + '-' + i });
     } catch (err) { if (!err.code) throw err; refused.push({ empId: text_(m && m.empId, 60), date: text_(m && m.date, 10), error: err.message }); }
@@ -322,6 +322,16 @@ function payWages_(b, me) {
   const done = storeMany_('Pay_Lines', todo, code, me, 'Payment noted');
   if (done.length) audit_(me, 'WAGES_PAID', run.payRunId, done.length + ' workers, ' + method + (ref ? ', ' + ref : ''), code);
   return { rows: shown_('Pay_Lines', done, me) };
+}
+/** Account numbers for the bank file of an approved month. Only what is still due, and every use is logged. */
+function payBank_(b, me) {
+  onlyHr_(me);
+  const run = findRow_('Pay_Runs', 'payRunId', text_(b.payRunId, 40)), who = {};
+  if (!run || run.status !== 'Approved') refuse_('The bank file is made after Admin has approved the month.');
+  rows_('Employees').forEach(function (e) { who[e.empId] = e; });
+  const list = rows_('Pay_Lines').filter(function (l) { return l.payRunId === run.payRunId && l.status === 'Active' && Y.due(l) > 0; }).map(function (l) { const w = who[l.empId] || {}; return { slipNo: l.slipNo, empId: l.empId, name: w.name || '', bank: w.bank || '', account: w.account || '', ifsc: w.ifsc || '', amount: Y.due(l) }; });
+  audit_(me, 'BANK_FILE', run.payRunId, list.length + ' workers');
+  return { list: list };
 }
 /** Admin opens a locked month again, for example to release a held worker. Lines with a payment keep their figures. Daily wages carry their balance from month to month, so there the later month is opened first. */
 function reopenRun_(rec) {

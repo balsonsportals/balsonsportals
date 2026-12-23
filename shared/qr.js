@@ -68,8 +68,8 @@
     const box = document.createElement('div'); box.id = 'bp-qr-file'; box.hidden = true; document.body.appendChild(box);
     try { return await new root.Html5Qrcode('bp-qr-file').scanFile(file, false); } catch (e) { return ''; } finally { box.remove(); }
   }
-  /** Starts the camera in the element and calls found(text) once. Returns a function that stops it. */
-  async function camera(el, found) {
+  /** Starts the camera in the element and calls found(text) once, or for every code when many is true. Returns a function that stops it. */
+  async function camera(el, found, many) {
     const d = await detector();
     if (d) {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
@@ -79,7 +79,7 @@
       const stop = () => { on = false; stream.getTracks().forEach(t => t.stop()); el.replaceChildren(); };
       const look = async () => {
         if (!on) return;
-        try { const hits = await d.detect(v); if (hits.length && on) { stop(); found(hits[0].rawValue); return; } } catch (e) { /* next picture */ }
+        try { const hits = await d.detect(v); if (hits.length && on) { if (!many) stop(); found(hits[0].rawValue); if (!many) return; } } catch (e) { /* next picture */ }
         setTimeout(look, 120);
       };
       look();
@@ -90,7 +90,7 @@
     const h = new root.Html5Qrcode('bp-qr-live');
     let done = false;
     const stop = () => { if (done) return; done = true; h.stop().then(() => el.replaceChildren(), () => {}); };
-    await h.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => { if (!done) { stop(); found(t); } }, () => {});
+    await h.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => { if (!done) { if (!many) stop(); found(t); } }, () => {});
     return stop;
   }
   B.qr = { text: text, read: read, draw: draw, image: image, fromImage: fromImage, camera: camera };

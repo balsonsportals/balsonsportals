@@ -18,7 +18,7 @@ const ACTIONS = {
   clashes: ['any', clashes_, false], settleClash: ['any', settleClash_, true],
   reserveNumbers: ['any', reserveNumbers_, true], returnNumbers: ['any', returnNumbers_, true],
   upload: ['any', upload_, true], openFile: ['any', openFile_, true], logEvents: ['any', logEvents_, true],
-  photos: ['any', photos_, false], markDays: ['any', markDays_, true], submitPay: ['hr', submitPay_, true], payWages: ['hr', payWages_, true],
+  photos: ['any', photos_, false], markDays: ['any', markDays_, true], submitPay: ['hr', submitPay_, true], payWages: ['hr', payWages_, true], payBank: ['hr', payBank_, true],
   closeMuster: ['hr', closeMuster_, true], reopenMuster: ['hr', reopenMuster_, true], makeBill: ['hr', makeBill_, true],
   openRegistration: ['hr', openRegistration_, true], openRegistrationFile: ['hr', openRegistrationFile_, true], approveRegistration: ['hr', approveRegistration_, true],
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
