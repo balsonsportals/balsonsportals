@@ -23,7 +23,7 @@ const loan = (id, n = 1, more = {}) => ['Loans', { itemId: id, qty: n, empId: FI
 async function store(o = {}) {
   const g = readyGoogle(), r = o.empty ? null : g.as('store', 'storeImport', { code: code(), pin: g.pins.store, confirm: 'IMPORT', file: FILE() }); if (r) assert.ok(r.ok, r.error); if (o.prepare) o.prepare(g);
   const d = await W.device(browser, g, site.base + 'store.html' + (o.at || ''), o.device), p = await d.page(); p.setDefaultTimeout(8000);
-  await W.signIn(p, g, o.seat || 'store'); await W.open(p); await p.waitForFunction(() => window.BALSONS.records.status().lastSync && !window.BALSONS.records.status().busy); await p.waitForTimeout(150);
+  await W.signIn(p, g, o.seat || 'store'); await W.open(p); await W.settled(p);
   const a = { g, d, p,
     go: async v => { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v.split(':')[0]); await p.waitForTimeout(100); },
     says: async (press, re) => { await p.evaluate(() => { const x = document.querySelector('#bp-toast'); if (x) x.remove(); }); await press(); await p.waitForFunction(x => new RegExp(x).test((document.querySelector('#bp-toast') || {}).textContent), re.source); const x = await p.textContent('#bp-toast'); await p.waitForTimeout(130); return x; },

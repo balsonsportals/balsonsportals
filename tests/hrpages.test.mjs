@@ -25,7 +25,7 @@ const PNG = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0
 async function hr(o = {}) {
   const g = readyGoogle(); if (o.prepare) o.prepare(g);
   const d = await W.device(browser, g, site.base + 'hr.html' + (o.at || ''), o.device), p = await d.page(); p.setDefaultTimeout(8000);
-  await signIn(p, g, o.seat || 'hr'); await open(p); await p.waitForFunction(() => window.BALSONS.records.status().lastSync && !window.BALSONS.records.status().busy);
+  await signIn(p, g, o.seat || 'hr'); await open(p); await W.settled(p);
   const a = { g, d, p,
     go: async v => { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v.split(':')[0]); await p.waitForTimeout(80); },
     fill: async (box, values) => { for (const [n, v] of Object.entries(values)) { const el = p.locator(`${box} [name="${n}"]`); if (await el.evaluate(e => e.tagName) === 'SELECT') await el.selectOption(v); else await el.fill(v); } },

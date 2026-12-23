@@ -38,3 +38,5 @@ export async function signIn(p, g, seat, pin = g.pins[seat], name = 'Test ' + se
 }
 export const open = p => p.waitForSelector('#bp-bar');
 export const msg = p => p.waitForFunction(() => { const m = document.querySelector('#bp-gate .bp-msg'); return m && m.className === 'bp-msg' && m.textContent; }).then(h => h.jsonValue());
+/** Waits for the first exchange with the server and for the drawing that follows it. The page draws 60 ms after new records, so its own later timer runs after that, also on a slow machine. */
+export const settled = async p => { await p.waitForFunction(() => window.BALSONS.records.status().lastSync && !window.BALSONS.records.status().busy); await p.evaluate(() => new Promise(ok => setTimeout(ok, 100))); };
