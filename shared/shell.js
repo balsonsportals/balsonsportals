@@ -69,7 +69,7 @@
   function drawMenu(quick, find) {
     const now = menu.map(m => Array.isArray(m[1]) ? [m[0], m[1].filter(mine)] : m).filter(mine), flat = now.flatMap(m => Array.isArray(m[1]) ? m[1] : [m]);
     let n = 0;
-    $('nav').innerHTML = '<div class="ad-menu">' + now.map((m, i) => Array.isArray(m[1]) ? '<div class="ad-drop"><button type="button" aria-expanded="false" aria-haspopup="true" data-m="' + i + '">' + esc(m[0]) + ' <span aria-hidden="true">\u25be</span></button><div class="ad-sub" hidden>' + m[1].map((x, k) => '<button type="button" data-m="' + i + '" data-s="' + k + '">' + esc(x[0]) + '</button>').join('') + '</div></div>' : '<button type="button" data-m="' + i + '">' + esc(m[0]) + '<i class="hr-badge" data-badge="' + (typeof m[1] === 'string' ? m[1] : '') + '" hidden></i></button>').join('') + '</div>' +
+    $('nav').innerHTML = '<div class="ad-menu">' + now.map((m, i) => Array.isArray(m[1]) ? '<div class="ad-drop"><button type="button" aria-expanded="false" aria-haspopup="true" data-m="' + i + '">' + esc(m[0]) + '<i class="hr-badge" data-badge="' + esc(m[0]) + '" hidden></i> <span aria-hidden="true">\u25be</span></button><div class="ad-sub" hidden>' + m[1].map((x, k) => '<button type="button" data-m="' + i + '" data-s="' + k + '">' + esc(x[0]) + '</button>').join('') + '</div></div>' : '<button type="button" data-m="' + i + '">' + esc(m[0]) + '<i class="hr-badge" data-badge="' + (typeof m[1] === 'string' ? m[1] : '') + '" hidden></i></button>').join('') + '</div>' +
       '<label class="ad-jump"><span class="bp-hide">Menu</span><select id="jump">' + now.map(m => { const one = x => '<option value="' + n++ + '">' + esc(x[0]) + '</option>'; return Array.isArray(m[1]) ? '<optgroup label="' + esc(m[0]) + '">' + m[1].map(one).join('') + '</optgroup>' : one(m); }).join('') + '</select></label>' +
       '<div class="ad-find"><label class="bp-hide" for="find">Search</label><input id="find" type="search" placeholder="' + esc(find.text) + '" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><div id="hits" hidden></div></div>';
     const close = () => $('nav').querySelectorAll('.ad-sub').forEach(s => { s.hidden = true; s.previousElementSibling.setAttribute('aria-expanded', 'false'); });
@@ -101,6 +101,7 @@
       $('jump').value = at(); $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
     };
   }
+  /** The red number beside a menu entry. name: its screen, or the title of a group. */
   const badge = (name, n) => { const b = $('nav').querySelector('[data-badge="' + name + '"]'); if (b) { b.textContent = n; b.hidden = !n; } };
 
   // ---------------------------------------------------------------- Screens. The part after ":" in the address is given to open().

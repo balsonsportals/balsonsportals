@@ -39,7 +39,7 @@
       });
     },
     draw: () => {
-      const box = $('is-last'); if (!box) return; const l = last && live('Loans').find(x => x.recordId === last);
+      const box = $('is-last'); if (!box) return; check(); const l = last && live('Loans').find(x => x.recordId === last);
       box.innerHTML = l ? '<div class="bp-note" style="margin-top:14px"><b>' + esc(l.loanId || 'No number yet') + '</b><br>' + esc(num(l.qty) + ' x ' + ((T.item(l.itemId) || {}).name || l.itemId)) + ' to ' + esc(T.nameOf(l.empId)) + '</div>' + (l.loanId ? button('is-pass', 'Print the gate pass') : '') : '';
       if ($('is-pass')) S.act('is-pass', () => printPass(l));
     }
@@ -68,7 +68,7 @@
   }
 
   // ---------------------------------------------------------------- Crew kits
-  let kit = '', ticks = null;
+  let kit = '', ticks = null, tally = () => {};                         // tally writes the number of ticks on the button
   const kits = () => live('Kits').sort((a, b) => a.name.localeCompare(b.name)), itemsOf = k => (k.kitItems || []).map(id => T.item(id) || { itemId: id, name: 'no longer in the list', status: 'Cancelled', qty: 0 });
   const stopped = t => C.lockedWhy(t) || (t.qty < 1 ? 'Nothing in store.' : '');
   S.add('kits', 'Issue and return', {
@@ -83,11 +83,11 @@
       if (!k) { box.innerHTML = ''; return; }
       const list = itemsOf(k), good = list.filter(t => !stopped(t)); if (!ticks) ticks = new Set(good.slice(0, K.KIT_MOST).map(t => t.itemId)); list.forEach(t => { if (stopped(t)) ticks.delete(t.itemId); });
       const rows = '<ul class="st-ticks">' + list.map(t => { const bad = stopped(t); return '<li' + (bad ? ' class="off"' : '') + '><label><input type="checkbox" data-id="' + esc(t.itemId) + '"' + (ticks.has(t.itemId) ? ' checked' : '') + (bad ? ' disabled' : '') + '><span><b>' + esc(t.name) + '</b> <span class="bp-num">' + esc(t.itemId) + '</span><br><span class="bp-muted">' + esc(bad || num(t.qty) + ' ' + t.uom + ' in store') + '</span></span></label></li>'; }).join('') + '</ul>', head = '<p class="bp-muted">Up to ' + K.KIT_MOST + ' items that can be issued are ticked. Check them against what you hand over. One of each is issued.</p>';
-      if (box.dataset.for === kit && $('k-rows')) { $('k-rows').innerHTML = rows; count(); return; }
+      if (box.dataset.for === kit && $('k-rows')) { $('k-rows').innerHTML = rows; tally(); return; }
       box.dataset.for = kit;
       box.innerHTML = '<div class="ad-two">' + card(k.name, head + '<div id="k-rows">' + rows + '</div>', T.keeps() && k.kitId ? '<span class="bp-row">' + button('k-edit', 'Edit the kit') + button('k-stop', 'Cancel') + '</span>' : '', 'kits') + (T.keeps() ? card('Issue the kit', '<form id="k-form">' + T.peopleList() + T.choose('is-emp', 'Crew leader', 'all-people') + '<div class="bp-two">' + W.input('Loans', 'site', { id: 'k-site', required: true, list: T.sites() }) + W.input('Loans', 'due', { id: 'k-due', value: T.plusDays(14), required: true }) + '</div>' + W.input('Loans', 'zone', { id: 'k-zone', label: 'Work bay', value: k.name }) + signHtml + '<div class="bp-msg" role="alert"></div><button class="bp-btn wide" type="submit" id="k-go">Issue the kit</button></form>') : '') + '</div>';
-      const count = () => { if ($('k-go')) { $('k-go').textContent = 'Issue ' + ticks.size + ' item' + (ticks.size === 1 ? '' : 's'); $('k-go').disabled = !ticks.size; } }; S.kitCount = count; count();
-      $('k-rows').onchange = e => { const id = e.target.dataset.id; if (e.target.checked) ticks.add(id); else ticks.delete(id); count(); };
+      tally = () => { if ($('k-go')) { $('k-go').textContent = 'Issue ' + ticks.size + ' item' + (ticks.size === 1 ? '' : 's'); $('k-go').disabled = !ticks.size; } }; tally();
+      $('k-rows').onchange = e => { const id = e.target.dataset.id; if (e.target.checked) ticks.add(id); else ticks.delete(id); tally(); };
       if ($('k-edit')) { $('k-edit').onclick = () => editKit(kits().find(x => x.recordId === kit)); $('k-stop').onclick = () => W.cancel('Kits', k, 'The kit leaves the list. The items stay in the catalogue.'); }
       if (!$('k-form')) return; startPad(); const f = $('k-form'); $('is-emp').oninput = () => { const w = T.typedPerson('is-emp'); $('is-emp-i').textContent = w ? w.name + (w.dept ? ', ' + w.dept : '') : ''; };
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
@@ -99,7 +99,6 @@
       });
     }
   });
-  const count = () => { if (S.kitCount) S.kitCount(); };
   function editKit(k) {
     let list = k ? k.kitItems.slice() : [];
     U.openWindow(k ? 'Edit ' + k.name : 'Add a kit', '<form>' + W.input('Kits', 'name', { id: 'ke-name', value: k ? k.name : '' }) + T.itemList(T.active().filter(t => !C.lockedWhy(t))) + '<div class="st-add">' + T.choose('ke-item', 'Add an item', 'all-items', { optional: true }) + button('ke-put', 'Add') + '</div><p class="bp-muted">Items with an expired certificate or without a confirmed count cannot be put into a kit.</p><ul class="bp-list hr-short" id="ke-list"></ul><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save the kit</button></form>', box => {
@@ -142,7 +141,7 @@
   S.add('passes', 'Issue and return', {
     open: (el, id) => {
       const t = id && T.item(id);
-      el.innerHTML = S.tabs(TABS, 'passes') + (T.keeps() ? card('Send a tool to an outside party', '<p class="bp-muted">The pass goes to the Main Gate. The Gate sends the tool out on a returnable challan and records when it comes back. You then accept it here.</p><form id="tp"><div class="ad-fields">' + T.itemList() + T.choose('tp-item', 'Item', 'all-items', { value: t ? t.itemId + ' ' + t.name : '' }) + W.input('Tool_Passes', 'qty', { id: 'tp-qty', value: 1 }) + W.input('Tool_Passes', 'issuedTo', { id: 'tp-to', label: 'Person or company', list: S.names('Tool_Passes', 'issuedTo').slice(0, 40) }) + W.input('Tool_Passes', 'due', { id: 'tp-due', required: true, value: T.plusDays(7) }) + '</div>' + W.input('Tool_Passes', 'purpose', { id: 'tp-why' }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Send the pass to the Gate</button></form>', '', 'passes') : '') + card('Tool passes', S.search('p-find', 'Search', S.pick('p-show', 'Show', [['open', 'Open'], ['Accepted', 'Closed'], ['', 'All']])) + '<div id="p-list"></div>');
+      el.innerHTML = S.tabs(TABS, 'passes') + (T.keeps() ? card('Send a tool to an outside party', '<p class="bp-muted">The pass goes to the Main Gate. The Gate sends the tool out on a returnable challan and records when it comes back. You then accept it here.</p><form id="tp"><div class="ad-fields">' + T.itemList() + T.choose('tp-item', 'Item', 'all-items', { value: t ? t.itemId + ' ' + t.name : id }) + W.input('Tool_Passes', 'qty', { id: 'tp-qty', value: 1 }) + W.input('Tool_Passes', 'issuedTo', { id: 'tp-to', label: 'Person or company', list: S.names('Tool_Passes', 'issuedTo').slice(0, 40) }) + W.input('Tool_Passes', 'due', { id: 'tp-due', required: true, value: T.plusDays(7) }) + '</div>' + W.input('Tool_Passes', 'purpose', { id: 'tp-why' }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Send the pass to the Gate</button></form>', '', 'passes') : '') + card('Tool passes', S.search('p-find', 'Search', S.pick('p-show', 'Show', [['open', 'Open'], ['Accepted', 'Closed'], ['', 'All']])) + '<div id="p-list"></div>');
       S.redraw('p-find', 'p-show'); if (!T.keeps()) { closed(el); return; }
       const f = $('tp'), info = () => { const x = T.typedItem('tp-item'), bad = x && C.lockedWhy(x); $('tp-item-i').innerHTML = x ? (bad ? '<span class="bp-need">' + esc(bad) + '</span>' : 'In store: ' + esc(num(x.qty) + ' ' + x.uom)) : ''; }; $('tp-item').oninput = info; info();
       W.form(f, { what: 'The pass', after: info, build: () => { const x = T.needItem('tp-item'), v = W.read(f, 'Tool_Passes', ['qty', 'issuedTo', 'due', 'purpose']), bad = C.issueProblem(x, null, v.qty); if (bad) throw X.fail('BAD_INPUT', bad); return [['Tool_Passes', 'create', Object.assign(v, { itemId: x.itemId })]]; } });

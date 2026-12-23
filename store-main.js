@@ -19,6 +19,6 @@
         live('Quotes').filter(q => q.quoteId && has(q.quoteId)).map(q => ({ title: q.quoteId, text: 'Quote for ' + name(q.itemId), open: () => look('quotes', 'q-find', q.itemId) })));
     } },
     scan: T.scanned,
-    everyDraw: () => S.badge('gate', T.waiting().length)
+    everyDraw: () => { S.badge('gate', T.waiting().length); S.badge('Issue and return', T.overdue().length); S.badge('Control', T.active().filter(t => ['expired', 'soon'].includes(root.BALSONS_CHECKS.certState(t))).length); }
   });
 })(self);
