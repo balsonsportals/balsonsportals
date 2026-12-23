@@ -171,7 +171,7 @@
           W.form($('kb-add'), { what: 'The line', build: () => [['Bill_Lines', 'create', Object.assign(W.read($('kb-add'), 'Bill_Lines', ['trade', 'amount']), { billId: b.billId })]] });
           const names = ['gstPercent', 'tdsPercent', 'retentionPercent', 'recovery', 'otherDeductions'];
           W.form($('kb-f'), { what: 'The bill', keep: true, build: () => { document.activeElement.blur(); return [['Contract_Bills', 'update', W.read($('kb-f'), 'Contract_Bills', names), { recordId: id }]]; }, done: draw });
-          S.act('kb-go', async () => { const v = W.read($('kb-f'), 'Contract_Bills', names); return change(Object.assign(v, { status: 'Checked' }), 'The check').then(t => /saved/.test(t) ? 'The bill is with Admin for approval.' : t); });
+          S.act('kb-go', async () => { const v = W.read($('kb-f'), 'Contract_Bills', names); if (v.gstPercent === '') throw X.fail('BAD_INPUT', (o.taxTreatment ? '' : 'The work order does not say how GST is handled. ') + 'Enter the GST %, or 0 if there is none.'); const t = await change(Object.assign(v, { status: 'Checked' }), 'The check'); U.clean(); return /saved/.test(t) ? 'The bill is with Admin for approval.' : t; });
         }
         S.act('kb-back', () => change({ status: 'Draft' }, 'The change'));
         if ($('kb-no')) $('kb-no').onclick = () => W.cancel('Contract_Bills', b, 'The man-days of this period can then be billed again.');
