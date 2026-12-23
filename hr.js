@@ -51,7 +51,7 @@
     const out = live('Compliance').filter(c => on[c.empId] && c.expiry && c.status !== 'Rejected' && days(c.expiry) <= 30).map(c => ({ days: days(c.expiry), date: c.expiry, title: on[c.empId].name, id: c.empId, what: CERTS[c.type] + (c.type === 'Trade' && c.reference ? ': ' + c.reference : ''), open: () => H.certificates(on[c.empId]) }));
     return out.concat(H.contractDates ? H.contractDates() : []).sort((a, b) => a.days - b.days);
   }
-  const level = d => d < 0 ? tag('bad', 'Blocked') : tag('warn', d <= 7 ? 'Soon, 7 days' : d <= 15 ? 'Soon, 15 days' : 'Soon, 30 days');
+  const level = d => d < 0 ? tag('bad', 'Blocked') : tag('warn', d === 0 ? 'Last day' : d === 1 ? 'Soon, 1 day left' : 'Soon, ' + d + ' days left');
   S.add('home', 'HR dashboard', {
     open: el => {
       el.innerHTML = S.syncRow() + '<div id="h-do"></div><div id="h-tiles"></div>' + (isHr() ? '' : '<div class="bp-note">You are looking at the HR Portal with the Admin seat. Pay, bank and identity details stay closed. Payroll months and contractor bills are approved on your own Approvals screen.</div>') +
@@ -131,6 +131,7 @@
         const c = f.elements.category.value, n = ['category', 'name', 'trade', 'dept', 'site', 'joinDate'].concat(c === 'Contract' ? ['contractorId', 'workOrderId'] : c === 'Daily' ? ['dailyRate', 'bata', 'otRate'] : ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'otRate']), v = W.read(f, 'Employees', n);
         if (c === 'Daily' && v.dailyRate === '') v.dailyRate = C.TBD;
         if (c === 'Contract' && !v.contractorId) throw X.fail('BAD_INPUT', 'Choose the contractor of this worker.');
+        const m = f.querySelector('.bp-msg'); m.textContent = 'Creating the worker and moving the files. This can take half a minute\u2026';
         try { const a = await S.direct('approveRegistration', { code: code, recordId: r.recordId, worker: v }); U.closeWindow(true); U.toast(v.name + ' is now ' + a.empId + '. Police and medical stand as Pending until you confirm them.'); delete faces[r.regId]; } catch (e) { W.mark(f, e.fields); throw e.code === 'OFFLINE' ? X.fail('OFFLINE', 'Approving needs the internet, because the files are moved to the folder of the worker.') : e; }
       });
     }, { wide: true });
