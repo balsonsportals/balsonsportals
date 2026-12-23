@@ -2,7 +2,19 @@
 (function (root) {
   'use strict';
   const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, S = B.shell, H = B.hr, live = S.live;
-  const openWorker = e => { S.run({ Monthly: 'monthly', Daily: 'daily', Contract: 'contract:workers' }[e.category]); setTimeout(() => (H.isHr() ? H.edit(e) : H.documents(e)), 80); };
+  const esc = B.paper.esc, $ = U.$, openWorker = e => S.run('worker:' + e.empId);
+  /** One worker with photo, card details and a button to call. The card check page and the scanner open it. */
+  let who = '';
+  S.add('worker', 'Worker', {
+    open: (el, id) => { who = id; el.innerHTML = '<div id="wk"></div>'; },
+    draw: () => {
+      const e = H.employee(who), P = B.docs; if (!e) { $('wk').innerHTML = '<div class="bp-note warn">' + esc(who || 'This worker') + ' is not in the HR list on this device.</div>'; return; }
+      const digits = String(e.phone || '').replace(/\D/g, ''), full = digits.length >= 10 && !/\u2022/.test(e.phone), rows = [['Category', P.CATEGORY[e.category]], ['Trade', e.trade], ['Department', e.dept], ['Site', e.site], ['Contractor', e.contractorId && H.agency(e.contractorId)], ['Joined', P.dmy(e.joinDate)], ['Blood group', e.blood], ['Mobile', e.phone], ['Emergency contact', e.emergency]].filter(r => r[1]);
+      $('wk').innerHTML = S.card(e.name, '<div class="hr-review"><div class="hr-face" data-face="' + esc(e.empId) + '" style="width:100%;height:auto;aspect-ratio:5/6">' + esc(e.name.slice(0, 1)) + '</div><div><p><span class="bp-num">' + esc(e.empId) + '</span> ' + W.tag(e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status) + (H.tools(e.empId) ? ' ' + W.tag('bad', 'Hold Exit') : '') + '</p>' + ['Police', 'Medical', 'Safety'].map(k => '<p>' + k + ' ' + H.certTag(e.empId, k) + '</p>').join('') + '<dl class="ad-dl">' + rows.map(r => '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl></div></div><div class="bp-row hr-gap">' + (full ? '<a class="bp-btn" href="tel:+91' + digits.slice(-10) + '">Call worker</a>' : '') + S.button('wk-edit', 'Edit') + S.button('wk-docs', 'Documents') + S.button('wk-cert', 'Certificates') + S.button('wk-card', 'ID card') + S.button('wk-list', 'Back to the list') + '</div>');
+      $('wk-edit').onclick = () => H.edit(e); $('wk-docs').onclick = () => H.documents(e); $('wk-cert').onclick = () => H.certificates(e); S.act('wk-card', () => H.idCards([e])); $('wk-list').onclick = () => S.run({ Monthly: 'monthly', Daily: 'daily', Contract: 'contract:workers' }[e.category]);
+      H.showFaces($('wk'));
+    }
+  });
   S.start({
     portal: 'hr',
     menu: [['Dashboard', 'home'], ['Registrations', 'registrations', 'hr'], ['Workforce', [['Monthly Basis', 'monthly'], ['Daily Wages Basis', 'daily'], ['Contract Employees', 'contract']]], ['Attendance', 'attendance'], ['Payroll', 'payroll', 'hr'], ['Leave and records', [['Leaves', 'leaves', 'hr'], ['Certificates', 'certificates'], ['Site transfers', 'transfers'], ['Open vacancies', 'vacancies']]],

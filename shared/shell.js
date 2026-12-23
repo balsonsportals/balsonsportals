@@ -114,7 +114,7 @@
     const want = decodeURIComponent(location.hash.slice(1)).split(':'), el = document.createElement('div');
     view = VIEWS[want[0]] ? want[0] : 'home'; arg = VIEWS[want[0]] ? want.slice(1).join(':') : '';
     el.innerHTML = '<h2 class="ad-h">' + esc(HEADS[view]) + '</h2><div class="ad-view" id="v-' + view + '"></div>'; $('main').replaceChildren(el);
-    VIEWS[view].open(el.lastElementChild, arg); draw(); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS ' + D.LABEL[portal];
+    VIEWS[view].open(el.lastElementChild, arg); draw(); el.querySelectorAll('.ad-tabrow').forEach(r => { const t = r.querySelector('[aria-selected="true"]'); if (t && t.offsetLeft + t.offsetWidth > r.clientWidth) r.scrollLeft = t.offsetLeft - 40; }); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS ' + D.LABEL[portal];
   }
   const add = (name, head, v) => { HEADS[name] = head; VIEWS[name] = v; };
   /** o: portal, menu, quick (buttons on a phone), find: { text, run }, scan(code), everyDraw() */

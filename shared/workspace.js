@@ -62,7 +62,7 @@
       mark(el);
       try {
         const a = await send(await o.build());
-        if (!o.keep) { el.reset(); if (o.after) o.after(); }
+        U.clean(); if (!o.keep) { el.reset(); if (o.after) o.after(); }
         U.toast(U.outcome(a[0], o.what)); if (o.done) o.done(a);
       } catch (e) { mark(el, e.fields); throw e; }
     });
@@ -80,7 +80,7 @@
       const names = o.groups.flatMap(g => g[1]).filter(n => isNew || secret || !D.field(o.table, n).private || (hidden.length === 0 && !/\u2022/.test(opened[n] || '')));
       const left = o.groups.flatMap(g => g[1]).length > names.length;
       U.openWindow(o.title, '<form>' + o.groups.map(g => { const l = g[1].filter(n => names.includes(n)); return l.length ? '<h3 class="bp-group">' + esc(g[0]) + '</h3><div class="bp-two">' + l.map(n => input(o.table, n, Object.assign({ value: opened[n] === undefined ? (o.data || {})[n] : opened[n], id: 'w-' + n }, (o.options || {})[n]))).join('') + '</div>' : ''; }).join('') +
-        (left ? '<div class="bp-note">Contact, identity, bank and pay details are hidden. Opening them is written to the audit log. <button type="button" class="bp-link" id="w-open">Open private details</button></div>' : '') +
+        (left ? '<div class="bp-note">' + (hidden.length ? 'Contact, identity, bank and pay details are hidden.' : 'Full identity and account numbers are hidden.') + ' Opening them is written to the audit log. <button type="button" class="bp-link" id="w-open">Open private details</button></div>' : '') +
         '<div class="bp-field" id="w-reason-box" hidden><label for="w-reason">Reason</label><input id="w-reason" maxlength="500"></div><div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn" type="submit">Save</button><button type="button" class="bp-btn soft" id="w-cancel">Cancel</button></div></form>', box => {
         const el = box.querySelector('form');
         $('w-cancel').onclick = () => U.closeWindow();
@@ -162,7 +162,7 @@
       const v = read(holder, o.table, [c.name])[c.name];
       if (JSON.stringify(v) === JSON.stringify(r[c.name] === undefined ? '' : r[c.name])) { leave(); return; }
       over = true; i.disabled = true; msg.textContent = ''; holder.insertAdjacentHTML('beforeend', '<span class="bp-muted">Saving\u2026</span>');
-      const go = async why => { const a = await send(c.entries ? c.entries(r, v, why) : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId, reason: why }]]); holder.classList.remove('bp-editing'); U.toast(U.outcome(a[0], D.field(o.table, c.name).heading)); X.emit('records'); };
+      const go = async why => { const a = await send(c.entries ? c.entries(r, v, why) : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId, reason: why }]]); holder.classList.remove('bp-editing'); U.clean(); U.toast(U.outcome(a[0], D.field(o.table, c.name).heading)); X.emit('records'); };
       try {
         const why = c.reason && c.reason(r, v);
         if (why) { leave(); ask('Reason needed', why, 'Save', async t => { await go(t); }, { calm: true }); return; }

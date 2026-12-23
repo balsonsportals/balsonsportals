@@ -112,7 +112,7 @@ test('R-AC-10 offline unlock: time limit, clock turned back, and 10 wrong PINs',
 
 test('R-OF-06, R-GT-07 nothing readable is left in the storage of the device', async () => {
   const g = readyGoogle(), d = await device(g), p = await d.page();
-  await signIn(p, g, 'hr'); await open(p); await p.waitForFunction(() => window.BALSONS.records.list('Employees').length === 3);
+  await signIn(p, g, 'hr'); await open(p); await p.waitForFunction(n => window.BALSONS.records.list('Employees').length === n, g.table('Employees').length);
   await p.click('#bp-lock'); await p.waitForSelector('#in-pin');
   const dump = await p.evaluate(async () => {
     const S = window.BALSONS.storage, dec = new TextDecoder(), flat = v => v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? dec.decode(v) : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => k + ':' + flat(x)).join() : String(v);

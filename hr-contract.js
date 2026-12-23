@@ -51,7 +51,7 @@
     U.openWindow('Documents of ' + c.agency, '<form class="ad-filter">' + S.pick('kd-kind', 'Document', FILES) + U.field('kd-exp', 'Valid until (if any)', { type: 'date', required: false }) + '<label class="bp-btn">Add file<input type="file" class="bp-hide" id="kd-file" accept="image/*,application/pdf"></label></form><div id="kd"></div>', box => {
       const draw = () => { const l = conDocs(c.contractorId); $('kd').innerHTML = l.length ? '<div class="hr-files">' + l.map(d => '<div><b>' + esc(d.category || d.title) + '</b><span>' + (d.expiry ? S.expiry(d.expiry) : tag('ok', 'Saved')) + '</span><span class="bp-muted">' + esc(when(d.createdAt)) + '</span><button type="button" class="bp-mini" data-open="' + esc(d.recordId) + '">Open</button></div>').join('') + '</div>' : '<p class="bp-empty">No document is saved for this contractor.</p>'; $('kd').querySelectorAll('[data-open]').forEach(b => { b.onclick = () => U.openFile(b, b.dataset.open); }); };
       $('kd-file').onchange = async e => {
-        const f = e.target.files[0]; if (!f) return; e.target.value = ''; U.toast('Saving the file\u2026');
+        const f = e.target.files[0]; U.clean(); if (!f) return; e.target.value = ''; U.toast('Saving the file\u2026');
         try { const k = $('kd-kind').value, r = await R.upload(await U.shrink(f), { folder: 'contract', title: k + ' of ' + c.agency, reference: c.contractorId, category: k, expiry: U.val('kd-exp') }); if (r.state === 'refused') { await R.remove(r.code, true); throw X.fail('BAD_INPUT', r.error); } U.toast(U.outcome(r, 'The file')); await R.sync(); } catch (x) { U.toast(x.message); }
         if (box.isConnected) draw();
       };

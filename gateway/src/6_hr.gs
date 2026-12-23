@@ -549,7 +549,7 @@ function register_(b) {
       data[part][n] = String(v).slice(0, 500);
     });
   });
-  const cert = { certName: C.clean({ type: 's' }, (b.trade || {}).certName).slice(0, 120), certExpiry: C.clean({ type: 'd' }, (b.trade || {}).certExpiry) };
+  const cert = { certName: C.clean({ type: 's' }, (b.trade || {}).certName).slice(0, 120), certExpiry: C.clean({ type: 'd' }, (b.trade || {}).certExpiry), wanted: ['Monthly', 'Daily', 'Contract'].indexOf((b.trade || {}).wanted) === -1 ? '' : b.trade.wanted, agency: text_((b.trade || {}).agency, 120), workOrder: text_((b.trade || {}).workOrder, 80), supervisor: text_((b.trade || {}).supervisor, 40) };
   if (cert.certExpiry && C.problem({ type: 'd', heading: 'x' }, cert.certExpiry)) bad.certExpiry = 'The expiry date of the certificate must be a date.';
   Object.assign(data.trade, cert);
   if (!bad.dob && (data.personal.dob > Y.addDays(C.todayIndia(), -14 * 365) || data.personal.dob < '1930-01-01')) bad.dob = 'Check the date of birth.';

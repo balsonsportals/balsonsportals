@@ -51,7 +51,7 @@ test('R-AC-02, R-AC-05 first run opens the Seats screen, and each new seat signs
   for (const seat of ['hr', 'gate', 'store']) {
     const e = await W.device(browser, g, main.base), q = await e.page(); await signIn(q, g, seat, first[seat]); await q.waitForSelector('#in-old');
     await q.fill('#in-old', first[seat]); await q.fill('#in-pin', own[seat]); await q.fill('#in-pin2', own[seat]); await q.click('#bp-gate [type=submit]'); await open(q);
-    assert.match(q.url(), /check\.html$/, 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
+    assert.match(q.url(), seat === 'hr' ? /hr\.html$/ : /check\.html$/, 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
   }
   await d.ctx.close();
 });
@@ -151,6 +151,8 @@ test('ADM-33 to ADM-37, R-ST-02 Store: add, edit in the row, issue, accept Gate 
 test('NEW-33, NEW-34, NEW-35 approvals and the rate table', async () => {
   const a = await admin({}, g => { const put = (t, d) => g.run(`insert_('${t}', ${JSON.stringify(d)}, '${code()}', SYSTEM_)`); put('Pay_Runs', { month: '2026-11', category: 'Monthly', status: 'Submitted', workers: 3, totalNet: 90000 }); put('Contract_Bills', { workOrderId: 'WO-001', contractorId: 'CON-001', period: '2026-11', amount: 1000, status: 'Checked' }); }), { p, g } = a;
   await p.waitForSelector('#k-do >> text=2 waiting for your approval'); await p.click('#k-do >> text=2 waiting'); await p.waitForSelector('#v-approvals'); await p.click('#ap-pay >> text=Approve and lock'); await a.save(/is approved/); assert.equal(g.table('Pay_Runs')[0].status, 'Approved');
+  await p.click('#ap-pay >> text=Details'); assert.match(await a.win().innerText(), /Workers paid\s+3[^]*90,000/); await p.click('.bp-win header button'); await p.click('#ap-bill >> text=Details'); assert.match(await a.win().innerText(), /To be paid/); await p.click('.bp-win header button');
+  await p.click('#ap-pay >> text=Open again'); await p.fill('#w-why', 'Release a held worker'); await a.save(/open for HR again/); assert.equal(g.table('Pay_Runs')[0].status, 'Returned');
   await p.click('#ap-bill >> text=Return'); await p.fill('#w-why', 'Man-days are wrong'); await a.save(/returned to HR/); assert.equal(g.table('Contract_Bills')[0].status, 'Returned');
   await a.go('rates'); await p.click('#rt-add'); await p.fill('#w-name', 'Test rate'); await p.fill('#w-value', '12'); await p.fill('#w-startDate', '2026-04-01'); await a.save(/was saved/); assert.equal(last(g, 'Rate_Table').status, 'Draft'); await a.end();
 });

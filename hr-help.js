@@ -53,7 +53,7 @@
     ['I forgot my PIN.', 'Ask Admin for a new setup code. Admin never sees your PIN. Do not send a PIN by message.', 'PIN भूल गए।', 'Admin से नया सेटअप कोड लें। Admin आपका PIN नहीं देखता। PIN संदेश में न भेजें।']
   ];
   let lang = 'en', find = '';
-  const T = { en: ['Search the help', 'Step by step', 'Questions and answers', 'Nothing in the help matches. Try another word, or ask Admin.', 'Workers: P is present, A absent, HD half day, WO weekly off, PH paid holiday, L leave. TBD means that a value is not known yet. It is never counted as 0.'], hi: ['सहायता में खोजें', 'एक-एक कदम', 'सवाल और जवाब', 'सहायता में कुछ नहीं मिला। दूसरा शब्द लिखें, या Admin से पूछें।', 'निशान: P उपस्थित, A अनुपस्थित, HD आधा दिन, WO साप्ताहिक अवकाश, PH सवेतन छुट्टी, L छुट्टी। TBD का मतलब है कि मान अभी पता नहीं। इसे कभी 0 नहीं गिना जाता।'] };
+  const T = { en: ['Search the help', 'Step by step', 'Questions and answers', 'Nothing in the help matches. Try another word, or ask Admin.', 'Marks: P is present, A absent, HD half day, WO weekly off, PH paid holiday, L leave. TBD means that a value is not known yet. It is never counted as 0.'], hi: ['सहायता में खोजें', 'एक-एक कदम', 'सवाल और जवाब', 'सहायता में कुछ नहीं मिला। दूसरा शब्द लिखें, या Admin से पूछें।', 'निशान: P उपस्थित, A अनुपस्थित, HD आधा दिन, WO साप्ताहिक अवकाश, PH सवेतन छुट्टी, L छुट्टी। TBD का मतलब है कि मान अभी पता नहीं। इसे कभी 0 नहीं गिना जाता।'] };
   const show = open => {
     const h = lang === 'hi', t = T[lang], topics = Object.entries(TOPICS).filter(([, x]) => W.matches(find, x[0], x[1].join(' '), x[2], x[3].join(' '))), faq = FAQ.filter(x => W.matches(find, ...x));
     $('hp').lang = lang;

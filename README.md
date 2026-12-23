@@ -2,16 +2,19 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** Phase 2, the Admin Portal. HR, Main Gate and Store sign in to a device check page until their portals are built in Phases 3 to 5.
+**State:** Phase 3, the HR Portal with Contract Employees (gateway 2027.4). Main Gate and Store sign in to a device check page until their portals are built in Phases 4 and 5.
 
 | Path | Contents |
 |---|---|
 | `index.html`, `admin.js`, `admin.css` | The Admin Portal |
 | `balsons-admin-dossier.js`, `.css` | The 360° Dossier and the search over all records |
+| `hr.html`, `hr.css`, `hr.js`, `hr-main.js` | The HR Portal: dashboard, registrations, workers, certificates, leave, transfers, vacancies |
+| `hr-muster.js`, `hr-pay.js`, `hr-contract.js`, `hr-help.js` | Attendance and man-days, payroll, contractors with work orders and bills, and the help in English and Hindi |
+| `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, toolbar, windows and design used by every portal |
-| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
-| `gateway/src/` | The Google Apps Script gateway, in five parts. `5_rules.gs` holds the rules of each table |
+| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `shell.js` (menu and screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
+| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs` and `6_hr.gs` hold the rules of each table |
 | `config/` | The published gateway address for TEST and for LIVE |
 | `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |

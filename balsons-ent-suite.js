@@ -436,5 +436,5 @@
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 
-  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, camera: cameraWindow, links: linksWindow, shrink: shrink, install: install, reconnect: reconnect } });
+  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, camera: cameraWindow, links: linksWindow, shrink: shrink, install: install, reconnect: reconnect } });
 })(self);
