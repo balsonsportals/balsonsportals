@@ -125,15 +125,15 @@
 
   // ---------------------------------------------------------------- Lists
   /**
-   * o: table, rows, empty, page, cols: [{ name, label, html(rec), edit: true or settings for input(), num }], actions(rec): [[label, run, kind]], pick: Set of chosen record codes
+   * o: table, rows, empty, page, cols: [{ name, label, html(rec), edit: true or settings for input(), num, table and value(rec) when the value stands in another table }], actions(rec): [[label, run, kind]], pick: Set of chosen record codes
    * entries(rec, value, reason) of a column returns the entries to save, when the value does not belong to the record of the row itself.
    * A cell with edit is changed in the row: click or press Enter, type, Enter saves, Escape leaves it as it was.
    */
   function grid(el, o) {
     if (el.querySelector('.bp-editing')) return;                       // never redraw under a person who is typing
     const max = Number(el.dataset.max) || o.page || 25, rows = o.rows.slice(0, max);
-    const label = c => c.label || D.field(o.table, c.name).heading;
-    const cell = (r, c) => c.html ? c.html(r) : esc(show(o.table, c.name, r[c.name]));
+    const label = c => c.label || D.field(c.table || o.table, c.name).heading;
+    const cell = (r, c) => c.html ? c.html(r) : esc(show(c.table || o.table, c.name, c.value ? c.value(r) : r[c.name]));
     el.innerHTML = !o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
       rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick"><input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '></td>' : '') + o.cols.map((c, k) => { const html = cell(r, c) || '<span class="bp-muted">\u2014</span>'; return '<td data-label="' + esc(label(c)) + '"' + (c.num ? ' class="num"' : '') + '>' + ((typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
         (o.actions ? '<td class="act">' + o.actions(r).map((a, k) => '<button type="button" class="bp-mini' + (a[2] ? ' ' + a[2] : '') + '" data-a="' + k + '">' + esc(a[0]) + '</button>').join('') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
@@ -150,19 +150,19 @@
   }
   function editCell(el, b, r, o, c) {
     if (el.querySelector('.bp-editing')) return;
-    const td = b.parentElement, before = td.innerHTML, holder = document.createElement('div'); let over = false;
+    const table = c.table || o.table, was = c.value ? c.value(r) : r[c.name], td = b.parentElement, before = td.innerHTML, holder = document.createElement('div'); let over = false;
     holder.className = 'bp-editing';
-    holder.innerHTML = input(o.table, c.name, Object.assign({ value: r[c.name], id: 'c-' + c.name, required: false }, typeof c.edit === 'object' ? c.edit : {}));
+    holder.innerHTML = input(table, c.name, Object.assign({ value: was, id: 'c-' + c.name, required: false }, typeof c.edit === 'object' ? c.edit : {}));
     holder.querySelector('label').className = 'bp-hide';
     td.replaceChildren(holder);
     const i = holder.querySelector('input, select, textarea'), msg = holder.querySelector('.bp-bad');
     const leave = () => { over = true; td.innerHTML = before; const x = td.querySelector('button'); if (x) x.focus(); X.emit('records'); };
     const save = async () => {
       if (over) return;
-      const v = read(holder, o.table, [c.name])[c.name];
-      if (JSON.stringify(v) === JSON.stringify(r[c.name] === undefined ? '' : r[c.name])) { leave(); return; }
+      const v = read(holder, table, [c.name])[c.name];
+      if (JSON.stringify(v) === JSON.stringify(was === undefined ? '' : was)) { leave(); return; }
       over = true; i.disabled = true; msg.textContent = ''; holder.insertAdjacentHTML('beforeend', '<span class="bp-muted">Saving\u2026</span>');
-      const go = async why => { const a = await send(c.entries ? c.entries(r, v, why) : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId, reason: why }]]); holder.classList.remove('bp-editing'); U.clean(); U.toast(U.outcome(a[0], D.field(o.table, c.name).heading)); X.emit('records'); };
+      const go = async why => { const a = await send(c.entries ? c.entries(r, v, why) : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId, reason: why }]]); holder.classList.remove('bp-editing'); U.clean(); U.toast(U.outcome(a[0], c.label || D.field(table, c.name).heading)); X.emit('records'); };
       try {
         const why = c.reason && c.reason(r, v);
         if (why) { leave(); ask('Reason needed', why, 'Save', async t => { await go(t); }, { calm: true }); return; }

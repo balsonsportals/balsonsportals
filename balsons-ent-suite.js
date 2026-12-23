@@ -6,7 +6,7 @@
   const esc = B.paper.esc, when = B.paper.when;
   const doc = document, $ = id => doc.getElementById(id);
   /* Page of each seat. A portal is added here in the phase that builds it. Until then the seat opens the device check. */
-  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'check.html', store: 'check.html' };
+  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'check.html', store: 'store.html' };
   const ICON = {
     qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
@@ -296,13 +296,16 @@
       body = !w ? tag('warn', 'Not in the HR list on this device') : '<b>' + esc(w.name) + '</b>, ' + esc(w.dept || 'no department') + '<br>' + (w.status === 'Active' ? tag('ok', 'Active') : tag('bad', w.status + ': do not admit'));
     } else if (c.type === 'tool') {
       const t = R.find('Tools', 'itemId', c.id);
-      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('warn', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (t.certRequired && t.certDueDate && t.certDueDate < C.todayIndia() ? ' ' + tag('bad', 'Certificate expired: do not issue') : '');
+      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('warn', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (C.certState(t) === 'expired' ? ' ' + tag('bad', 'Certificate expired: do not issue') : '');
     } else if (c.type === 'material') {
       const m = R.find('Material_Inward', 'ref', c.id) || R.find('Material_Outward', 'ref', c.id);
       body = m ? '<b>' + esc(m.description) + '</b>, ' + esc(m.qty) + ' ' + esc(m.unit) : tag('warn', 'Not on this device') + (c.name ? ' ' + esc(c.name) : '');
+    } else if (c.type === 'pass' && /^LN-/.test(c.id)) {
+      const l = R.find('Loans', 'loanId', c.id), t = l && R.find('Tools', 'itemId', l.itemId), w = l && R.find('Employees', 'empId', l.empId);
+      body = !l ? tag('warn', 'Not on this device') : '<b>' + esc(t ? t.name : l.itemId) + '</b>, ' + esc(l.qty) + ' ' + esc(t ? t.uom : '') + '<br>Issued to ' + esc(w ? w.name : l.empId) + (l.site ? ', ' + esc(l.site) : '') + '<br>' + (l.status !== 'Open' ? tag('bad', l.status) : l.due && l.due < C.todayIndia() ? tag('bad', 'Overdue since ' + l.due) : tag('ok', 'On loan' + (l.due ? ' until ' + l.due : '')));
     } else {
       const r = c.type === 'challan' ? R.find('Challans', 'ref', c.id) : R.find('Tool_Passes', 'passId', c.id);
-      body = r ? tag(/Returned|Closed|Accepted/.test(r.status) ? 'ok' : 'warn', r.status) : tag('warn', 'Not on this device');
+      body = r ? (r.issuedTo ? '<b>' + esc((R.find('Tools', 'itemId', r.itemId) || {}).name || r.itemId) + '</b>, ' + esc(r.qty) + '<br>For ' + esc(r.issuedTo) + '<br>' : '') + tag(/Returned|Closed|Accepted/.test(r.status) ? 'ok' : 'warn', r.status) : tag('warn', 'Not on this device');
     }
     return '<div class="bp-note" style="margin-top:14px"><span class="bp-muted">' + kind + '</span> <span class="bp-num">' + esc(c.id) + '</span><br>' + body + (page.scan ? '<div class="bp-row" style="margin-top:10px"><button type="button" class="bp-btn" data-open>Open</button></div>' : '') + '</div>';
   }
@@ -323,7 +326,7 @@
     if (file.size > 10 * 1024 * 1024) throw X.fail('BAD_INPUT', 'The PDF is larger than 10 MB.');
     return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(X.fail('BAD_INPUT', 'The file could not be read.')); r.readAsDataURL(file); });
   }
-  const CATEGORIES = ['Challan v4', 'E-way bill', 'Gate photo', 'TPI certificate', 'Calibration', 'ID card', 'Salary or wage slip', 'Aadhaar or identity', 'Police or medical', 'Audit or backup', 'Other'];
+  const CATEGORIES = ['Challan v4', 'E-way bill', 'Gate photo', 'TPI certificate', 'Calibration', 'Item photo', 'ID card', 'Salary or wage slip', 'Aadhaar or identity', 'Police or medical', 'Audit or backup', 'Other'];
   /** One sentence that tells the truth about where the entry is now. */
   const outcome = (r, what) => r.state === 'saved' ? what + ' was saved' + (r.key ? ': ' + r.key : '') + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : what + ' is waiting to send. It is safe on this device.';
   function cameraWindow(start) {
@@ -341,30 +344,36 @@
       });
     });
   }
+  /** Turns a canvas into a signature field: wipe(), signed(), need(), and picture(text), which writes the text, the time, the seat and the operator into the picture. */
+  function signPad(pad) {
+    const x = pad.getContext('2d');
+    let drawing = false, ink = 0, from = null;
+    const wipe = () => { x.fillStyle = '#fff'; x.fillRect(0, 0, pad.width, pad.height); ink = 0; };
+    const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; };
+    wipe(); x.lineWidth = 5; x.lineCap = 'round'; x.strokeStyle = '#0B2A6B';
+    pad.onpointerdown = e => { drawing = true; from = at(e); pad.setPointerCapture(e.pointerId); };
+    pad.onpointermove = e => { if (!drawing) return; const p = at(e); x.beginPath(); x.moveTo(from[0], from[1]); x.lineTo(p[0], p[1]); x.stroke(); ink += Math.hypot(p[0] - from[0], p[1] - from[1]); from = p; dirty = true; };
+    pad.onpointerup = pad.onpointercancel = () => { drawing = false; };
+    const picture = text => {
+      const c = doc.createElement('canvas'); c.width = 1000; c.height = 390;
+      const y = c.getContext('2d'); y.fillStyle = '#fff'; y.fillRect(0, 0, 1000, 390); y.drawImage(pad, 0, 0);
+      y.fillStyle = '#111'; y.font = '24px Inter, Arial, sans-serif';
+      y.fillText(text, 16, 332, 968); y.fillText(when(X.now()) + '  |  ' + D.LABEL[X.me().seat] + ' seat, ' + X.me().operator, 16, 368, 968);
+      return c.toDataURL('image/png');
+    };
+    const signed = () => ink >= 60;
+    return { wipe: wipe, signed: signed, need: () => { if (!signed()) throw X.fail('BAD_INPUT', 'Sign in the box first.'); }, picture: picture };
+  }
   function signWindow(o) {
     o = o && o.reference ? o : {};
     openWindow('Sign-off pad', '<form><div class="bp-two">' + field('s-name', 'Name of the signer', { value: o.signer }) + field('s-role', 'Role of the signer', { required: false }) + field('s-type', 'Document', { options: ['Returnable challan', 'Tool issue slip', 'Tool return slip', 'Muster sheet', 'Other'] }) + field('s-ref', 'Document number', { value: o.reference }) + '</div>' + field('s-sum', 'What is being signed', { required: false, max: 300, value: o.summary }) +
       '<div class="bp-field"><label for="s-pad">Signature</label><canvas class="bp-sign" id="s-pad" width="1000" height="300"></canvas></div><div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn" type="submit">Save signature</button><button type="button" class="bp-btn soft" id="s-clear">Clear</button><button type="button" class="bp-btn soft" id="s-down">Download picture</button></div></form>', box => {
-      const pad = $('s-pad'), x = pad.getContext('2d');
-      let drawing = false, ink = 0, from = null;
-      const wipe = () => { x.fillStyle = '#fff'; x.fillRect(0, 0, pad.width, pad.height); ink = 0; };
-      const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; };
-      wipe(); x.lineWidth = 5; x.lineCap = 'round'; x.strokeStyle = '#0B2A6B';
-      pad.onpointerdown = e => { drawing = true; from = at(e); pad.setPointerCapture(e.pointerId); };
-      pad.onpointermove = e => { if (!drawing) return; const p = at(e); x.beginPath(); x.moveTo(from[0], from[1]); x.lineTo(p[0], p[1]); x.stroke(); ink += Math.hypot(p[0] - from[0], p[1] - from[1]); from = p; dirty = true; };
-      pad.onpointerup = pad.onpointercancel = () => { drawing = false; };
-      $('s-clear').onclick = wipe;
-      const picture = () => {                                         // the date, time, seat and operator become part of the picture
-        const c = doc.createElement('canvas'); c.width = 1000; c.height = 390;
-        const y = c.getContext('2d'); y.fillStyle = '#fff'; y.fillRect(0, 0, 1000, 390); y.drawImage(pad, 0, 0);
-        y.fillStyle = '#111'; y.font = '24px Inter, Arial, sans-serif';
-        y.fillText(val('s-name') + '  |  ' + val('s-ref'), 16, 332, 968); y.fillText(when(X.now()) + '  |  ' + D.LABEL[X.me().seat] + ' seat, ' + X.me().operator, 16, 368, 968);
-        return c.toDataURL('image/png');
-      };
-      const need = () => { if (ink < 60) throw X.fail('BAD_INPUT', 'Sign in the box first.'); };
-      $('s-down').onclick = async () => { try { need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
+      const p = signPad($('s-pad'));
+      $('s-clear').onclick = p.wipe;
+      const picture = () => p.picture(val('s-name') + '  |  ' + val('s-ref'));
+      $('s-down').onclick = async () => { try { p.need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
-        need();
+        p.need();
         const r = await R.upload(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
         closeWindow(true); toast(outcome(r, 'The signature'));
       });
@@ -436,5 +445,5 @@
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 
-  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, camera: cameraWindow, links: linksWindow, shrink: shrink, install: install, reconnect: reconnect } });
+  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, shrink: shrink, install: install, reconnect: reconnect } });
 })(self);

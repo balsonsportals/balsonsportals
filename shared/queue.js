@@ -41,7 +41,7 @@
   const find = (table, name, value) => list(table).find(r => r[name] === value) || null;
 
   /** Entries that a new record of this device must reach the gateway before, for example the worker before the medical record. */
-  const parents = q => q.kind !== 'save' ? [] : Object.entries(q.data || {}).filter(([k, v]) => typeof v === 'string' && v[0] === '@' && (D.field(q.table, k) || {}).link).map(e => e[1].slice(1));
+  const parents = q => q.kind !== 'save' ? (/^@/.test((q.info || {}).reference || '') ? [q.info.reference.slice(1)] : []) : Object.entries(q.data || {}).filter(([k, v]) => typeof v === 'string' && v[0] === '@' && (D.field(q.table, k) || {}).link).map(e => e[1].slice(1));
 
   // ---- Adding entries
   const payload = q => { const p = Object.assign({}, q); ['n', 'code', 'kind', 'at', 'state', 'error'].forEach(k => delete p[k]); return p; };
@@ -83,8 +83,8 @@
     } else if (String(more.reason || '').trim().length < 3) throw X.fail('BAD_INPUT', 'Give a reason for cancelling this record.');
     return { kind: 'save', code: more.code || X.uid(), table: table, operation: operation, recordId: more.recordId || '', base: now.version || 0, data: clean, reason: more.reason || '' };
   }
-  /** file: a data URL. info: folder, title, reference, category, expiry, note, or kind "signOff" with signer, signerRole and summary. */
-  async function upload(file, info) { return (await add([{ kind: 'upload', code: X.uid(), file: file, info: info }]))[0]; }
+  /** file: a data URL. info: folder, title, reference, category, expiry, note, or kind "signOff" with signer, signerRole and summary. A reference can be '@' and the code of a loan made just before. */
+  async function upload(file, info, code) { return (await add([{ kind: 'upload', code: code || X.uid(), file: file, info: info }]))[0]; }
 
   // ---- Sending, in order. One tab sends at a time.
   function send() {
@@ -102,8 +102,8 @@
       for (;;) {
         // A change waits while an earlier change of the same record was refused.
         const stuck = new Set(waiting.filter(q => q.state === 'refused' && q.kind === 'save').map(q => q.operation === 'create' ? q.code : q.recordId));
-        for (let n = -1; n !== stuck.size;) { n = stuck.size; waiting.forEach(q => { if (parents(q).some(c => stuck.has(c))) stuck.add(q.operation === 'create' ? q.code : q.recordId); }); }
-        const ready = waiting.filter(q => q.state === 'waiting' && !(q.kind === 'save' && (stuck.has(q.recordId) || stuck.has(q.code))));
+        for (let n = -1; n !== stuck.size;) { n = stuck.size; waiting.forEach(q => { if (parents(q).some(c => stuck.has(c))) stuck.add(q.operation === 'create' || q.kind !== 'save' ? q.code : q.recordId); }); }
+        const ready = waiting.filter(q => q.state === 'waiting' && !stuck.has(q.recordId) && !stuck.has(q.code));
         if (!ready.length) break;
         if (ready[0].kind === 'upload') await sendFile(ready[0]);
         else { const next = ready.findIndex(q => q.kind !== 'save'); await sendEntries(ready.slice(0, Math.min(BATCH, next === -1 ? BATCH : next))); }

@@ -117,17 +117,41 @@
     VIEWS[view].open(el.lastElementChild, arg); draw(); el.querySelectorAll('.ad-tabrow').forEach(r => { const t = r.querySelector('[aria-selected="true"]'); if (t && t.offsetLeft + t.offsetWidth > r.clientWidth) r.scrollLeft = t.offsetLeft - 40; }); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS ' + D.LABEL[portal];
   }
   const add = (name, head, v) => { HEADS[name] = head; VIEWS[name] = v; };
+  // ---------------------------------------------------------------- Manual & Help/FAQ in English and Hindi
+  const WORDS = { en: ['Search the help', 'Step by step', 'Questions and answers', 'Nothing in the help matches. Try another word, or ask Admin.'], hi: ['सहायता में खोजें', 'एक-एक कदम', 'सवाल और जवाब', 'सहायता में कुछ नहीं मिला। दूसरा शब्द लिखें, या Admin से पूछें।'] };
+  /** topics: { name: [English title, English steps, Hindi title, Hindi steps] }, faq: [[question, answer, Hindi question, Hindi answer]], note: [English, Hindi]. The question mark on a card opens its topic. */
+  function help(title, TOPICS, FAQ, note) {
+    let lang = 'en', find = '';
+    const show = open => {
+      const h = lang === 'hi', t = WORDS[lang], topics = Object.entries(TOPICS).filter(([, x]) => W.matches(find, x[0], x[1].join(' '), x[2], x[3].join(' '))), faq = FAQ.filter(x => W.matches(find, ...x));
+      $('hp').lang = lang;
+      $('hp').innerHTML = '<div class="bp-note">' + esc(note[h ? 1 : 0]) + '</div>' + (topics.length ? '<h3>' + t[1] + '</h3>' + topics.map(([k, x]) => '<details data-t="' + k + '"' + (k === open || find ? ' open' : '') + '><summary>' + esc(x[h ? 2 : 0]) + '</summary><ol>' + x[h ? 3 : 1].map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>').join('') : '') + (faq.length ? '<h3>' + t[2] + '</h3>' + faq.map(x => '<details' + (find ? ' open' : '') + '><summary>' + esc(x[h ? 2 : 0]) + '</summary><p>' + esc(x[h ? 3 : 1]) + '</p></details>').join('') : '') + (topics.length + faq.length ? '' : '<p class="bp-empty">' + t[3] + '</p>');
+      $('hp-lab').textContent = t[0];
+      document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    };
+    add('help', 'Manual & Help/FAQ', {
+      open: (el, topic) => {
+        find = '';
+        el.innerHTML = card(title, '<div class="ad-filter"><div class="bp-field"><label for="hp-find" id="hp-lab"></label><input type="search" id="hp-find" autocomplete="off"></div><div class="bp-row" style="margin-bottom:14px" role="group" aria-label="Language"><button type="button" class="bp-btn soft" data-lang="en">English</button><button type="button" class="bp-btn soft" data-lang="hi" lang="hi">हिन्दी</button></div></div><div id="hp" class="hr-help"></div>');
+        $('hp-find').oninput = () => { find = $('hp-find').value; show(); };
+        el.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; show(topic); }; });
+        show(topic); const t = el.querySelector('details[data-t="' + topic + '"]'); if (t) setTimeout(() => { t.scrollIntoView({ block: 'center' }); t.querySelector('summary').focus(); });
+      },
+      draw: () => {}
+    });
+  }
   /** o: portal, menu, quick (buttons on a phone), find: { text, run }, scan(code), everyDraw() */
   function start(o) {
     portal = o.portal; menu = o.menu; drawing = o.everyDraw;
     B.start({ portal: portal, scan: o.scan, ready: () => {
       $('env').hidden = cfg.environment !== 'TEST'; $('env').textContent = cfg.environment;
-      const who = () => { const me = X.me(); if (me) { $('who').textContent = me.operator + ' on duty'; $('seat').textContent = D.LABEL[me.seat]; } };
+      const who = () => { const me = X.me(); if (me) { $('who').textContent = me.operator + ' on duty'; $('seat').textContent = D.LABEL[me.seat] + (me.mode && me.mode !== D.MODES[me.seat][0] ? ', ' + me.mode : ''); } };
       const old = () => { const g = X.me() && X.me().config.gateway; $('old').hidden = !g || g === D.VERSION; $('old').textContent = 'The Google script is another version (' + g + ') than this page (' + D.VERSION + '). Please tell Admin. Until then some buttons will not work.'; };
       ['entered', 'changed'].forEach(n => { X.on(n, old); X.on(n, who); }); old(); who();
       $('who').onclick = () => U.person(); $('lock').onclick = () => X.lock('person');
       drawMenu(o.quick, o.find);
       $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) run(b.dataset.go); const s = e.target.closest('[data-sync]'); if (s) busy(s, syncNow); });
+      let mode = (X.me() || {}).mode; ['entered', 'changed'].forEach(n => X.on(n, () => { const now = (X.me() || {}).mode; if (now && now !== mode) { mode = now; go(); } }));
       let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });
       root.addEventListener('hashchange', go); go();
     } });
@@ -141,5 +165,5 @@
   }
   /** What was typed is saved now. */
   const typedDone = box => box.querySelectorAll('[data-typed]').forEach(i => { delete i.dataset.typed; });
-  B.shell = { start: start, keepTyped: keepTyped, typedDone: typedDone, add: add, draw: draw, run: run, arg: () => arg, badge: badge, live: live, newest: newest, names: names, days: days, expiry: expiry, num: num, rupees: rupees, card: card, button: button, formHtml: formHtml, tiles: tiles, syncRow: syncRow, search: search, pick: pick, tabs: tabs, redraw: redraw, act: act, busy: busy, problem: problem, direct: direct, several: several };
+  B.shell = { start: start, help: help, keepTyped: keepTyped, typedDone: typedDone, add: add, draw: draw, run: run, arg: () => arg, badge: badge, live: live, newest: newest, names: names, days: days, expiry: expiry, num: num, rupees: rupees, card: card, button: button, formHtml: formHtml, tiles: tiles, syncRow: syncRow, search: search, pick: pick, tabs: tabs, redraw: redraw, act: act, busy: busy, problem: problem, direct: direct, several: several };
 })(self);
