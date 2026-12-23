@@ -138,20 +138,22 @@
     if (m.type === 'ask' && me && !me.mustChange && me.deviceLock) channel.postMessage({ type: 'offer', me: me });
     if (m.type === 'offer') emit('offered', m.me);
     if (m.type === 'session' && me && m.me.seat === me.seat) { me = Object.assign({}, m.me); keepInTab(); emit('changed'); }
-    if (m.type === 'lock' && me) forget('other');
+    if (m.type === 'lock' && me) { const token = m.seat === me.seat ? '' : me.token; forget('other'); endOnServer(token, m.reason); }   // a tab with another seat has its own session
   };
 
+  /** Ends a session on the server too, so that it is of no use to anyone after the lock. */
+  function endOnServer(token, reason) { if (token && navigator.onLine !== false) post({ action: 'signOut', token: token, reason: reason }, 15000).catch(() => {}); }
   function forget(reason) {
     me = null; S.lock(); keepInTab();
     emit('locked', reason);
   }
   async function lock(reason) {
     if (!me) return;
-    const token = me.token;
+    const token = me.token, seat = me.seat;
     if (reason === 'idle') await noteForLater({ action: 'LOCKED_IDLE', detail: 'Locked after ' + me.config.idleMinutes + ' minutes without activity' });
-    if (channel) channel.postMessage({ type: 'lock' });
+    if (channel) channel.postMessage({ type: 'lock', seat: seat, reason: reason });
     forget(reason);
-    if (token && navigator.onLine !== false) post({ action: 'signOut', token: token, reason: reason }, 15000).catch(() => {});
+    endOnServer(token, reason);
   }
 
   // ---- Idle time, shared by all open tabs

@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** Phase 3, the HR Portal with Contract Employees (gateway 2027.4). Main Gate and Store sign in to a device check page until their portals are built in Phases 4 and 5.
+**State:** Phase 3, the HR Portal with Contract Employees (gateway 2027.4). Store and Main Gate sign in to a device check page until their portals are built in Phases 4 and 5.
 
 | Path | Contents |
 |---|---|
