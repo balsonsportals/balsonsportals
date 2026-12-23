@@ -1,0 +1,40 @@
+/* A browser device with the Google stand-in behind it, for the page tests. */
+import http from 'node:http';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { chromium } from 'playwright';
+import { assemble } from '../tools/assemble.mjs';
+
+const GATEWAY = 'https://script.google.com/macros/s/TEST-ADDRESS/exec';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
+export async function serve() {
+  const dir = mkdtempSync(join(tmpdir(), 'site-'));
+  assemble('TEST', dir, GATEWAY);
+  const server = http.createServer((q, s) => { const p = join(dir, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!existsSync(p)) { s.writeHead(404).end(); return; } s.writeHead(200, { 'content-type': TYPES[extname(p)] || 'text/plain', 'cache-control': 'no-store' }).end(readFileSync(p)); });
+  await new Promise(ok => server.listen(0, ok));
+  return { dir, server, base: `http://localhost:${server.address().port}/` };
+}
+export const startBrowser = () => chromium.launch(existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {});
+
+/** One device: its own storage, with a switch for the connection to Google. */
+export async function device(browser, g, address, options = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options }), d = { ctx, online: true, dropReplies: 0, errors: [], outside: [], sent: 0 };
+  await ctx.route(/^https?:\/\/(?!localhost)/, async r => {
+    if (r.request().url() !== GATEWAY) { d.outside.push(r.request().url()); return r.abort(); }
+    if (d.hold) { const wait = d.hold; d.hold = null; await wait; return r.abort(); }
+    if (!d.online) return r.abort();
+    d.sent++;
+    const reply = g.post(r.request().postData());
+    if (d.dropReplies > 0 && /"action":"save"/.test(r.request().postData())) { d.dropReplies--; return r.abort(); }
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(reply) });
+  });
+  d.page = async () => { const p = await ctx.newPage(); p.on('pageerror', e => d.errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) d.errors.push(m.text()); }); await p.goto(address); return p; };
+  d.net = async on => { d.online = on; await ctx.setOffline(!on); };
+  return d;
+}
+export async function signIn(p, g, seat, pin = g.pins[seat], name = 'Test ' + seat) {
+  await p.fill('#in-user', seat === 'admin' ? 'chief' : seat + '.desk'); await p.fill('#in-pin', pin); await p.fill('#in-name', name); await p.click('#bp-gate [type=submit]');
+}
+export const open = p => p.waitForSelector('#bp-bar');
+export const msg = p => p.waitForFunction(() => { const m = document.querySelector('#bp-gate .bp-msg'); return m && m.className === 'bp-msg' && m.textContent; }).then(h => h.jsonValue());

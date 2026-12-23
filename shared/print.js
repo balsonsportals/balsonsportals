@@ -39,7 +39,8 @@
     const f = document.createElement('iframe');
     f.title = (o.title || 'Document') + ' ' + o.reference; el.replaceChildren(f);
     await fill(f, html, o);
-    const d = f.contentDocument, fit = () => {
+    const d = f.contentDocument, edge = d.createElement('style'); edge.textContent = '@media screen { body { padding: 7mm; } }'; d.head.appendChild(edge);   // the paper's margin, on the screen only
+    const fit = () => {
       if (!el.isConnected) { root.removeEventListener('resize', fit); return; }
       const wide = Math.max(794, d.documentElement.scrollWidth), k = Math.min(1, el.clientWidth / wide);
       f.style.cssText = 'border:0;display:block;transform-origin:0 0;width:' + wide + 'px;transform:scale(' + k + ')';

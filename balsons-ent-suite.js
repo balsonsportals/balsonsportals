@@ -190,7 +190,7 @@
     on('bp-state', linksWindow); on('bp-qr', () => scanWindow()); on('bp-cam', () => cameraWindow()); on('bp-sig', signWindow); on('bp-links', linksWindow); on('bp-vault', vaultWindow); on('bp-lock', () => X.lock('person'));
     on('bp-move', () => { localStorage.setItem(S.NAME + '-bar', bar.classList.toggle('left') ? 'left' : 'right'); });
     $('bp-more').onclick = () => { $('bp-more').setAttribute('aria-expanded', String(bar.classList.toggle('open'))); };
-    drawState();
+    drawState(); drawIdle();
   }
   /** The visible countdown to the automatic lock. */
   function drawIdle() {
@@ -322,7 +322,7 @@
   }
   const CATEGORIES = ['Challan v4', 'E-way bill', 'Gate photo', 'TPI certificate', 'Calibration', 'ID card', 'Salary or wage slip', 'Aadhaar or identity', 'Police or medical', 'Audit or backup', 'Other'];
   /** One sentence that tells the truth about where the entry is now. */
-  const outcome = (r, what) => r.state === 'saved' ? what + ' saved' + (r.key ? ' as ' + r.key : '') + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : what + ' is waiting to send. It is safe on this device.';
+  const outcome = (r, what) => r.state === 'saved' ? what + ' was saved' + (r.key ? ': ' + r.key : '') + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : what + ' is waiting to send. It is safe on this device.';
   function cameraWindow(start) {
     const seat = X.me().seat, own = (start && start.department) || seat, folders = d => Object.entries(D.VAULTS[d].folders).map(e => [e[0], e[1].slice(3).replace(/_/g, ' ')]);
     openWindow('Save a photo or PDF', '<form><div class="bp-field"><label for="u-file">Photo or PDF</label><input type="file" id="u-file" accept="image/*,application/pdf"' + (seat === 'admin' ? '' : ' required') + '></div>' + (seat === 'admin' ? field('u-link', 'Or the link of a file in Google Drive', { required: false, max: 300, plain: true, hint: 'For a file that is already in Drive and is not shared by link.' }) : '') +

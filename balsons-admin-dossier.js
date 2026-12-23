@@ -112,7 +112,7 @@
       box.querySelectorAll('[data-file]').forEach(b => { b.onclick = () => U.openFile(b, b.dataset.file); });
       if (priv) $('do-reveal').onclick = async () => {
         const b = $('do-reveal'); b.disabled = true;
-        try { const f = (await X.call('reveal', { table: x.table, recordId: x.rec.recordId })).fields; if ($('do-priv')) $('do-priv').innerHTML = kv(Object.keys(f).map(n => [D.field(x.table, n).heading, W.show(x.table, n, f[n])])); } catch (e) { U.toast(e.code === 'OFFLINE' ? 'Private details open only with internet.' : e.message); b.disabled = false; }
+        try { const f = (await X.call('reveal', { table: x.table, recordId: x.rec.recordId })).fields; if ($('do-priv')) $('do-priv').innerHTML = Object.keys(f).length ? kv(Object.keys(f).map(n => [D.field(x.table, n).heading, W.show(x.table, n, f[n])])) : '<p class="bp-muted">No private detail is recorded yet.</p>'; } catch (e) { U.toast(e.code === 'OFFLINE' ? 'Private details open only with internet.' : e.message); b.disabled = false; }
       };
     }, { wide: true });
   }

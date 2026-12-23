@@ -23,7 +23,7 @@ a { color: var(--teal-800); }
 .bp-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .bp-link { background: none; border: 0; padding: 10px 4px; min-height: 44px; color: var(--teal-800); font: 600 14px var(--font); text-decoration: underline; cursor: pointer; }
 
-.bp-field { display: grid; gap: 4px; margin: 0 0 14px; }
+.bp-field { display: grid; align-content: start; gap: 4px; margin: 0 0 14px; }
 .bp-field label, .bp-field legend { font-weight: 600; font-size: 14px; }
 .bp-field input, .bp-field select, .bp-field textarea { width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid #8FA5AB; border-radius: 8px; background: #fff; color: var(--ink); font: 16px/1.3 var(--font); }
 .bp-field small { color: var(--muted); font-size: 13px; }
@@ -84,7 +84,7 @@ html.bp-locked body { background: var(--teal-900); padding: 0; }
 .bp-group { font-size: 15px; margin: 18px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
 form > .bp-group:first-child { margin-top: 0; }
 .bp-empty { margin: 0; padding: 18px 0; color: var(--muted); }
-.bp-grid-wrap { overflow-x: auto; }
+.bp-grid-wrap { position: relative; overflow-x: auto; }
 .bp-grid { width: 100%; border-collapse: collapse; font-size: 14px; }
 .bp-grid th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 2px solid var(--line); white-space: nowrap; }
 .bp-grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; }
@@ -97,7 +97,7 @@ form > .bp-group:first-child { margin-top: 0; }
 .bp-mini { min-height: 34px; padding: 5px 10px; margin: 0 0 4px 4px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--teal-900); font: 600 13px/1.2 var(--font); cursor: pointer; }
 .bp-mini:hover { background: var(--teal-100); }
 .bp-editing { min-width: 130px; } .bp-editing .bp-field { margin: 0; } .bp-editing input, .bp-editing select { min-height: 38px; padding: 6px 8px; font-size: 15px; }
-@media (max-width: 720px) {
+@media (max-width: 860px) {
   .bp-grid, .bp-grid tbody, .bp-grid tr, .bp-grid td { display: block; width: 100%; }
   .bp-grid thead { display: none; }
   .bp-grid tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin-bottom: 10px; background: #fff; }
@@ -106,7 +106,7 @@ form > .bp-group:first-child { margin-top: 0; }
   .bp-grid td > * { grid-column: 2; justify-self: start; }
   .bp-grid td > br { display: none; }
   .bp-grid td:last-child { border-bottom: 0; }
-  .bp-grid .num { text-align: left; }
+  .bp-grid .num { text-align: left; } .bp-grid .bp-tag { white-space: normal; }
   .bp-grid .act { display: flex; flex-wrap: wrap; gap: 8px; white-space: normal; } .bp-grid .act::before { display: none; }
   .bp-grid .pick { width: 100%; } .bp-grid .pick::before { content: "Choose"; } .bp-grid .pick input { width: 28px; height: 28px; }
   .bp-grid .act:empty { display: none; }

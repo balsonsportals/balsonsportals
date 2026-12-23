@@ -52,7 +52,7 @@ const front = `<div style="width:62mm;height:96mm;background:#fff;border:0.35mm 
 </div>
 
 <div style="padding:1.3mm 3.5mm;font-size:5.8pt;line-height:1.48;color:#0f172a;border-top:0.25mm solid #e2e8f0;border-bottom:0.25mm solid #e2e8f0;background:#f8fcfe;">
-<div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#9635;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">DEPARTMENT</strong><span>:</span><span style="font-weight:700;">${esc(e.dept || 'Operations')}</span></div>
+<div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#9635;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">DEPARTMENT</strong><span>:</span><span style="font-weight:700;">${esc(e.dept || '—')}</span></div>
 <div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#9873;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">SITE / PROJECT</strong><span>:</span><span style="font-weight:700;">${esc(e.site || L.site)}</span></div>
 <div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#128197;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">DATE OF JOINING</strong><span>:</span><span style="font-weight:700;">${dmy(e.joinDate)}</span></div>
 <div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#E74445;font-weight:900;width:3mm;text-align:center;">&#128167;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">BLOOD GROUP</strong><span>:</span><span style="font-weight:900;color:#b91c1c;">${esc(e.blood || '—')}</span></div>
@@ -84,7 +84,7 @@ const back = `<div style="width:62mm;height:96mm;background:#fff;border:0.35mm s
 
 <div style="padding:2.2mm 3.2mm 1.4mm;font-size:5.4pt;display:flex;flex-direction:column;gap:1.15mm;">
 <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">MOBILE NO.</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.phone || '—')}</span></div>
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">EMERGENCY CONTACT</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.emergency || e.phone || '—')}</span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">EMERGENCY CONTACT</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.emergency || 'Not recorded')}</span></div>
 <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">AADHAAR (MASKED)</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.aadhaar ? 'XXXX XXXX ' + String(e.aadhaar).slice(-4) : '—')}</span></div>
 <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">POLICE VERIFICATION</strong>${cert('Police')}</div>
 <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">MEDICAL FITNESS</strong>${cert('Medical')}</div>
@@ -197,15 +197,15 @@ ${L.special.map(s => '<div style="flex:1;line-height:1.45;">' + s.map(x => '▪ 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
 <div style="border:1.5px solid #111827;border-radius:6px;padding:8px 10px;font-size:9.5px;line-height:1.45;">
 <div style="display:inline-block;background:#0396AF;color:#fff;font-weight:800;font-size:8.5px;padding:1.5px 8px;border-radius:3px;margin-bottom:5px;">TO</div>
-<div style="font-weight:800;font-size:10px;">${esc(to.name)}</div>
-<div style="white-space:pre-line;">${esc(to.address)}</div>
-<div style="font-weight:800;margin-top:3px;">GSTIN - ${esc(to.gstin || '—')}</div>
+<div style="font-weight:800;font-size:10px;">${esc(receiver.name)}</div>
+<div style="white-space:pre-line;">${esc(receiver.address)}</div>
+<div style="font-weight:800;margin-top:3px;">GSTIN - ${esc(receiver.gstin || '—')}</div>
 </div>
 <div style="border:1.5px solid #111827;border-radius:6px;padding:8px 10px;font-size:9.5px;line-height:1.45;">
 <div style="display:inline-block;background:#E74445;color:#fff;font-weight:800;font-size:8.5px;padding:1.5px 8px;border-radius:3px;margin-bottom:5px;">FROM</div>
-<div style="font-weight:800;font-size:10px;">${esc(from.name)}</div>
-<div style="white-space:pre-line;">${esc(from.address)}</div>
-<div style="font-weight:800;margin-top:3px;">GSTIN – ${esc(from.gstin || '—')}</div>
+<div style="font-weight:800;font-size:10px;">${esc(sender.name)}</div>
+<div style="white-space:pre-line;">${esc(sender.address)}</div>
+<div style="font-weight:800;margin-top:3px;">GSTIN – ${esc(sender.gstin || '—')}</div>
 </div>
 </div>
 
@@ -288,7 +288,7 @@ Client seal
     '.slip-days{display:grid;grid-template-columns:repeat(8,1fr)}.slip-days div{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:4px 2px;text-align:center;font-size:8.5px}.slip-days small{display:block;font-size:7px;font-weight:700;color:#64748b}.slip-sign{border:1.4px solid #0f172a;border-radius:8px;padding:10px 12px;height:94px;display:flex;flex-direction:column;justify-content:space-between;font-size:9.5px}.slip-sign div{border-top:1.2px solid #0f172a;padding-top:4px;font-size:9px;font-weight:800}.slip-sign i{display:block;font-weight:600;color:#334155}';
   /** The slip as it will look, with the pay items of the HR record. Deductions and net pay stay open until payroll has worked them out. */
   function slipPreview(w) {
-    const v = n => w[n] === undefined || w[n] === '' ? 0 : w[n], daily = w.category === 'Daily';
+    const v = n => w[n] === undefined || w[n] === '' ? 'Not entered' : w[n], daily = w.category === 'Daily';
     return slip(w, { slipNo: 'PREVIEW-' + w.empId, specimen: true, net: null, month: C.todayIndia().slice(0, 7),
       stats: (daily ? ['DAYS WORKED', 'PAID HOLIDAYS', 'ABSENT'] : ['DAYS IN MONTH', 'PAID DAYS', 'LOSS OF PAY DAYS', 'WEEKLY OFFS', 'HOLIDAYS']).map(x => [x, '—']),
       earnings: daily ? [['Daily rate (per day)', w.dailyRate === '' || w.dailyRate === undefined ? C.TBD : w.dailyRate], ['Bata / Other allowance (per day)', v('bata')], ['Wages for the month', null]] : [['Basic', v('basic')], ['Dearness allowance', v('da')], ['House rent allowance', v('hra')], ['Conveyance', v('conveyance')], ['Special allowance', v('allowance')]],

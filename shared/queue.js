@@ -28,13 +28,15 @@
   function list(table) {
     const out = new Map(Array.from(tables[table] || [], ([k, v]) => [k, Object.assign({}, v)]));
     waiting.filter(q => q.kind === 'save' && q.table === table).forEach(q => {
-      const id = q.operation === 'create' ? q.code : q.recordId, r = Object.assign(out.get(id) || { recordId: id, version: 0 }, q.data);
+      const id = q.operation === 'create' ? q.code : q.recordId, r = Object.assign(out.get(id) || Object.assign({ recordId: id, version: 0, createdAt: q.at }, first(table)), q.data);
       if (q.operation === 'cancel') r.status = 'Cancelled';
       r[q.state === 'refused' ? '_refused' : '_waiting'] = true;
       out.set(id, r);
     });
     return Array.from(out.values());
   }
+  /** The values that a new record starts with, for example the status Active. */
+  const first = table => Object.fromEntries(D.TABLES[table].fields.filter(c => c.start !== undefined).map(c => [c.name, c.start]));
   const find = (table, name, value) => list(table).find(r => r[name] === value) || null;
 
   /** Entries that a new record of this device must reach the gateway before, for example the worker before the medical record. */
