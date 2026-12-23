@@ -57,16 +57,62 @@ html.bp-locked body { background: var(--teal-900); padding: 0; }
 .bp-msg { min-height: 24px; margin: 0 0 10px; font-weight: 600; color: var(--red); }
 .bp-msg.calm { color: var(--teal-800); }
 
+.bp-dots { display: flex; justify-content: center; gap: 12px; margin: 0 0 12px; }
+.bp-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--teal-600); }
+.bp-dots i.on { background: var(--teal-600); }
+.bp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+.bp-keys button { min-height: 48px; border: 1px solid var(--line); border-radius: 8px; background: var(--teal-50); color: var(--teal-900); font: 600 19px/1 var(--mono); cursor: pointer; }
+.bp-keys button:hover { background: var(--teal-100); }
+.bp-keys [data-key="Clear"], .bp-keys [data-key="Delete"] { font: 600 14px/1 var(--font); }
+
 /* Window */
 .bp-back { position: fixed; inset: 0; background: rgba(0, 32, 39, .55); display: grid; place-items: center; padding: 16px; z-index: 60; }
 .bp-win { width: 100%; max-width: 620px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: #fff; border-radius: 14px; overflow: hidden; }
 .bp-win header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
 .bp-win header h2 { font-size: 18px; }
 .bp-win header button { min-width: 44px; min-height: 44px; border: 0; background: none; font: 600 14px var(--font); color: var(--teal-900); cursor: pointer; border-radius: 8px; }
+.bp-win.wide { max-width: 900px; }
 .bp-win > div { padding: 18px 20px 22px; overflow: auto; }
 @media (max-width: 640px) { .bp-back { padding: 0; } .bp-win { max-width: none; height: 100dvh; max-height: none; border-radius: 0; } }
+.bp-paper { overflow: hidden; border: 1px solid var(--line); background: #fff; min-height: 120px; }
 .bp-camera video, .bp-camera #bp-qr-live { width: 100%; max-height: 50vh; border-radius: 10px; background: #000; margin-top: 12px; }
 .bp-sign { width: 100%; height: 170px; border: 2px dashed #8FA5AB; border-radius: 10px; touch-action: none; background: #fff; display: block; }
+
+/* Editing parts of every portal */
+.bp-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bp-need { color: var(--red); }
+.bp-group { font-size: 15px; margin: 18px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+form > .bp-group:first-child { margin-top: 0; }
+.bp-empty { margin: 0; padding: 18px 0; color: var(--muted); }
+.bp-grid-wrap { overflow-x: auto; }
+.bp-grid { width: 100%; border-collapse: collapse; font-size: 14px; }
+.bp-grid th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.bp-grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; }
+.bp-grid tbody tr:hover { background: var(--teal-50); }
+.bp-grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bp-grid .act { white-space: nowrap; text-align: right; }
+.bp-grid .pick { width: 34px; } .bp-grid .pick input { width: 20px; height: 20px; margin: 4px; accent-color: var(--teal-800); }
+.bp-cell { font: inherit; color: inherit; text-align: inherit; background: none; border: 0; border-bottom: 1px dashed #8FA5AB; border-radius: 0; padding: 2px 0; min-height: 28px; cursor: text; }
+.bp-cell:hover { border-bottom-color: var(--teal-600); background: var(--teal-100); }
+.bp-mini { min-height: 34px; padding: 5px 10px; margin: 0 0 4px 4px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--teal-900); font: 600 13px/1.2 var(--font); cursor: pointer; }
+.bp-mini:hover { background: var(--teal-100); }
+.bp-editing { min-width: 130px; } .bp-editing .bp-field { margin: 0; } .bp-editing input, .bp-editing select { min-height: 38px; padding: 6px 8px; font-size: 15px; }
+@media (max-width: 720px) {
+  .bp-grid, .bp-grid tbody, .bp-grid tr, .bp-grid td { display: block; width: 100%; }
+  .bp-grid thead { display: none; }
+  .bp-grid tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin-bottom: 10px; background: #fff; }
+  .bp-grid td { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid #E6EEF0; text-align: left; }
+  .bp-grid td::before { content: attr(data-label); color: var(--muted); font-size: 13px; grid-row: 1 / span 4; }
+  .bp-grid td > * { grid-column: 2; justify-self: start; }
+  .bp-grid td > br { display: none; }
+  .bp-grid td:last-child { border-bottom: 0; }
+  .bp-grid .num { text-align: left; }
+  .bp-grid .act { display: flex; flex-wrap: wrap; gap: 8px; white-space: normal; } .bp-grid .act::before { display: none; }
+  .bp-grid .pick { width: 100%; } .bp-grid .pick::before { content: "Choose"; } .bp-grid .pick input { width: 28px; height: 28px; }
+  .bp-grid .act:empty { display: none; }
+  .bp-mini, .bp-cell { min-height: 44px; margin: 0; } .bp-mini { padding: 8px 14px; font-size: 14px; }
+  .bp-editing { width: 100%; } .bp-editing input, .bp-editing select { min-height: 46px; }
+}
 
 /* Toolbar */
 #bp-bar { position: fixed; z-index: 50; bottom: 12px; right: 12px; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 12px; background: var(--teal-900); color: #fff; box-shadow: 0 6px 22px rgba(0, 32, 39, .35); max-width: calc(100vw - 24px); }
@@ -76,6 +122,7 @@ html.bp-locked body { background: var(--teal-900); padding: 0; }
 #bp-bar :focus-visible { outline-color: #fff; }
 #bp-bar svg { width: 18px; height: 18px; flex: none; }
 #bp-bar .state { font-size: 14px; }
+#bp-bar .idle { font: 600 14px/1 var(--mono); padding: 0 8px; color: #CFE7EC; } #bp-bar .idle.soon { color: #FFC24D; }
 #bp-bar .dot { width: 10px; height: 10px; border-radius: 50%; background: #6FE09B; flex: none; }
 #bp-bar .dot.off { background: #FFC24D; border-radius: 2px; } #bp-bar .dot.bad { background: #FF8D8D; border-radius: 2px; transform: rotate(45deg); }
 #bp-bar .tools { display: flex; gap: 2px; }

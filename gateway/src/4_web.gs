@@ -4,7 +4,8 @@
 
 /* Tables that the portals may write now. A table is opened in the phase that builds its rules (stock, payroll lock, billing),
  * so that no rule can be passed by before it exists. */
-const OPEN_TABLES = ['Settings', 'Visitors', 'Vehicles', 'Requisitions'];
+const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
+  'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Agency_Drafts', 'Tools', 'Loans', 'Gate_Acceptance'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 400, MAX_FILE = 10 * 1024 * 1024;
 
 const ACTIONS = {
@@ -18,6 +19,7 @@ const ACTIONS = {
   upload: ['any', upload_, true], openFile: ['any', openFile_, true], logEvents: ['any', logEvents_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
+  decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], adminExport: ['admin', adminExport_, true],
   runBackup: ['admin', function (b, me) { const r = dailyBackup(); withLock_(function () { audit_(me, 'BACKUP_RUN', '', r.detail); }); return r; }, false],
   runDigest: ['admin', function (b, me) { const r = dailyDigest(); withLock_(function () { audit_(me, 'DIGEST_RUN', '', r.detail); }); return r; }, false]
 };
@@ -39,7 +41,7 @@ function doPost(e) {
       if (spec[0] !== 'public') {
         me = session_(b, b.action);
         if (me.mustChange && WITH_FIRST_PIN.indexOf(b.action) === -1) throw fail_('CHANGE_PIN', 'Choose your own PIN before you continue.');
-        if (spec[0] !== 'any' && spec[0] !== me.seat) throw fail_('NOT_ALLOWED', 'Your seat is not allowed to do this.');
+        if (spec[0] !== 'any' && spec[0] !== me.seat) return refused_(me, b.action, spec[2]);
       }
       return Object.assign({ ok: true }, spec[1](b, me));
     };
@@ -54,6 +56,12 @@ function doPost(e) {
 function reply_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
 /** An error whose words are safe to show. */
 function fail_(code, message, extra) { const e = new Error(message); e.code = code; e.extra = extra || {}; return e; }
+/** A signed-in seat asked for something that is not its own. It is refused and written to the audit log. */
+function refused_(me, action, locked) {
+  const note = function () { audit_(me, 'REFUSED', me.seat, 'Asked for: ' + action); };
+  try { if (locked) note(); else withLock_(note); } catch (err) { console.error('A refused request could not be logged: ' + err.message); }
+  return reject_('NOT_ALLOWED', 'Your seat is not allowed to do this.');
+}
 /** The same as an answer, for cases where something was written (a wrong try) and must stay written. */
 function reject_(code, message, extra) { return Object.assign({ ok: false, code: code, error: message }, extra || {}); }
 
@@ -129,7 +137,17 @@ function changes_(b, me) {
     if (cut) out.more = true;
   });
   out.clashes = clashCount_(me.seat);
+  out.idleMinutes = idleMinutes_();
+  noteDevice_(b, me);
   return out;
+}
+
+/** What the device says about itself, for System health. It is written at most every 5 minutes, or when the number of waiting entries changes. */
+function noteDevice_(b, me) {
+  if (b.waiting === undefined) return;
+  const was = json_('SYNC_' + me.seat, {}), n = Math.max(0, Math.floor(Number(b.waiting)) || 0);
+  if (was.waiting === n && was.device === me.deviceId && Date.now() - was.at < 300000) return;
+  setJson_('SYNC_' + me.seat, { at: Date.now(), waiting: n, page: text_(b.page, 40), operator: me.operator, device: me.deviceId });
 }
 
 /** Opens the hidden values of one record. Every use is written to the audit log. */
@@ -162,7 +180,7 @@ function historyOf_(b, me) {
 function mayWrite_(table, operation, me) {
   const t = Object.prototype.hasOwnProperty.call(D.TABLES, table) ? D.TABLES[table] : null;
   if (!t || t.internal || OPEN_TABLES.indexOf(table) === -1) throw fail_('NOT_ALLOWED', 'This kind of record cannot be saved here.');
-  if (t.db !== me.seat && me.seat !== 'admin') throw fail_('NOT_ALLOWED', 'These records belong to ' + D.LABEL[t.db] + '. Your seat cannot change them.');
+  if (t.db !== me.seat && me.seat !== 'admin' && !t.rowSeat) throw fail_('NOT_ALLOWED', 'These records belong to ' + D.LABEL[t.db] + '. Your seat cannot change them.');
   if (me.mode !== D.MODES[me.seat][0]) {
     if ((D.MODE_TABLES[me.mode] || []).indexOf(table) === -1) throw fail_('NOT_ALLOWED', 'This is not available in ' + me.mode + ' mode.');
     if (me.mode === 'Guard' && operation === 'cancel') throw fail_('NOT_ALLOWED', 'In Guard mode a record cannot be cancelled.');
@@ -185,7 +203,8 @@ function save_(b, me) {
       return Object.assign({ code: code }, r);
     } catch (err) {
       if (!err.code) { console.error(err.stack || String(err)); return { code: code, state: 'retry', error: 'The server could not finish this entry.' }; }
-      return Object.assign({ code: code, state: err.code === 'BUSY' || err.code === 'SIGN_IN_REQUIRED' ? 'retry' : 'refused', reason: err.code, error: err.message }, err.extra);
+      if (err.code === 'NOT_ALLOWED') audit_(me, 'REFUSED', text_(e && e.table, 40), text_(e && e.operation, 20) + ': ' + err.message, code);
+      return Object.assign({ code: code, state: ['BUSY', 'SIGN_IN_REQUIRED', 'WAIT'].indexOf(err.code) !== -1 ? 'retry' : 'refused', reason: err.code, error: err.message }, err.extra);
     }
   });
   if (saved.length) audit_(me, me.onlyWaiting ? 'SYNC_FROM_OLDER_DEVICE' : 'SYNC', saved.length + ' saved', saved.join(', '));
@@ -205,13 +224,6 @@ function saveOne_(e, code, me, codes, chain) {
   if (codes[db]['clash ' + code]) return { state: 'clash', recordId: String(e.recordId) };
   const recordId = operation === 'create' ? code : String(e.recordId || '');
   let rec = findRow_(table, 'recordId', recordId);
-  if (codes[db][code] || (rec && rec.entryCode === code)) {
-    if (!codes[db][code]) { history_(table, rec, { note: 'completed after an interruption' }, operation, code, me, e.reason, e.at); codes[db][code] = -1; }
-    if (!rec) throw fail_('NOT_FOUND', 'That record was not found.');
-    chain[recordId] = { base: Number(e.base) || 0, version: codes[db][code] > 0 ? rowAt_(D.HISTORY(db), codes[db][code]).version : rec.version };
-    return { state: 'already', recordId: recordId, key: rec[t.key], version: chain[recordId].version, record: view_(table, rec, me.seat, readable_(table, me.seat)) };
-  }
-
   const data = {};
   Object.keys(e.data || {}).forEach(function (k) {
     const c = t.fields.filter(function (x) { return x.name === k; })[0];
@@ -220,11 +232,27 @@ function saveOne_(e, code, me, codes, chain) {
     if (c.mask && String(data[k]).indexOf('\u2022') !== -1) throw fail_('BAD_INPUT', c.heading + ' must be typed in full.');
   });
   if (data.status === 'Cancelled') throw fail_('BAD_INPUT', 'Use Cancel record and give a reason.');
+  const c = { table: table, operation: operation, rec: rec, data: data, code: code, me: me, reason: e.reason, at: e.at, codes: codes[db], also: [], key: rec ? rec[t.key] : '' };
+  const answer = function (state) {
+    // Records that this entry changed as well: later waiting entries of the device build on their new version.
+    c.also.forEach(function (x) { const link = chain[x.recordId]; chain[x.recordId] = { base: link && link.version === x.from ? link.base : x.from, version: x.version }; });
+    const names = readable_(table, me.seat);
+    return { state: state, recordId: recordId, key: c.rec[t.key], version: chain[recordId].version, record: view_(table, c.rec, me.seat, names),
+      also: c.also.filter(function (x) { return readable_(x.table, me.seat); }).map(function (x) { return { table: x.table, recordId: x.recordId, from: x.from, record: view_(x.table, x.record, me.seat, readable_(x.table, me.seat)) }; }) };
+  };
+  if (codes[db][code] || (rec && rec.entryCode === code)) {
+    if (!codes[db][code]) { history_(table, rec, { note: 'completed after an interruption' }, operation, code, me, e.reason, e.at); codes[db][code] = -1; }
+    if (!rec) throw fail_('NOT_FOUND', 'That record was not found.');
+    if (RULES[table] && RULES[table].after) RULES[table].after(c);
+    chain[recordId] = { base: Number(e.base) || 0, version: codes[db][code] > 0 ? rowAt_(D.HISTORY(db), codes[db][code]).version : rec.version };
+    return answer('already');
+  }
 
   if (operation === 'create') {
+    resolveLinks_(t, data);
     if (t.rowSeat && me.seat !== 'admin') data[t.rowSeat] = me.seat;
-    rec = insert_(table, data, code, me, e.at);
-    chain[recordId] = { base: 0, version: rec.version };
+    commit_(c);
+    chain[recordId] = { base: 0, version: c.rec.version };
   } else {
     if (!rec) throw fail_('NOT_FOUND', 'That record was not found.');
     if (t.rowSeat && me.seat !== 'admin' && rec[t.rowSeat] !== me.seat) throw fail_('NOT_ALLOWED', 'This record belongs to another department.');
@@ -243,12 +271,24 @@ function saveOne_(e, code, me, codes, chain) {
       audit_(me, 'CLASHING_EDIT', rec[t.key], table + ': both versions kept');
       return { state: 'clash', recordId: recordId, key: rec[t.key], record: view_(table, rec, me.seat, readable_(table, me.seat)) };
     }
-    rec = operation === 'cancel' ? cancelRecord_(table, rec, code, me, e.reason, e.at) : applyChange_(table, rec, data, code, me, e.reason, e.at);
-    chain[recordId] = { base: base, version: rec.version };
+    resolveLinks_(t, data);
+    commit_(c);
+    chain[recordId] = { base: base, version: c.rec.version };
   }
-  codes[db][code] = -1;
-  if (table === 'Settings') audit_(me, 'SETTING_CHANGED', rec.name, rec.name + ' = ' + rec.value, code);
-  return { state: 'saved', recordId: recordId, key: rec[t.key], version: rec.version, record: view_(table, rec, me.seat, readable_(table, me.seat)) };
+  if (me.seat === 'admin' && db !== 'admin') audit_(me, 'ENTERED_BY_ADMIN', c.rec[t.key], table + ' ' + operation, code);
+  if (table === 'Settings') audit_(me, 'SETTING_CHANGED', c.rec.name, c.rec.name + ' = ' + c.rec.value, code);
+  return answer('saved');
+}
+/** Checks an entry, writes it, and then changes what depends on it. The order lets an interrupted entry be finished later. */
+function commit_(c) {
+  const rule = RULES[c.table] || {};
+  if (rule.check) rule.check(c);
+  if (c.operation === 'create') c.rec = insert_(c.table, c.data, c.code, c.me, c.at);
+  else if (c.operation === 'cancel') c.rec = cancelRecord_(c.table, c.rec, c.code, c.me, c.reason, c.at);
+  else c.rec = applyChange_(c.table, c.rec, c.data, c.code, c.me, c.reason, c.at);
+  c.codes[c.code] = -1;
+  c.key = c.rec[D.TABLES[c.table].key];
+  if (rule.after) rule.after(c);
 }
 function applyChange_(table, rec, data, code, me, reason, at) {
   const changes = {};
@@ -298,8 +338,9 @@ function settleClash_(b, me) {
   const rec = findRow_(row.table, 'recordId', row.recordId), code = 'settle-' + row.entryCode;
   if (useOther && rec.entryCode !== code) {
     if (rec.status === 'Cancelled') throw fail_('NOT_ALLOWED', 'The record was cancelled in the meantime and cannot be changed.');
-    if (row.data.cancel !== undefined) cancelRecord_(row.table, rec, code, me, row.data.cancel, row.madeAt);
-    else applyChange_(row.table, rec, row.data, code, me, 'Chosen from two versions', row.madeAt);
+    const cancel = row.data.cancel !== undefined, codes = {};
+    column_(D.HISTORY(db), 'entryCode').forEach(function (x, i) { codes[x] = i + 2; });
+    commit_({ table: row.table, operation: cancel ? 'cancel' : 'update', rec: rec, data: cancel ? {} : row.data, code: code, me: me, reason: cancel ? row.data.cancel : 'Chosen from two versions', at: row.madeAt, codes: codes, also: [], key: rec[D.TABLES[row.table].key] });
   }
   row.status = 'Settled'; row.decidedBy = me.operator;
   updateRow_(D.CLASHES(db), row);
@@ -338,6 +379,7 @@ function returnNumbers_(b, me) {
 // Files. They stay private in Drive and are opened only through this script.
 // ---------------------------------------------------------------------------
 function upload_(b, me) {
+  if (b.link && me.seat !== 'admin') throw fail_('NOT_ALLOWED', 'Upload the file here. Only Admin can add a Drive link.');
   const code = String(b.code || '');
   if (!/^[\w-]{16,60}$/.test(code)) throw fail_('BAD_INPUT', 'The file has no valid code of its own.');
   const sign = b.kind === 'signOff', table = sign ? 'Sign_Offs' : 'Vault_Documents', key = D.TABLES[table].key;
@@ -354,12 +396,29 @@ function upload_(b, me) {
     : { department: dep, folder: folderKey, title: title, category: b.category, reference: ref, expiry: b.expiry, note: b.note };
   Object.keys(data).forEach(function (k) { data[k] = C.clean(D.field(table, k), data[k]); });
   refuseBad_(C.validate(table, data));
+  if (b.link) return keepFile_(linkedFile_(b.link), data, code, who, me, b.at);
   const file = saveFile_(folder_(dep + '.' + folderKey), [ref, sign ? 'Signature ' + data.signer : title, C.todayIndia()].filter(String).join('_'), b.file, sign ? 2 * 1024 * 1024 : MAX_FILE, code);
+  return keepFile_(file, data, code, who, me, b.at, sign);
+}
+function keepFile_(file, data, code, who, me, at, sign) {
+  const table = sign ? 'Sign_Offs' : 'Vault_Documents', key = D.TABLES[table].key;
   data.fileId = file.getId();
-  if (!sign) Object.assign(data, { fileName: file.getName(), fileType: file.getMimeType(), fileSize: file.getSize() });
-  const rec = insert_(table, data, code, who, b.at);
-  audit_(who, sign ? 'SIGN_OFF' : 'FILE_SAVED', rec[key], D.VAULTS[dep].name + ' vault: ' + file.getName(), code);
+  if (!sign) Object.assign(data, { fileName: text_(file.getName(), 300), fileType: text_(file.getMimeType(), 100), fileSize: file.getSize() });
+  const rec = insert_(table, data, code, who, at);
+  audit_(who, sign ? 'SIGN_OFF' : 'FILE_SAVED', rec[key], D.VAULTS[data.department].name + ' vault: ' + file.getName(), code);
   return { state: 'saved', key: rec[key], record: view_(table, rec, me.seat, readable_(table, me.seat)) };
+}
+/** Only Admin can add a file that is already in Drive, because the portal then opens that file with the rights of the owner account. */
+function linkedFile_(link) {
+  const m = String(link).match(/^https:\/\/(?:drive|docs)\.google\.com\/(?:[^?#]*\/d\/|[^#]*[?&]id=)([\w-]{20,})/);
+  if (!m) throw fail_('BAD_INPUT', 'Paste the link of one file from Google Drive, not of a folder.');
+  let file;
+  try { file = DriveApp.getFileById(m[1]); } catch (err) { throw fail_('BAD_INPUT', 'The portal account cannot open that file. Share it with the portal account first, or upload the file here.'); }
+  if (file.isTrashed()) throw fail_('BAD_INPUT', 'That file is in the Drive bin.');
+  if (['image/jpeg', 'image/png', 'application/pdf'].indexOf(file.getMimeType()) === -1) throw fail_('BAD_INPUT', 'Only JPG, PNG and PDF files can be added.');
+  if (file.getSize() > MAX_FILE) throw fail_('BAD_INPUT', 'The file is larger than 10 MB.');
+  if ([DriveApp.Access.ANYONE, DriveApp.Access.ANYONE_WITH_LINK].indexOf(file.getSharingAccess()) !== -1) throw fail_('BAD_INPUT', 'That file is open to anyone who has the link. Set its sharing to Restricted in Google Drive first.');
+  return file;
 }
 /** Checks the size and the real type from the first bytes, not from the name. */
 function saveFile_(folder, name, dataUrl, max, code) {
@@ -400,14 +459,42 @@ function logEvents_(b, me) {
   auditMany_(list.map(function (e) { return { seat: me.seat, username: me.username, operator: e.operator || me.operator, action: e.action, record: e.record, detail: text_(e.detail, 600) + ' (made on the device at ' + text_(e.at, 30) + ')', entryCode: e.code }; }));
   return { noted: list.length };
 }
+/** Newest first, one page at a time. b.before is the last number of the page before. Dates are days in India. */
 function auditLog_(b) {
-  const want = function (r) { return (!b.seat || r.seat === b.seat) && (!b.eventType || r.action === b.eventType) && (!b.from || r.time.slice(0, 10) >= b.from) && (!b.to || r.time.slice(0, 10) <= b.to); };
-  const all = rows_('Audit_Log').filter(want), size = Math.min(1000, Number(b.size) || 200);
-  return { total: all.length, rows: all.slice(-size).reverse().map(function (r) { return { seq: r.seq, time: r.time, seat: r.seat, username: r.username, operator: r.operator, action: r.action, record: r.record, detail: r.detail }; }) };
+  const find = text_(b.find, 60).toLowerCase(), before = Number(b.before) || Infinity;
+  const day = function (t) { return new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10); };
+  const all = rows_('Audit_Log').filter(function (r) {
+    return (!b.seat || r.seat === b.seat) && (!b.username || r.username === b.username) && (!b.eventType || r.action === b.eventType) && (!b.from || day(r.time) >= b.from) && (!b.to || day(r.time) <= b.to) &&
+      (!find || [r.operator, r.record, r.detail].join(' ').toLowerCase().indexOf(find) !== -1);
+  });
+  const size = Math.max(1, Math.min(1000, Number(b.size) || 200)), rest = all.filter(function (r) { return r.seq < before; }), page = rest.slice(-size).reverse();
+  return { total: all.length, next: rest.length > size ? page[page.length - 1].seq : null, actions: b.withActions ? column_('Audit_Log', 'action').filter(function (x, i, l) { return l.indexOf(x) === i; }).sort() : undefined,
+    rows: page.map(function (r) { return { seq: r.seq, time: r.time, seat: r.seat, username: r.username, operator: r.operator, action: r.action, record: r.record, detail: r.detail }; }) };
 }
 function health_() {
   const used = DriveApp.getStorageUsed(), limit = DriveApp.getStorageLimit(), backup = backupsOf_('admin')[0];
   return { environment: ENVIRONMENT, gateway: D.VERSION, storageUsed: used, storageLimit: limit, storageWarning: limit > 0 && used / limit >= 0.8,
     jobs: rows_('Jobs').map(function (j) { return { job: j.job, lastRun: j.lastRun, result: j.result, detail: j.detail }; }), lastBackup: backup ? backup.getName() : '',
-    records: D.DEPARTMENTS.map(function (db) { return { department: db, changes: Number(prop_('REV_' + db) || 0) }; }), openClashes: clashCount_('admin'), auditRows: json_('AUDIT_HEAD', { seq: 0 }).seq };
+    records: D.DEPARTMENTS.map(function (db) { return { department: db, changes: Number(prop_('REV_' + db) || 0) }; }), openClashes: clashCount_('admin'), auditRows: json_('AUDIT_HEAD', { seq: 0 }).seq,
+    seats: D.DEPARTMENTS.map(function (d) { const s = json_('SYNC_' + d, null); return { seat: d, lastSync: s ? s.at : 0, waiting: s ? s.waiting : 0, page: s ? s.page : '', operator: s ? s.operator : '' }; }) };
+}
+/** Opens every vault folder once and checks that the main folder is still private. */
+function testVault_() {
+  const lines = D.DEPARTMENTS.map(function (dep) {
+    let bad = '';
+    try { [dep].concat(Object.keys(D.VAULTS[dep].folders).map(function (k) { return dep + '.' + k; })).forEach(function (k) { if (folder_(k).isTrashed()) throw fail_('X', 'A folder is in the Drive bin.'); }); } catch (err) { bad = err.code ? err.message : 'A folder cannot be opened.'; }
+    return { department: dep, ok: !bad, detail: bad || 'All ' + Object.keys(D.VAULTS[dep].folders).length + ' folders open' };
+  });
+  try { checkPrivate_(folder_('root')); lines.push({ department: '', ok: true, detail: 'The main folder is private' }); } catch (err) { lines.push({ department: '', ok: false, detail: err.message }); }
+  return { lines: lines };
+}
+/** The tables of the Admin database for a file on the computer of Admin. PIN hashes and file addresses are left out. The audit log has its own export. */
+function adminExport_(b, me) {
+  const out = {};
+  tablesOf_('admin').filter(function (t) { return ['Audit_Log', D.HISTORY('admin'), D.CLASHES('admin'), 'Sessions'].indexOf(t) === -1; }).forEach(function (t) {
+    const names = D.columns(t).filter(function (c) { return !c.secret; }).map(function (c) { return c.name; });
+    out[t] = rows_(t).map(function (r) { const x = {}; names.forEach(function (n) { x[n] = r[n]; }); return x; });
+  });
+  audit_(me, 'EXPORT', 'Admin backup', Object.keys(out).length + ' tables');
+  return { environment: ENVIRONMENT, savedAt: now_(), tables: out };
 }

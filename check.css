@@ -1,4 +1,4 @@
-/* Phase 1 check page */
+/* Device check page */
 .top { display: flex; align-items: center; gap: 18px; padding: 14px 20px; background: #fff; border-bottom: 3px solid var(--teal-500); }
 .top h1 { font-size: 19px; } .top p { margin: 0; color: var(--muted); font-size: 14px; } .top .bp-tag { margin-left: auto; }
 .check { max-width: 1120px; margin: 0 auto; padding: 20px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: start; }

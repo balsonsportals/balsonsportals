@@ -1,0 +1,489 @@
+/* BALSONS v2027 Admin Portal: menu, command centre, quick screens of the departments, vault, approvals, seats, audit log and system health.
+ * Every screen works on the real records of the departments. Admin keeps no copy. */
+(function (root) {
+  'use strict';
+  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, cfg = root.BALSONS_CONFIG;
+  const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, num = n => Number(n).toLocaleString('en-IN');
+  const live = t => R.list(t).filter(r => r.status !== 'Cancelled' && !r._refused);
+  const newest = (list, by) => list.sort((a, b) => String(b[by] || b.createdAt || 'z').localeCompare(String(a[by] || a.createdAt || 'z')));
+  const today = () => C.todayIndia(), days = d => Math.round((Date.parse(d) - Date.parse(today())) / 86400000);
+  const mb = n => n > 1e9 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(1) + ' MB';
+  const expiry = d => !d ? '' : days(d) < 0 ? tag('bad', 'Expired ' + P.dmy(d)) : days(d) <= 30 ? tag('warn', 'Due ' + P.dmy(d)) : tag('ok', P.dmy(d));
+  const qty = t => t.qty === C.TBD || t.qty === '' || t.qty === undefined ? tag('warn', 'TBD') : num(t.qty);
+  const CATS = Object.keys(D.SERIES.ITEM.letters), GATE_CATS = ['Tools', 'Equipment', 'Returnable', 'Consumables'];
+  const DEPTS = ['Site Engineering', 'Mechanical', 'Rigging', 'Electrical', 'Safety', 'Store', 'Administration'];
+  const names = (t, f) => Array.from(new Set(live(t).map(r => r[f]).filter(Boolean))).sort();
+  const employee = id => R.find('Employees', 'empId', id);
+  let view = 'home', health = null, events = null, readAt = 0;
+
+  // ---------------------------------------------------------------- Menu
+  const MENU = [
+    ['Command', 'home'], ['360° Dossier', 'dossier'],
+    ['Portals', [['HR', 'hr'], ['Main Gate', 'gate'], ['Challan v4', 'challan'], ['Store', 'store']]],
+    ['Approvals', [['Payroll and contractor bills', 'approvals'], ['Statutory rate table', 'rates']]],
+    ['Vault & Security', [['Document vault', 'vault'], ['Expiry Radar', 'radar'], ['Seats', 'seats'], ['Audit log', 'audit']]],
+    ['Tools', [['Scan a QR code', () => U.scan()], ['Camera to Vault', () => U.camera()], ['Sign-Off Pad', () => U.sign()], ['Links and waiting entries', () => U.links()], ['System health', 'system'], ['Device check', 'check.html']]]
+  ];
+  const HEADS = { home: 'Command centre', dossier: '360° Dossier', hr: 'HR quick screen', gate: 'Main Gate quick screen', challan: 'Challan v4', store: 'Store quick screen', approvals: 'Approvals', rates: 'Statutory rate table', vault: 'Document vault', radar: 'Expiry Radar', seats: 'Seats', audit: 'Audit log', system: 'System health and connection' };
+  const run = x => { if (typeof x === 'function') x(); else if (/\.html$/.test(x)) location.href = x; else location.hash = x; };
+  function drawMenu() {
+    const flat = MENU.flatMap(m => Array.isArray(m[1]) ? m[1].map(x => [m[0] + ': ' + x[0], x[1]]) : [m]);
+    $('nav').innerHTML = '<div class="ad-menu">' + MENU.map((m, i) => Array.isArray(m[1]) ? '<div class="ad-drop"><button type="button" aria-expanded="false" aria-haspopup="true" data-m="' + i + '">' + esc(m[0]) + ' <span aria-hidden="true">\u25be</span></button><div class="ad-sub" hidden>' + m[1].map((x, k) => '<button type="button" data-m="' + i + '" data-s="' + k + '">' + esc(x[0]) + '</button>').join('') + '</div></div>' : '<button type="button" data-m="' + i + '">' + esc(m[0]) + '</button>').join('') + '</div>' +
+      '<label class="ad-jump"><span class="bp-hide">Menu</span><select id="jump">' + flat.map((x, i) => '<option value="' + i + '">' + esc(x[0]) + '</option>').join('') + '</select></label>' +
+      '<div class="ad-find"><label class="bp-hide" for="find">Search all records</label><input id="find" type="search" placeholder="Search workers, tools, challans\u2026" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><div id="hits" hidden></div></div>';
+    const close = () => $('nav').querySelectorAll('.ad-sub').forEach(s => { s.hidden = true; s.previousElementSibling.setAttribute('aria-expanded', 'false'); });
+    $('nav').querySelector('.ad-menu').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const m = MENU[b.dataset.m], sub = b.nextElementSibling;
+      if (b.dataset.s !== undefined) { close(); run(m[1][b.dataset.s][1]); return; }
+      const opening = sub && sub.hidden; close();
+      if (sub) { sub.hidden = !opening; b.setAttribute('aria-expanded', String(opening)); } else run(m[1]);
+    };
+    document.addEventListener('click', e => { if (!e.target.closest('.ad-drop')) close(); if (!e.target.closest('.ad-find')) hide(); });
+    $('nav').onkeydown = e => { if (e.key === 'Escape') { close(); hide(); } };
+    $('jump').onchange = e => { run(flat[e.target.value][1]); e.target.value = String(flat.findIndex(x => x[1] === view)); };
+    $('tabs').innerHTML = [['Command', 'home', 'home'], ['Dossier', 'dossier', 'qr'], ['Gate', 'gate', 'move'], ['Vault', 'vault', 'vault'], ['Radar', 'radar', 'links']].map(t => '<button type="button" data-v="' + t[1] + '">' + U.icon(t[2]) + t[0] + '</button>').join('');
+    $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) run(b.dataset.v); };
+    const hide = () => { $('hits').hidden = true; $('find').setAttribute('aria-expanded', 'false'); };
+    $('find').oninput = () => {
+      const t = $('find').value.trim(); if (!t) { hide(); return; }
+      const hit = B.dossier.search(t).slice(0, 10);
+      $('hits').innerHTML = hit.map(h => '<button type="button" data-t="' + h.table + '" data-id="' + esc(h.rec.recordId) + '"><b>' + esc(h.title) + '</b><span>' + esc(h.type + ', ' + (h.id || 'no number yet')) + '</span></button>').join('') || '<p>Nothing found on this device.</p>';
+      $('hits').hidden = false; $('find').setAttribute('aria-expanded', 'true');
+    };
+    $('hits').onclick = e => { const b = e.target.closest('button'); if (!b) return; hide(); $('find').value = ''; B.dossier.open(b.dataset.t, b.dataset.id); };
+    drawMenu.mark = () => {
+      $('nav').querySelectorAll('.ad-menu > button, .ad-drop > button').forEach(b => { const m = MENU[b.dataset.m]; b.classList.toggle('on', Array.isArray(m[1]) ? m[1].some(x => x[1] === view) : m[1] === view); });
+      $('nav').querySelectorAll('.ad-sub button').forEach(b => { if (MENU[b.dataset.m][1][b.dataset.s][1] === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+      $('jump').value = String(flat.findIndex(x => x[1] === view)); $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+    };
+  }
+
+  // ---------------------------------------------------------------- Parts used by several screens
+  const card = (title, html, extra) => '<section class="bp-card"><div class="ad-cardhead"><h2>' + esc(title) + '</h2>' + (extra || '') + '</div>' + html + '</section>';
+  const button = (id, text, kind) => '<button type="button" class="bp-btn' + (kind === undefined ? ' soft' : kind ? ' ' + kind : '') + '" id="' + id + '">' + esc(text) + '</button>';
+  const formHtml = (id, fields, text) => '<form id="' + id + '"><div class="ad-fields">' + fields + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">' + esc(text) + '</button></form>';
+  const tiles = list => '<div class="ad-tiles">' + list.map(t => '<' + (t[3] ? 'button type="button" data-go="' + t[3] + '"' : 'div') + ' class="ad-tile"><span>' + esc(t[0]) + '</span><b>' + esc(t[1]) + '</b><small>' + (t[2] || '') + '</small></' + (t[3] ? 'button' : 'div') + '>').join('') + '</div>';
+  /** Sync now, Reload from server and the time of the last exchange. */
+  const syncRow = (id, more) => '<div class="bp-row ad-sync">' + button(id + '-sync', 'Sync now') + button(id + '-reload', 'Reload from server') + (more || '') + '<span class="bp-muted" data-synced></span></div>';
+  function wireSync(id) { $(id + '-sync').onclick = syncNow; $(id + '-reload').onclick = U.reload; }
+  async function syncNow() { U.toast('Exchanging with the server\u2026'); U.toast(await R.sync() ? 'Up to date. The server confirmed everything.' : 'Not finished: ' + R.status().error); }
+  const search = (id, label, extra) => '<div class="ad-filter"><div class="bp-field"><label for="' + id + '">' + esc(label || 'Search') + '</label><input id="' + id + '" type="search" autocomplete="off"></div>' + (extra || '') + '</div>';
+  const pick = (id, label, options) => '<div class="bp-field"><label for="' + id + '">' + esc(label) + '</label><select id="' + id + '">' + options.map(o => { const x = Array.isArray(o) ? o : [o, o]; return '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'; }).join('') + '</select></div>';
+  const redraw = (...ids) => ids.forEach(id => { $(id).oninput = () => { draw(); }; });
+  async function reveal(rec, table) { return Object.assign({}, rec, (await X.call('reveal', { table: table, recordId: rec.recordId })).fields); }
+  const VIEWS = {};
+
+  // ---------------------------------------------------------------- Command centre
+  VIEWS.home = {
+    open: el => {
+      el.innerHTML = '<div class="bp-row ad-sync">' + button('k-refresh', 'Refresh', '') + '<span class="bp-muted" id="k-time"></span></div><div id="k-do"></div><div id="k-tiles"></div>' +
+        '<div class="ad-launch" id="k-launch"></div>' +
+        '<div class="bp-row ad-tools">' + [['One-click 360° Dossier', 'home', () => run('dossier')], ['QR Scanner', 'qr', () => U.scan()], ['Camera to Vault', 'camera', () => U.camera()], ['Sign-Off Pad', 'sign', () => U.sign()], ['Bridge & connection', 'links', () => U.links()]].map((t, i) => '<button type="button" class="bp-btn soft" data-tool="' + i + '">' + U.icon(t[1]) + t[0] + '</button>').join('') + '</div>' +
+        '<div class="ad-two">' + card('System health', '<div id="k-health"></div>', '<button type="button" class="bp-link" data-go="system">Details</button>') + card('Last 8 events', '<div id="k-events"></div>', '<button type="button" class="bp-link" data-go="audit">Full audit log</button>') + '</div>' +
+        card('What passes between the departments', '<p class="bp-muted">The server removes every other field before it sends a record. HR pay, bank and identity details go to no other department.</p><div id="k-rules"></div>');
+      const act = [() => run('dossier'), () => U.scan(), () => U.camera(), () => U.sign(), () => U.links()];
+      el.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => act[b.dataset.tool](); });
+      $('k-refresh').onclick = async () => { await syncNow(); await refresh(); };
+      $('k-rules').innerHTML = '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr><th>From</th><th>Record</th><th>To</th><th>Fields</th></tr></thead><tbody>' + Object.entries(D.TABLES).filter(([, t]) => t.share).flatMap(([n, t]) => Object.entries(t.share).filter(([k]) => D.DEPARTMENTS.includes(k)).map(([to, f]) => '<tr><td data-label="From">' + esc(D.LABEL[t.db]) + '</td><td data-label="Record">' + esc(n.replace(/_/g, ' ')) + '</td><td data-label="To">' + esc(D.LABEL[to]) + '</td><td data-label="Fields">' + esc(f === '*' ? 'All fields' : f.map(x => D.field(n, x).heading).join(', ')) + '</td></tr>')).join('') + '</tbody></table></div>';
+      refresh();
+    },
+    draw: () => {
+      const emp = live('Employees').filter(e => e.status === 'Active'), by = c => emp.filter(e => e.category === c).length, ch = live('Challans').filter(c => c.status === 'Open' || c.status === 'Partially Returned'), late = ch.filter(c => c.type === 'Returnable' && c.expectedBack && days(c.expectedBack) < 0).length;
+      const items = live('Tools').filter(t => t.status === 'Active'), counted = items.filter(t => typeof t.qty === 'number'), tbd = items.length - counted.length, docs = live('Vault_Documents'), due = docs.filter(d => d.expiry && days(d.expiry) <= 30).length;
+      const st = R.status();
+      $('k-time').textContent = st.lastSync ? 'Figures read from the server on ' + when(st.lastSync) + (st.error ? '. Not connected now.' : '') : 'No exchange with the server yet on this device.';
+      $('k-tiles').innerHTML = tiles([['Active workforce', num(emp.length), 'Monthly ' + by('Monthly') + ', Daily ' + by('Daily') + ', Contract ' + by('Contract'), 'hr'], ['Open challans', num(ch.length), late ? tag('bad', late + ' overdue') : 'None overdue', 'challan'],
+        ['Store stock, all units', num(Math.round(counted.reduce((n, t) => n + t.qty, 0) * 1000) / 1000), counted.length + ' items counted' + (tbd ? ', ' + tag('warn', tbd + ' TBD') : ''), 'store'], ['Vault documents', num(docs.length), due ? tag('warn', due + ' expired or due in 30 days') : 'None due in 30 days', 'vault']]);
+      const gate = waitingGate().length, inside = live('Visitors').concat(live('Vehicles')).filter(v => v.status === 'Inside').length;
+      const L = [['hr', 'HR', 'Workforce of all three categories, police and medical status, ID cards and slips.', num(emp.length) + ' active workers', 'The full HR Portal comes in Phase 3.'], ['gate', 'Main Gate', 'Material in and out, Challan v4, vehicles, visitors and contractors.', num(ch.length) + ' open challans, ' + inside + ' inside', 'The full Gate Portal comes in Phase 5.'], ['store', 'Store', 'Stock, issues to workers, certificates, and Gate entries to accept.', num(items.length) + ' items, ' + gate + ' Gate entries waiting', 'The full Store Portal comes in Phase 4.']];
+      const vaults = X.me().config.vaults || {};
+      $('k-launch').innerHTML = L.map(l => '<section class="bp-card"><h2>' + l[1] + '</h2><p>' + l[2] + '</p><p><b>' + esc(l[3]) + '</b></p><div class="bp-row"><button type="button" class="bp-btn" data-go="' + l[0] + '">Open</button>' + (vaults[l[0]] ? '<a class="bp-btn soft" href="' + esc(vaults[l[0]]) + '" target="_blank" rel="noopener">Vault in Drive</a>' : '') + '</div><small class="bp-muted">' + l[4] + '</small></section>').join('');
+      const todo = [], pay = live('Pay_Runs').filter(p => p.status === 'Submitted').length + live('Contract_Bills').filter(b => b.status === 'Checked').length, exp = expiries().filter(x => x.days < 0).length;
+      const missing = health ? health.list.filter(s => s.status === 'Not created').length : 0, failed = health ? health.jobs.filter(j => j.result === 'FAILED').length : 0;
+      if (missing) todo.push([missing + (missing === 1 ? ' seat is' : ' seats are') + ' not created yet', 'seats']); if (pay) todo.push([pay + ' waiting for your approval', 'approvals']); if (gate) todo.push([gate + ' Gate entries to accept', 'store']); if (exp) todo.push([exp + ' dates have expired', 'radar']); if (failed) todo.push([failed + ' failed job', 'system']);
+      if (R.clashCount) todo.push([R.clashCount + ' records changed in two places', '!links']);
+      $('k-do').innerHTML = todo.length ? '<div class="ad-todo"><b>To do</b>' + todo.map(t => '<button type="button" data-go="' + t[1] + '">' + esc(t[0]) + '</button>').join('') + '</div>' : '';
+      drawHealth($('k-health'), true);
+      $('k-events').innerHTML = events ? eventList(events.slice(0, 8)) : '<p class="bp-muted">The events are shown when the server can be reached.</p>';
+    }
+  };
+  async function refresh() {
+    if (!X.connected()) { draw(); return; }
+    try {
+      const [h, s, a] = await Promise.all([X.call('health'), X.call('seats'), X.call('auditLog', { size: 8 })]);
+      health = Object.assign(h, { list: s.seats }); events = a.rows; readAt = X.now();
+    } catch (e) { if (e.code !== 'OFFLINE') U.toast(e.message); }
+    draw();
+  }
+  const eventList = list => '<ul class="bp-list ad-events">' + list.map(e => '<li><b>' + esc(e.action.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())) + '</b> ' + esc(e.record) + '<br><span class="bp-muted">' + esc(when(e.time)) + ', ' + esc(D.LABEL[e.seat] || 'System') + (e.operator ? ', ' + esc(e.operator) : '') + (e.detail ? ': ' + esc(e.detail.slice(0, 140)) : '') + '</span></li>').join('') + '</ul>';
+
+  function drawHealth(el, short) {
+    if (!health) { el.innerHTML = '<p class="bp-muted">System health is shown when the server can be reached.</p>'; return; }
+    const size = d => live('Vault_Documents').filter(x => x.department === d).reduce((n, x) => n + (x.fileSize || 0), 0), job = n => health.jobs.find(j => j.job === n), jobText = j => !j ? 'Not run yet' : (j.result === 'OK' ? 'Done ' : 'FAILED ') + when(j.lastRun);
+    el.innerHTML = '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr><th>Department</th><th>Last sync</th><th class="num">Waiting</th><th class="num">Changes saved</th><th class="num">Vault files</th></tr></thead><tbody>' + health.seats.map((s, i) => '<tr><td data-label="Department"><b>' + esc(D.LABEL[s.seat]) + '</b></td><td data-label="Last sync">' + (s.lastSync ? esc(when(s.lastSync)) : '<span class="bp-muted">Not yet</span>') + '</td><td data-label="Waiting" class="num">' + (s.waiting ? tag('warn', s.waiting) : '0') + '</td><td data-label="Changes saved" class="num">' + num(health.records[i].changes) + '</td><td data-label="Vault files" class="num">' + mb(size(s.seat)) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<dl class="ad-dl"><dt>Last backup</dt><dd>' + esc(jobText(job('Backup'))) + '</dd><dt>Google storage</dt><dd>' + mb(health.storageUsed) + ' of ' + mb(health.storageLimit) + (health.storageWarning ? ' ' + tag('bad', 'More than 80% used') : '') + '</dd>' +
+      (short ? '' : '<dt>Digest e-mail</dt><dd>' + esc(jobText(job('Digest'))) + '</dd><dt>Failed jobs</dt><dd>' + (health.jobs.filter(j => j.result === 'FAILED').map(j => tag('bad', j.job) + ' ' + esc(j.detail)).join('<br>') || 'None') + '</dd><dt>Versions</dt><dd>Gateway ' + esc(health.gateway) + ', page ' + esc(cfg.version) + (health.gateway !== D.VERSION ? ' ' + tag('bad', 'The Google script must be updated') : '') + '</dd><dt>Audit log</dt><dd>' + num(health.auditRows) + ' rows</dd><dt>Changed in two places</dt><dd>' + health.openClashes + ' open</dd><dt>Environment</dt><dd>' + esc(health.environment) + '</dd>') + '</dl>' + (readAt ? '<p class="bp-muted">Read on ' + esc(when(readAt)) + '</p>' : '');
+  }
+
+  // ---------------------------------------------------------------- HR quick screen
+  const cert = (id, type) => live('Compliance').find(c => c.empId === id && c.type === type);
+  const certTag = (id, type) => { const c = cert(id, type); return !c ? tag('warn', 'No record') : c.expiry && days(c.expiry) < 0 ? tag('bad', 'Expired') : tag(c.status === 'Verified' ? (c.expiry && days(c.expiry) <= 30 ? 'warn' : 'ok') : c.status === 'Rejected' ? 'bad' : 'warn', c.status === 'Verified' && type === 'Medical' ? 'Fit' : c.status); };
+  const contractors = () => [['', 'Choose']].concat(live('Contractors').filter(c => c.status !== 'Ended').map(c => [c.contractorId, c.contractorId + ' ' + c.agency]));
+  const orders = () => [['', 'Not set']].concat(live('Work_Orders').filter(w => w.status === 'Active').map(w => [w.workOrderId, w.number]));
+  VIEWS.hr = {
+    open: el => {
+      el.innerHTML = syncRow('hr', button('hr-csv', 'Export CSV')) + '<div class="ad-side">' + card('Register an employee', '<p class="bp-muted">This makes the real HR record. The log shows that Admin entered it.</p>' + formHtml('hr-form',
+        W.input('Employees', 'category', { options: [['Monthly', 'Monthly Basis (M)'], ['Daily', 'Daily Wages Basis (D)'], ['Contract', 'Contract Employee (C)']] }) + W.input('Employees', 'name', { label: 'Full name' }) + '<div id="hr-con" class="ad-fields" hidden>' + W.input('Employees', 'contractorId', { options: contractors() }) + W.input('Employees', 'workOrderId', { options: orders() }) + '</div>' +
+        W.input('Employees', 'trade', { label: 'Role or trade', list: names('Employees', 'trade') }) + W.input('Employees', 'dept', { list: Array.from(new Set(DEPTS.concat(names('Employees', 'dept')))) }) + W.input('Employees', 'site', { value: P.letterhead().site, list: names('Employees', 'site') }) + W.input('Employees', 'phone') + W.input('Employees', 'blood', { options: [['', 'Not set'], 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] }) + W.input('Employees', 'joinDate', { value: today() }) +
+        '<div data-own>' + W.input('Employees', 'account') + '</div>' + W.input('Employees', 'aadhaar', { hint: 'All 12 digits. Only the last 4 are shown afterwards.' }) + U.field('hr-police', 'Police verification', { options: ['Pending', 'Verified'] }) + U.field('hr-medical', 'Medical status', { options: [['Pending', 'Pending'], ['Verified', 'Fit']] }), 'Register')) +
+        card('Employees', search('hr-find', 'Search', pick('hr-cat', 'Category', [['', 'All'], ['Monthly', 'Monthly Basis'], ['Daily', 'Daily Wages Basis'], ['Contract', 'Contract Employees']]) + pick('hr-status', 'Status', [['Active', 'Active'], ['', 'All'], ['Hold', 'Hold'], ['Exited', 'Exited']])) + '<div id="hr-list"></div>') + '</div>';
+      wireSync('hr'); redraw('hr-find', 'hr-cat', 'hr-status');
+      const f = $('hr-form'), kind = () => { const c = f.elements.category.value === 'Contract'; $('hr-con').hidden = !c; f.querySelector('[data-own]').hidden = c; };
+      f.elements.category.onchange = kind;
+      W.form(f, { what: 'The employee', after: () => { kind(); f.elements.site.value = P.letterhead().site; f.elements.joinDate.value = today(); }, build: () => {
+        const v = W.read(f, 'Employees', ['category', 'name', 'contractorId', 'workOrderId', 'trade', 'dept', 'site', 'phone', 'blood', 'joinDate', 'account', 'aadhaar']), code = X.uid();
+        if (v.category === 'Contract') { delete v.account; if (!v.contractorId) throw X.fail('BAD_INPUT', 'Choose the contractor of this worker.', { fields: { contractorId: 'Choose the contractor.' } }); } else { delete v.contractorId; delete v.workOrderId; }
+        return [['Employees', 'create', v, { code: code }]].concat([['Police', U.val('hr-police')], ['Medical', U.val('hr-medical')]].map(x => ['Compliance', 'create', { empId: '@' + code, type: x[0], status: x[1], issue: x[1] === 'Verified' ? today() : '' }]));
+      } });
+      $('hr-csv').onclick = () => W.csv('Employees', W.csvCols('Employees', ['empId', 'category', 'name', 'trade', 'dept', 'site', 'status', 'joinDate', 'exitDate', 'contractorId', 'workOrderId']).concat(['Police', 'Medical', 'Safety'].map(t => [t, e => (cert(e.empId, t) || {}).status || 'No record'])), staff());
+    },
+    draw: () => W.grid($('hr-list'), { table: 'Employees', rows: staff(), empty: 'No employee matches.', cols: [{ name: 'empId', label: 'ID', html: e => '<span class="bp-num">' + esc(e.empId || 'No number yet') + '</span>' }, { name: 'name', html: e => '<b>' + esc(e.name) + '</b><br><span class="bp-muted">' + esc([P.CATEGORY[e.category], e.trade].filter(Boolean).join(', ')) + '</span>' }, { name: 'dept' }, { name: 'police', label: 'Police', html: e => certTag(e.empId, 'Police') }, { name: 'medical', label: 'Medical', html: e => certTag(e.empId, 'Medical') }, { name: 'status', html: e => tag(e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status) }],
+      actions: e => e.empId ? [['ID Card', idCard]].concat(e.category === 'Contract' ? [] : [['Slip', slip]]).concat([['Edit', editEmployee], ['Certificates', certificates], ['History', r => W.history('Employees', r)]]) : [] })
+  };
+  const staff = () => newest(live('Employees').filter(e => (!$('hr-cat').value || e.category === $('hr-cat').value) && (!$('hr-status').value || e.status === $('hr-status').value) && W.matches($('hr-find').value, e.empId, e.name, e.trade, e.dept, e.site, e.contractorId)), 'createdAt');
+  async function idCard(e, b) { b.disabled = true; try { P.show(P.idCard(await reveal(e, 'Employees'), live('Compliance').filter(c => c.empId === e.empId))); } catch (x) { U.toast(x.code === 'OFFLINE' || x.code === 'SIGN_IN_REQUIRED' ? 'The card holds private details, so it opens only with a connection.' : x.message); } b.disabled = false; }
+  async function slip(e, b) { b.disabled = true; try { P.show(P.slipPreview(await reveal(e, 'Employees'))); } catch (x) { U.toast(x.code === 'OFFLINE' || x.code === 'SIGN_IN_REQUIRED' ? 'The slip holds private details, so it opens only with a connection.' : x.message); } b.disabled = false; }
+  function editEmployee(e) {
+    const own = e.category !== 'Contract';
+    W.record({ table: 'Employees', rec: e, title: e.empId + ' ' + e.name, what: 'The employee', options: { contractorId: { options: contractors() }, workOrderId: { options: orders() }, blood: { options: [['', 'Not set'], 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] }, dailyRate: { hint: 'A number, or TBD when it is not known yet.' }, otRate: { hint: 'A number or TBD.' } },
+      reason: d => d.status === 'Exited' && live('Loans').some(l => l.empId === e.empId && l.status === 'Open') ? 'This worker still has tools on loan. Why do you allow the exit?' : '',
+      groups: [['Work', ['name', 'trade', 'dept', 'site', 'status', 'joinDate', 'exitDate']]].concat(own ? [] : [['Contract', ['contractorId', 'workOrderId']]], [['Contact', ['phone', 'emergency', 'blood']], ['Identity', ['aadhaar', 'pan', 'uan', 'esic']]], own ? [['Bank', ['bank', 'account', 'ifsc']], ['Pay', e.category === 'Monthly' ? ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'otRate'] : ['dailyRate', 'bata', 'otRate']]] : []) });
+  }
+  function certificates(e) {
+    const list = live('Compliance').filter(c => c.empId === e.empId), types = ['Police', 'Medical', 'Safety', 'Trade'];
+    U.openWindow('Certificates of ' + e.name, '<div id="ce-list"></div><div class="bp-row" style="margin-top:12px">' + types.filter(t => t === 'Trade' || !list.some(c => c.type === t)).map(t => '<button type="button" class="bp-btn soft" data-type="' + t + '">Add ' + t.toLowerCase() + '</button>').join('') + '</div>', box => {
+      const edit = (rec, type) => W.record({ table: 'Compliance', rec: rec, data: rec ? null : { empId: e.empId, type: type }, title: (rec ? rec.type : type) + ' certificate of ' + e.name, what: 'The certificate', groups: [['Certificate', ['status', 'reference', 'issue', 'expiry', 'remarks']]] });
+      W.grid($('ce-list'), { table: 'Compliance', rows: list, empty: 'No certificate is recorded for this worker.', cols: [{ name: 'type' }, { name: 'status' }, { name: 'reference' }, { name: 'expiry', html: c => expiry(c.expiry) }], actions: c => [['Edit', r => edit(r)], ['Cancel', r => W.cancel('Compliance', r)]] });
+      box.querySelectorAll('[data-type]').forEach(b => { b.onclick = () => edit(null, b.dataset.type); });
+    });
+  }
+
+  // ---------------------------------------------------------------- Main Gate quick screen
+  const openChallans = () => live('Challans').filter(c => c.type === 'Returnable' && (c.status === 'Open' || c.status === 'Partially Returned') && c.ref);
+  const itemsOf = ref => live('Challan_Items').filter(i => i.ref === ref).sort((a, b) => a.line - b.line);
+  const itemNames = () => live('Tools').filter(t => t.status === 'Active').map(t => t.itemId + ' ' + t.name);
+  /** "HF-010 Allen key" typed from the suggestions gives the item code and the name. */
+  function itemOf(text) { const t = String(text || '').trim(), hit = live('Tools').find(x => x.itemId === t.split(' ')[0].toUpperCase() || x.name.toLowerCase() === t.toLowerCase()); return hit ? { itemCode: hit.itemId, description: hit.name, unit: hit.uom } : { itemCode: '', description: t }; }
+  const GATE = {
+    inward: ['Inward', 'Material_Inward', 'party'], outward: ['Outward', 'Material_Outward', 'party'], vehicles: ['Vehicles', 'Vehicles', 'vehicle'], visitors: ['Visitors', 'Visitors', 'name'], contractors: ['Contractors', 'Agency_Drafts', 'agency']
+  };
+  let gateTab = 'inward', noted = '';
+  VIEWS.gate = {
+    open: el => {
+      el.innerHTML = syncRow('gt', button('gt-scan', 'Scan with camera') + button('gt-csv', 'Export CSV')) + '<div id="gt-tiles"></div><div class="ad-tabrow" role="tablist">' + Object.entries(GATE).map(([k, g]) => '<button type="button" role="tab" data-tab="' + k + '">' + g[0] + '</button>').join('') + '</div><div class="ad-side"><section class="bp-card" id="gt-form"></section><section class="bp-card"><div class="ad-cardhead"><h2 id="gt-h"></h2></div>' + search('gt-find') + '<div id="gt-list"></div></section></div>' +
+        card('Daily A4 report', '<div class="bp-row"><div class="bp-field"><label for="gt-day">Day</label><input type="date" id="gt-day" value="' + today() + '" max="' + today() + '"></div>' + button('gt-report', 'Preview and print') + '</div>');
+      wireSync('gt'); redraw('gt-find'); $('gt-scan').onclick = () => U.scan();
+      el.querySelector('[role=tablist]').onclick = e => { const b = e.target.closest('button'); if (b) { gateTab = b.dataset.tab; $('gt-list').dataset.max = ''; gateForm(); draw(); } };
+      $('gt-csv').onclick = () => { const t = GATE[gateTab][1]; W.csv(t, W.csvCols(t, D.TABLES[t].fields.filter(f => !f.private && !f.secret).map(f => f.name)), gateRows()); };
+      $('gt-report').onclick = () => P.show(P.dailyReport($('gt-day').value || today(), { inward: live('Material_Inward'), outward: live('Material_Outward'), vehicles: live('Vehicles'), visitors: live('Visitors'), challans: live('Challans'), items: live('Challan_Items') }));
+      gateForm();
+    },
+    draw: () => {
+      const inside = t => live(t).filter(v => v.status === 'Inside').length, on = t => live(t).filter(m => m.date === today()).length, open = openChallans();
+      $('gt-tiles').innerHTML = tiles([['Inward entries', num(live('Material_Inward').length), on('Material_Inward') + ' today'], ['Outward entries', num(live('Material_Outward').length), on('Material_Outward') + ' today'], ['Open challans', num(open.length), open.filter(c => days(c.expectedBack) < 0).length + ' overdue', 'challan'], ['Inside now', num(inside('Vehicles') + inside('Visitors')), inside('Vehicles') + ' vehicles, ' + inside('Visitors') + ' visitors']]);
+      document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === gateTab)));
+      $('gt-h').textContent = GATE[gateTab][0]; const ch = $('gt-form').querySelector('[name=challan]'); if (ch && ch.options.length !== open.length + 1) fillChallans(ch);
+      const out = ['Mark out', async r => { try { U.toast(U.outcome((await W.send([[GATE[gateTab][1], 'update', { timeOut: new Date(X.now()).toISOString(), status: 'Left' }, { recordId: r.recordId }]]))[0], 'The time out')); } catch (e) { U.toast(e.message); } }], drop = t => ['Cancel', r => W.cancel(t, r)], time = n => ({ name: n, html: r => r[n] ? esc(when(r[n])) : tag('warn', 'Inside') });
+      const move = t => ({ table: t, cols: [{ name: 'ref', label: 'Ref', html: r => '<span class="bp-num">' + esc(r.ref || 'No number yet') + '</span><br><span class="bp-muted">' + esc(P.dmy(r.date)) + '</span>' }, { name: 'description', label: 'Item', html: r => '<b>' + esc(r.description) + '</b>' + (r.itemCode ? '<br><span class="bp-num">' + esc(r.itemCode) + '</span>' : '') }, { name: 'qty', num: true, html: r => num(r.qty) + ' ' + esc(r.unit) }, { name: 'party' }, { name: 'vehicle' }, { name: 'challan', html: r => esc(r.challan) }, { name: 'tpiDue', html: r => expiry(r.tpiDue) }], actions: () => [['Edit', r => W.record({ table: t, rec: r, title: r.ref, what: 'The entry', groups: [['Entry', ['party', 'vehicle', 'category', 'condition', 'eway', 'gross', 'tare', 'tpiDue']].concat()] })], drop(t)] });
+      const G = { inward: move('Material_Inward'), outward: move('Material_Outward'),
+        vehicles: { table: 'Vehicles', cols: [{ name: 'vehicle', html: r => '<b>' + esc(r.vehicle) + '</b>' }, { name: 'driver' }, { name: 'purpose' }, time('timeIn'), time('timeOut')], actions: r => (r.status === 'Inside' ? [out] : []).concat([drop('Vehicles')]) },
+        visitors: { table: 'Visitors', cols: [{ name: 'passNo', html: r => '<span class="bp-num">' + esc(r.passNo || 'No number yet') + '</span>' }, { name: 'name', html: r => '<b>' + esc(r.name) + '</b><br><span class="bp-muted">' + esc(r.company) + '</span>' }, { name: 'host' }, time('timeIn'), time('timeOut')], actions: r => (r.status === 'Inside' ? [out] : []).concat([drop('Visitors')]) },
+        contractors: { table: 'Agency_Drafts', cols: [{ name: 'agency', html: r => '<b>' + esc(r.agency) + '</b><br><span class="bp-num">' + esc(r.contractorId || r.agencyDraftId || 'No number yet') + '</span>' }, { name: 'contact' }, { name: 'workOrder' }, { name: 'status' }], actions: r => r.contractorId ? [] : [drop('Agency_Drafts')] } }[gateTab];
+      W.grid($('gt-list'), Object.assign(G, { rows: gateRows(), empty: 'No entry yet.' }));
+    }
+  };
+  function gateRows() {
+    const t = GATE[gateTab][1], find = $('gt-find').value, list = newest(live(t), 'createdAt');
+    if (gateTab === 'contractors') live('Contractors').forEach(c => { const wo = live('Work_Orders').filter(w => w.contractorId === c.contractorId && w.status === 'Active'); list.push({ recordId: c.recordId, contractorId: c.contractorId, agency: c.agency, contact: c.contact, workOrder: wo.map(w => w.number).join(', '), status: c.status }); });
+    return list.filter(r => W.matches(find, ...D.TABLES[t].fields.filter(f => !f.private).map(f => r[f.name])));
+  }
+  function fillChallans(el) { const v = el.value; el.innerHTML = '<option value="">None</option>' + openChallans().map(c => '<option value="' + esc(c.ref) + '">' + esc(c.ref + ' (' + (c.vehicle || 'no vehicle') + ')') + '</option>').join(''); el.value = v; }
+  function gateForm() {
+    const el = $('gt-form'), t = GATE[gateTab][1], f = (n, o) => W.input(t, n, o), text = { inward: 'Save inward', outward: 'Save outward', vehicles: 'Log vehicle in', visitors: 'Issue visitor pass', contractors: 'Add contractor' }[gateTab]; let html, build;
+    if (gateTab === 'inward' || gateTab === 'outward') {
+      html = f('date', { value: today() }) + f('category', { options: GATE_CATS }) + f('party', { list: names(t, 'party') }) + f('vehicle', { placeholder: 'OD02ZT4455' }) + (gateTab === 'inward' ? f('challan', { options: [['', 'None']], label: 'Returned against challan', hint: 'The pending quantity of the challan goes down.' }) : '') + f('description', { label: 'Item', list: itemNames(), hint: 'Choose from the Store list, or type a description.' }) + f('qty', { placeholder: 'More than 0' }) + f('unit', { options: D.UNITS, value: 'NOS' }) + f('tpiDue', { label: 'TPI date' });
+      build = box => {
+        const v = W.read(box, t, ['date', 'category', 'party', 'vehicle', 'challan', 'description', 'qty', 'unit', 'tpiDue']), item = itemOf(v.description), odd = C.vehicleWarning(v.vehicle), line = v.challan && itemsOf(v.challan).find(i => i.description.toLowerCase() === v.description.toLowerCase() || i.itemCode && i.itemCode === item.itemCode);
+        if (odd && noted !== v.vehicle) { noted = v.vehicle; throw X.fail('BAD_INPUT', odd, { fields: { vehicle: odd } }); }
+        return [[t, 'create', Object.assign(v, line ? { itemCode: line.itemCode || '', description: line.description } : { itemCode: item.itemCode, description: item.description })]];
+      };
+    } else if (gateTab === 'contractors') { html = f('agency', { label: 'Contractor name', list: names('Contractors', 'agency') }) + f('contact') + f('workOrder', { list: names('Work_Orders', 'number') }); build = box => [[t, 'create', W.read(box, t, ['agency', 'contact', 'workOrder'])]]; } else {
+      const v = gateTab === 'vehicles', list = v ? ['vehicle', 'vehicleType', 'driver', 'phone', 'purpose', 'timeIn'] : ['name', 'company', 'phone', 'host', 'purpose', 'vehicle', 'timeIn'];
+      html = list.map(n => f(n, { value: n === 'timeIn' ? new Date(X.now()).toISOString() : '', list: n === 'host' ? live('Employees').filter(e => e.status === 'Active').map(e => e.name) : n === 'vehicle' ? names('Vehicles', 'vehicle') : null })).join('');
+      build = box => [[t, 'create', W.read(box, t, list)]];
+    }
+    el.innerHTML = '<h2>' + esc(text) + '</h2>' + (gateTab === 'contractors' ? '<p class="bp-muted">HR completes the licence, insurance and work order details.</p>' : '') + formHtml('gt-new', html, text);
+    const form = $('gt-new'), ch = form.querySelector('[name=challan]'), desc = form.querySelector('[name=description]'); if (ch) { fillChallans(ch); ch.onchange = () => lines(); }
+    // With a challan chosen, only its pending lines are suggested, with their unit.
+    const lines = () => { const l = ch.value ? itemsOf(ch.value).filter(i => C.pending(i) > 0) : null; $('f-description-l').innerHTML = (l ? l.map(i => i.description) : itemNames()).map(x => '<option value="' + esc(x) + '">').join(''); if (l && l.length === 1) { desc.value = l[0].description; unit(); } };
+    const unit = () => { const l = ch && ch.value && itemsOf(ch.value).find(i => i.description.toLowerCase() === desc.value.trim().toLowerCase()), i = l || itemOf(desc.value); if (i.unit) form.elements.unit.value = i.unit; };
+    if (desc) desc.onchange = unit;
+    W.form(form, { what: { inward: 'The inward entry', outward: 'The outward entry', vehicles: 'The vehicle', visitors: 'The visitor pass', contractors: 'The contractor' }[gateTab], build: () => build(form), after: gateForm });
+  }
+
+  // ---------------------------------------------------------------- Challan v4
+  let chosen = '', rowsShown = 1;
+  VIEWS.challan = {
+    open: el => {
+      const L = P.letterhead();
+      el.innerHTML = '<div class="ad-side">' + card('New challan', '<form id="ch-form"><div class="ad-fields">' + W.input('Challans', 'date', { value: today() }) + W.input('Challans', 'type', { required: true }) + W.input('Challans', 'vehicle', { placeholder: 'OD02ZT4455' }) + W.input('Challans', 'expectedBack', { value: new Date(Date.parse(today()) + 30 * 86400000).toISOString().slice(0, 10) }) + '</div>' +
+        ['receiver', 'sender'].map(k => { const x = k === 'receiver' ? L.to : L.from; return '<fieldset><legend>' + (k === 'receiver' ? 'To' : 'From') + '</legend>' + U.field('ch-' + k + '-name', 'Name', { value: x.name, max: 200 }) + '<div class="bp-field"><label for="ch-' + k + '-address">Address</label><textarea id="ch-' + k + '-address" rows="2" maxlength="400">' + esc(x.address || '') + '</textarea></div>' + U.field('ch-' + k + '-gstin', 'GSTIN', { value: x.gstin, required: false, max: 15, plain: true }) + '</fieldset>'; }).join('') +
+        '<fieldset><legend>Items, up to 12</legend><datalist id="ch-items">' + itemNames().map(x => '<option value="' + esc(x) + '">').join('') + '</datalist><div id="ch-rows"></div><div class="bp-row">' + button('ch-more', 'Add a line') + '<span class="bp-muted" id="ch-total"></span></div></fieldset>' + W.input('Challans', 'note', { value: L.note }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save challan</button></form>') +
+        '<div>' + card('Saved challans', search('ch-find', 'Search', pick('ch-status', 'Status', [['open', 'Open'], ['', 'All'], ['Returned', 'Returned'], ['Closed', 'Closed']])) + '<div id="ch-list"></div>') + '<section class="bp-card" id="ch-one" hidden></section></div></div>';
+      redraw('ch-find', 'ch-status'); rowsShown = 0; addRow(); addRow(); addRow();
+      const f = $('ch-form'); $('ch-more').onclick = addRow; f.elements.type.onchange = () => { f.elements.expectedBack.closest('.bp-field').hidden = f.elements.type.value !== 'Returnable'; };
+      f.addEventListener('input', () => { $('ch-total').textContent = 'Total ' + P.unitTotals(typedItems()); });
+      W.form(f, { what: 'The challan', build: () => {
+        const v = W.read(f, 'Challans', ['date', 'type', 'vehicle', 'expectedBack', 'note']), code = X.uid(), items = typedItems(), party = k => { const g = U.val('ch-' + k + '-gstin').toUpperCase(); if (g && !C.gstinOk(g)) throw X.fail('BAD_INPUT', 'The GSTIN under ' + (k === 'receiver' ? 'To' : 'From') + ' is not correct.'); return { name: U.val('ch-' + k + '-name'), address: U.val('ch-' + k + '-address'), gstin: g }; };
+        if (v.type !== 'Returnable') v.expectedBack = '';
+        if (!items.length) throw X.fail('BAD_INPUT', 'Add at least one item.');
+        const bad = items.find(i => !(i.qty > 0)); if (bad) throw X.fail('BAD_INPUT', 'Enter the quantity of "' + bad.description + '".');
+        return [['Challans', 'create', Object.assign(v, { sender: party('sender'), receiver: party('receiver') }), { code: code }]].concat(items.map(i => ['Challan_Items', 'create', Object.assign({ ref: '@' + code }, i)]));
+      }, done: a => { chosen = a[0].record ? a[0].record.recordId : ''; f.reset(); $('ch-rows').innerHTML = ''; rowsShown = 0; addRow(); addRow(); addRow(); draw(); } });
+    },
+    draw: () => {
+      const s = $('ch-status').value, list = newest(live('Challans').filter(c => (!s || (s === 'open' ? c.status === 'Open' || c.status === 'Partially Returned' : c.status === s)) && W.matches($('ch-find').value, c.ref, c.vehicle, c.type, (c.receiver || {}).name)), 'createdAt');
+      W.grid($('ch-list'), { table: 'Challans', rows: list, page: 10, empty: 'No challan here.', cols: [{ name: 'ref', html: c => '<span class="bp-num">' + esc(c.ref || 'No number yet') + '</span><br><span class="bp-muted">' + esc(P.dmy(c.date)) + '</span>' }, { name: 'vehicle' }, { name: 'expectedBack', html: c => c.type === 'Returnable' ? (c.status === 'Returned' || c.status === 'Closed' ? esc(P.dmy(c.expectedBack)) : expiry(c.expectedBack)) : 'Not returnable' }, { name: 'status', html: c => tag(c.status === 'Open' ? 'warn' : c.status === 'Partially Returned' ? 'warn' : 'ok', c.status) }], actions: c => c.ref ? [['Open', r => { chosen = r.recordId; draw(); $('ch-one').scrollIntoView({ block: 'nearest' }); }]] : [] });
+      const c = live('Challans').find(x => x.recordId === chosen && x.ref), box = $('ch-one'); box.hidden = !c;
+      if (!c || box.querySelector('.bp-editing')) return;
+      const items = itemsOf(c.ref), open = c.status !== 'Closed' && c.status !== 'Returned';
+      box.innerHTML = '<div class="ad-cardhead"><h2>' + esc(c.ref) + ' ' + tag(open ? 'warn' : 'ok', c.status) + '</h2></div><div class="bp-row">' + button('co-print', 'Preview and print', '') + (c.status === 'Closed' ? '' : button('co-edit', 'Edit')) + (open && items.length < 12 ? button('co-add', 'Add item') : '') + (c.status === 'Closed' ? '' : button('co-close', 'Mark closed')) + (open && !items.some(i => i.receivedBack > 0) ? button('co-cancel', 'Cancel') : '') + button('co-hist', 'History') + '</div><div id="co-items"></div><p class="bp-muted">Total ' + esc(P.unitTotals(items)) + (c.type === 'Returnable' ? '. Still to come back ' + esc(P.unitTotals(items.map(i => ({ qty: C.pending(i), unit: i.unit })))) : '') + '</p>';
+      W.grid($('co-items'), { table: 'Challan_Items', rows: items, cols: [{ name: 'line' }, { name: 'description', edit: open && true }, { name: 'qty', num: true, edit: open && true }, { name: 'unit' }, { name: 'receivedBack', num: true }], actions: i => open && !i.receivedBack ? [['Remove', r => W.cancel('Challan_Items', r, 'The line is taken off the challan. It stays in the log.')]] : [] });
+      const pend = c.type === 'Returnable' ? items.filter(i => C.pending(i) > 0) : [], on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+      on('co-print', () => P.show(P.challan(c, items))); on('co-hist', () => W.history('Challans', c)); on('co-cancel', () => W.cancel('Challans', c));
+      on('co-edit', () => W.record({ table: 'Challans', rec: c, title: c.ref, what: 'The challan', groups: [['Challan', ['vehicle', 'expectedBack', 'note']]] }));
+      on('co-add', () => W.record({ table: 'Challan_Items', data: { ref: c.ref }, title: 'Add an item to ' + c.ref, what: 'The item', options: { unit: { value: 'NOS', required: true } }, groups: [['Item', ['description', 'qty', 'unit']]] }));
+      on('co-close', () => W.ask('Close ' + c.ref, pend.length ? pend.length + ' line(s) are still pending: ' + pend.map(i => i.description + ' ' + C.pending(i) + ' ' + i.unit).join(', ') + '. Close it only if they will not come back, and give the reason.' : 'Everything is settled. The challan is closed and can no longer be changed.', 'Close the challan', async why => U.outcome((await W.send([['Challans', 'update', { status: 'Closed' }, { recordId: c.recordId, reason: why }]]))[0], 'The challan'), { noReason: !pend.length, calm: !pend.length }));
+    }
+  };
+  function addRow() {
+    if (rowsShown >= 12) { U.toast('Challan v4 has 12 lines. Use a second challan for more items.'); return; }
+    const n = ++rowsShown; $('ch-more').hidden = n >= 12;
+    $('ch-rows').insertAdjacentHTML('beforeend', '<div class="ad-line"><span>' + n + '</span><input aria-label="Description of line ' + n + '" list="ch-items" maxlength="200" placeholder="Description" data-d><input aria-label="Quantity of line ' + n + '" inputmode="decimal" placeholder="Qty" data-q><select aria-label="Unit of line ' + n + '" data-u>' + D.UNITS.map(u => '<option' + (u === 'NOS' ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></div>');
+    const row = $('ch-rows').lastElementChild, d = row.querySelector('[data-d]'); d.onchange = () => { const i = itemOf(d.value); if (i.unit) row.querySelector('[data-u]').value = i.unit; };
+  }
+  const typedItems = () => Array.from($('ch-rows').children).map(r => { const i = itemOf(r.querySelector('[data-d]').value); return { itemCode: i.itemCode, description: i.description, qty: C.clean({ type: 'n' }, r.querySelector('[data-q]').value), unit: r.querySelector('[data-u]').value }; }).filter(i => i.description);
+
+  // ---------------------------------------------------------------- Store quick screen
+  const waitingGate = () => { const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)); return live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !done.has(m.ref)); };
+  const tool = id => id && live('Tools').find(t => t.itemId === id), same = (a, b) => a === b || (['EA', 'NOS'].includes(a) && ['EA', 'NOS'].includes(b));
+  const fits = m => { const t = tool(m.itemCode); return !!t && same(m.unit, t.uom) && (m.way === 'In' || t.qty === C.TBD || t.qty >= m.qty); };
+  const labels = new Set();
+  VIEWS.store = {
+    open: el => {
+      el.innerHTML = syncRow('st', button('st-csv', 'Export CSV')) + '<div id="st-tiles"></div><div class="ad-two">' + card('Add an item', formHtml('st-add', W.input('Tools', 'category', { options: CATS }) + W.input('Tools', 'itemId', { label: 'Item code', required: false, hint: 'Leave empty for the next free code.' }) + W.input('Tools', 'name') + W.input('Tools', 'qty', { value: 'TBD', hint: 'A counted number, or TBD.' }) + W.input('Tools', 'uom', { options: D.UNITS }) + W.input('Tools', 'certRequired') + W.input('Tools', 'certDueDate', { label: 'TPI or certificate date' }) + W.input('Tools', 'bin'), 'Add item')) +
+        card('Issue to an employee', formHtml('st-issue', '<div class="bp-field"><label for="is-item">Item</label><input id="is-item" name="itemId" list="is-items" required autocomplete="off"><datalist id="is-items"></datalist><small id="is-info"></small></div><div class="bp-field"><label for="is-emp">Employee</label><input id="is-emp" name="empId" list="is-emps" required autocomplete="off"><datalist id="is-emps"></datalist></div>' + W.input('Loans', 'qty', { value: 1 }) + W.input('Loans', 'site') + W.input('Loans', 'due'), 'Issue and reduce the stock')) + '</div>' +
+        card('Gate entries to accept', '<p class="bp-muted">Stock changes only when an entry is accepted here. Entries are matched by item code.</p><div class="bp-row">' + button('ga-all', 'Accept all matched', '') + '</div><div id="ga-list"></div>') +
+        card('Stock', search('st-find', 'Search', pick('st-cat', 'Category', [['', 'All']].concat(CATS)) + pick('st-flag', 'Show', [['', 'All items'], ['tbd', 'TBD only'], ['low', 'At or below reorder level'], ['cert', 'Certificate expired or due']])) + '<div class="bp-row">' + button('st-lab', 'Print QR labels') + '<span class="bp-muted" id="st-picked"></span></div><div id="st-list"></div>') + card('Issues and Gate movements', '<div id="st-moves"></div>');
+      wireSync('st'); redraw('st-find', 'st-cat', 'st-flag');
+      W.form($('st-add'), { what: 'The item', build: () => { const v = W.read($('st-add'), 'Tools', ['category', 'itemId', 'name', 'qty', 'uom', 'certRequired', 'certDueDate', 'bin']); if (v.certDueDate) v.certRequired = true; return [['Tools', 'create', v]]; } });
+      const f = $('st-issue'), item = () => tool($('is-item').value.trim().split(' ')[0].toUpperCase());
+      $('is-item').oninput = () => { const t = item(); $('is-info').innerHTML = t ? 'In stock: ' + qty(t) + ' ' + esc(t.uom) + (t.certRequired ? ', certificate ' + (expiry(t.certDueDate) || tag('warn', 'has no date')) : '') : ''; };
+      W.form(f, { what: 'The issue', after: () => { $('is-info').textContent = ''; }, build: () => {
+        const t = item(), w = employee($('is-emp').value.trim().split(' ')[0].toUpperCase()), v = W.read(f, 'Loans', ['qty', 'site', 'due']);
+        if (!t) throw X.fail('BAD_INPUT', 'Choose an item from the Store list.'); if (!w) throw X.fail('BAD_INPUT', 'Choose an employee from the HR list.');
+        const bad = C.issueProblem(t, w, v.qty); if (bad) throw X.fail('BAD_INPUT', bad);
+        return [['Loans', 'create', Object.assign(v, { itemId: t.itemId, empId: w.empId, issued: new Date(X.now()).toISOString() })]];
+      } });
+      $('ga-all').onclick = async () => { const list = waitingGate().filter(fits); if (!list.length) { U.toast('No entry matches the Store list by item code, unit and stock.'); return; } $('ga-all').disabled = true;
+        const a = await R.saveAll(list.map(m => ['Gate_Acceptance', 'create', { gateRef: m.ref }])), bad = a.filter(x => x.state === 'refused'); for (const x of bad) await R.remove(x.code, true); $('ga-all').disabled = false; U.toast((a.length - bad.length) + ' accepted' + (a.some(x => x.state === 'waiting') ? ', waiting to send' : '') + (bad.length ? ', ' + bad.length + ' not accepted: ' + bad[0].error : '') + '.'); };
+      $('st-lab').onclick = () => { const l = live('Tools').filter(t => labels.has(t.recordId)); if (!l.length) { U.toast('Tick the items first.'); return; } if (l.length > 48) { U.toast('Print at most 48 labels at a time.'); return; } P.show(P.toolLabels(l)); };
+      $('st-csv').onclick = () => W.csv('Store_stock', W.csvCols('Tools', ['itemId', 'category', 'name', 'spec', 'uom', 'qty', 'bin', 'minPar', 'certRequired', 'certNo', 'agency', 'certDueDate', 'status']), stock());
+    },
+    draw: () => {
+      const all = live('Tools').filter(t => t.status === 'Active'), counted = all.filter(t => typeof t.qty === 'number'), certs = all.filter(t => ['expired', 'soon'].includes(C.certState(t))), wait = newest(waitingGate(), 'createdAt');
+      $('st-tiles').innerHTML = tiles([['Items', num(all.length), CATS.filter(c => all.some(t => t.category === c)).length + ' categories'], ['Counted units', num(Math.round(counted.reduce((n, t) => n + t.qty, 0) * 1000) / 1000), 'TBD items are left out'], ['Count not confirmed', num(all.length - counted.length), 'Shown as TBD, never as 0'], ['Certificates', num(certs.length), 'expired or due in 30 days']]);
+      const list = (id, l) => { $(id).innerHTML = l.map(x => '<option value="' + esc(x) + '">').join(''); }; list('is-items', all.map(t => t.itemId + ' ' + t.name)); list('is-emps', live('Employees').filter(e => e.status === 'Active' && e.empId).map(e => e.empId + ' ' + e.name));
+      $('ga-all').textContent = 'Accept all matched (' + wait.filter(fits).length + ')';
+      W.grid($('ga-list'), { table: 'Material_Inward', rows: wait, page: 10, empty: 'No Gate entry is waiting.', cols: [{ name: 'ref', html: m => '<span class="bp-num">' + esc(m.ref) + '</span><br>' + tag(m.way === 'In' ? 'ok' : 'warn', m.way === 'In' ? 'Inward' : 'Outward') }, { name: 'description', html: m => '<b>' + esc(m.description) + '</b><br><span class="bp-muted">' + esc(m.party) + '</span>' }, { name: 'qty', num: true, html: m => num(m.qty) + ' ' + esc(m.unit) }, { name: 'itemCode', label: 'Match', html: m => !tool(m.itemCode) ? tag('warn', 'No item code') : fits(m) ? tag('ok', m.itemCode) : tag('bad', m.itemCode + (same(m.unit, tool(m.itemCode).uom) ? ': not enough stock' : ': unit differs')) }],
+        actions: m => (fits(m) ? [['Accept', async r => { try { U.toast(U.outcome((await W.send([['Gate_Acceptance', 'create', { gateRef: r.ref }]]))[0], 'The decision')); } catch (e) { U.toast(e.message); } }]] : []).concat([['Correct', correct], ['Reject', r => W.ask('Reject ' + r.ref, 'The stock stays as it is. The Gate sees that Store rejected the entry.', 'Reject', async why => U.outcome((await W.send([['Gate_Acceptance', 'create', { gateRef: r.ref, status: 'Rejected', reason: why }]]))[0], 'The decision'))]]) });
+      W.grid($('st-list'), { table: 'Tools', rows: stock(), pick: labels, picked: () => { $('st-picked').textContent = labels.size + ' chosen'; }, empty: 'No item matches.', cols: [{ name: 'itemId', label: 'Code', html: t => '<span class="bp-num">' + esc(t.itemId || 'No code yet') + '</span>' }, { name: 'name', html: t => '<b>' + esc(t.name) + '</b><br><span class="bp-muted">' + esc(t.category) + '</span>' }, { name: 'qty', num: true, edit: true, html: qty, reason: (t, v) => v === C.TBD && typeof t.qty === 'number' ? 'A confirmed count goes back to TBD only with a reason.' : '' }, { name: 'uom' }, { name: 'bin', edit: true }, { name: 'certDueDate', label: 'TPI due', edit: true, html: t => expiry(t.certDueDate) || (t.certRequired ? tag('warn', 'No date') : '') }, { name: 'minPar', num: true, edit: true }],
+        actions: t => [['Edit', editTool], ['History', r => W.history('Tools', r)], ['Cancel', r => W.cancel('Tools', r)]] });
+      const moves = live('Loans').map(l => ({ recordId: l.recordId, at: l.issued, kind: l.status === 'Open' ? 'On loan' : 'Returned', ref: l.loanId, itemId: l.itemId, qty: l.qty, who: (employee(l.empId) || {}).name || l.empId, loan: l, _waiting: l._waiting })).concat(live('Gate_Acceptance').map(a => ({ recordId: a.recordId, at: a.createdAt, kind: 'Gate ' + a.status.toLowerCase(), ref: a.gateRef, itemId: a.itemId, qty: a.qty, who: a.reason || '', acc: a, _waiting: a._waiting })));
+      W.grid($('st-moves'), { table: 'Loans', rows: newest(moves, 'at'), page: 15, empty: 'No issue or accepted Gate entry yet.', cols: [{ name: 'at', label: 'Time', html: m => m.at ? esc(when(m.at)) : '' }, { name: 'kind', label: 'Type', html: m => tag(m.kind === 'On loan' ? 'warn' : /rejected/.test(m.kind) ? 'bad' : 'ok', m.kind) }, { name: 'itemId', html: m => '<span class="bp-num">' + esc(m.itemId) + '</span> ' + esc((tool(m.itemId) || {}).name || '') }, { name: 'qty', num: true, html: m => m.qty === '' ? '' : num(m.qty) }, { name: 'who', label: 'Employee or Gate reference', html: m => esc(m.who) + '<br><span class="bp-num">' + esc(m.ref || '') + '</span>' }],
+        actions: m => m.loan ? (m.loan.status === 'Open' && m.loan.loanId ? [['Return', () => giveBack(m.loan)], ['Cancel', () => W.cancel('Loans', m.loan, 'The stock goes back to what it was before this issue.')]] : []) : [['Undo', () => W.cancel('Gate_Acceptance', m.acc, 'The stock goes back, and the Gate entry returns to the list.')]] });
+    }
+  };
+  const stock = () => live('Tools').filter(t => (!$('st-cat').value || t.category === $('st-cat').value) && W.matches($('st-find').value, t.itemId, t.name, t.spec, t.bin, t.category) && ({ '': () => true, tbd: () => t.qty === C.TBD, low: () => typeof t.qty === 'number' && t.minPar > 0 && t.qty <= t.minPar, cert: () => ['expired', 'soon'].includes(C.certState(t)) })[$('st-flag').value]()).sort((a, b) => String(a.itemId).localeCompare(String(b.itemId)));
+  function editTool(t) {
+    W.record({ table: 'Tools', rec: t, title: t.itemId + ' ' + t.name, what: 'The item', options: { category: { options: Array.from(new Set(CATS.concat(t.category))) }, qty: { hint: 'A counted number, or TBD.', required: true } }, reason: d => d.qty === C.TBD && typeof t.qty === 'number' ? 'Why does the count go back to TBD?' : '',
+      groups: [['Item', ['name', 'category', 'spec', 'uom', 'qty', 'bin', 'minPar', 'hsn', 'unitPrice', 'buyOrRent', 'status']], ['Certificate', ['certRequired', 'certNo', 'agency', 'certDueDate']], ['Notes', ['notes']]] });
+  }
+  const giveBack = l => W.record({ table: 'Loans', rec: l, title: 'Return of ' + l.loanId, what: 'The return', data: null, options: { status: { options: ['Returned'] }, condition: { required: true, options: ['Good', 'Needs repair', 'Damaged'] } }, groups: [['Return', ['status', 'condition']]] });
+  function correct(m) {
+    U.openWindow('Correct ' + m.ref, '<p>The Gate entered <b>' + esc(m.description) + ', ' + esc(num(m.qty) + ' ' + m.unit) + '</b>.</p><form>' + U.field('gc-item', 'Item of the Store list', { value: m.itemCode || '', plain: true }) + W.input('Gate_Acceptance', 'qty', { id: 'gc-qty', value: m.qty, required: true }) + U.field('gc-why', 'Reason', { max: 300 }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Accept with this correction</button></form>', box => {
+      $('gc-item').setAttribute('list', 'is-items');
+      U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const t = tool(U.val('gc-item').split(' ')[0].toUpperCase()); if (!t) throw X.fail('BAD_INPUT', 'Choose an item from the Store list.'); const a = await W.send([['Gate_Acceptance', 'create', { gateRef: m.ref, status: 'Corrected', itemId: t.itemId, qty: U.val('gc-qty'), reason: U.val('gc-why') }]]); U.closeWindow(true); U.toast(U.outcome(a[0], 'The decision')); });
+    });
+  }
+
+  // ---------------------------------------------------------------- Approvals and rates
+  VIEWS.approvals = {
+    open: el => { el.innerHTML = card('Payroll months', '<p class="bp-muted">HR submits a month. When you approve it, the month is locked and nobody can edit it.</p><div id="ap-pay"></div>') + card('Contractor bills', '<p class="bp-muted">HR checks a bill against the man-days. A bill above the work order value needs your reason.</p><div id="ap-bill"></div>'); },
+    draw: () => {
+      const order = { Submitted: 0, Checked: 0 }, sort = l => l.sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1) || String(b.month || b.period).localeCompare(String(a.month || a.period))), st = r => tag(r.status === 'Approved' || r.status === 'Paid' ? 'ok' : r.status === 'Returned' ? 'bad' : 'warn', r.status);
+      const before = p => { const m = new Date(p.month + '-01T00:00:00Z'); m.setUTCMonth(m.getUTCMonth() - 1); return live('Pay_Runs').find(x => x.category === p.category && x.month === m.toISOString().slice(0, 7)); };
+      W.grid($('ap-pay'), { table: 'Pay_Runs', rows: sort(live('Pay_Runs')), empty: 'HR has not submitted a payroll month yet. The payroll itself comes with the HR Portal in Phase 3.', cols: [{ name: 'month' }, { name: 'category' }, { name: 'workers', num: true }, { name: 'held', label: 'Held', html: p => String(live('Pay_Lines').filter(l => l.payRunId === p.payRunId && l.status === 'Held').length) }, { name: 'totalNet', num: true }, { name: 'last', label: 'Change from last month', html: p => { const b = before(p); return b && typeof p.totalNet === 'number' ? esc((p.totalNet >= b.totalNet ? '+' : '') + num(p.totalNet - b.totalNet)) : '<span class="bp-muted">No earlier month</span>'; } }, { name: 'status', html: st }], actions: p => p.status === 'Submitted' ? [['Approve and lock', r => decide('Pay_Runs', r, 'approve')], ['Return', r => decide('Pay_Runs', r, 'return')]] : [] });
+      W.grid($('ap-bill'), { table: 'Contract_Bills', rows: sort(live('Contract_Bills').filter(b => b.status !== 'Draft')), empty: 'No contractor bill is waiting. Bills come with the HR Portal in Phase 3.', cols: [{ name: 'billId' }, { name: 'contractorId', html: b => esc((R.find('Contractors', 'contractorId', b.contractorId) || {}).agency || b.contractorId) }, { name: 'period' }, { name: 'manDays', num: true }, { name: 'amount', num: true }, { name: 'net', num: true }, { name: 'left', label: 'Work order left before this bill', html: b => { const w = R.find('Work_Orders', 'workOrderId', b.workOrderId); return w && typeof w.value === 'number' ? num(w.value - live('Contract_Bills').filter(x => x.workOrderId === b.workOrderId && x.recordId !== b.recordId && ['Approved', 'Part paid', 'Paid'].includes(x.status)).reduce((n, x) => n + (x.amount || 0), 0)) : ''; } }, { name: 'status', html: st }], actions: b => b.status === 'Checked' ? [['Approve', r => decide('Contract_Bills', r, 'approve')], ['Return', r => decide('Contract_Bills', r, 'return')]] : [] });
+    }
+  };
+  function decide(table, r, decision) {
+    const id = r[D.TABLES[table].key], back = decision === 'return', code = X.uid();
+    W.ask((back ? 'Return ' : 'Approve ') + id, back ? 'HR gets it back with your comment.' : table === 'Pay_Runs' ? 'The month is locked. Net total ' + num(r.totalNet) + ' for ' + r.workers + ' workers.' : 'Amount ' + num(r.amount) + '. A comment is needed only when the bill goes above the work order value.', back ? 'Return to HR' : 'Approve', async why => { await X.call('decide', { code: code, table: table, recordId: r.recordId, version: r.version, decision: decision, comment: why }); await R.sync(); return id + (back ? ' was returned to HR.' : ' is approved.'); }, { optional: !back, calm: !back });
+  }
+  VIEWS.rates = {
+    open: el => { el.innerHTML = card('Rates and limits', '<div class="bp-note">Payroll uses only confirmed rates. A past month keeps the rate that applied then. Ask your accountant to confirm each one before the first payroll.</div><div class="bp-row">' + button('rt-add', 'Add a rate', '') + '</div><div id="rt-list"></div>'); $('rt-add').onclick = () => rate(); },
+    draw: () => W.grid($('rt-list'), { table: 'Rate_Table', rows: live('Rate_Table').sort((a, b) => a.name.localeCompare(b.name) || b.startDate.localeCompare(a.startDate)), empty: 'No rate is entered yet.', cols: [{ name: 'name' }, { name: 'value', num: true }, { name: 'startDate' }, { name: 'source' }, { name: 'confirmedBy' }, { name: 'status', html: r => tag(r.status === 'Confirmed' ? 'ok' : 'warn', r.status) }], actions: r => (r.status === 'Draft' ? [['Edit', rate]] : []).concat([['Cancel', x => W.cancel('Rate_Table', x)]]) })
+  };
+  const RATES = ['Provident fund, worker %', 'Provident fund, employer pension %', 'Provident fund, wage limit', 'EDLI, employer %', 'ESIC, worker %', 'ESIC, employer %', 'ESIC, wage limit', 'Professional tax, monthly', 'GST on contractor bills %', 'Tax deducted on contractor bills %'];
+  const rate = r => W.record({ table: 'Rate_Table', rec: r && r.recordId ? r : null, title: r && r.recordId ? 'Edit rate' : 'Add a rate', what: 'The rate', options: { name: { list: RATES }, source: { label: 'Source, for example the notification' } }, groups: [['Rate', ['name', 'value', 'startDate', 'source', 'confirmedBy', 'status']]] });
+
+  // ---------------------------------------------------------------- Document vault
+  const folderName = d => ((D.VAULTS[d.department] || { folders: {} }).folders[d.folder] || '').slice(3).replace(/_/g, ' ');
+  VIEWS.vault = {
+    open: el => {
+      const c = X.me().config;
+      el.innerHTML = '<div class="bp-row ad-sync">' + button('va-add', 'Add a document', '') + (c.vaultLink ? '<a class="bp-btn soft" href="' + esc(c.vaultLink) + '" target="_blank" rel="noopener">Open the main folder in Drive</a>' : '') + button('va-test', 'Test the vault') + button('va-csv', 'Export CSV') + '</div><div id="va-lines"></div>' +
+        card('Documents', search('va-find', 'Search by title, reference or category', pick('va-dep', 'Vault', [['', 'All vaults']].concat(D.DEPARTMENTS.map(d => [d, D.LABEL[d]]))) + pick('va-exp', 'Validity', [['', 'All'], ['expired', 'Expired'], ['soon', 'Due in 30 days'], ['valid', 'Valid'], ['none', 'No date'], ['archive', 'Archive']])) + '<div id="va-list"></div>');
+      redraw('va-find', 'va-dep', 'va-exp'); $('va-add').onclick = () => U.camera({ department: $('va-dep').value || 'admin' });
+      $('va-test').onclick = async () => { $('va-lines').innerHTML = '<p class="bp-muted">Opening every folder\u2026</p>'; try { $('va-lines').innerHTML = '<ul class="bp-list ad-check">' + (await X.call('testVault', {}, 120000)).lines.map(l => '<li>' + tag(l.ok ? 'ok' : 'bad', l.ok ? 'Passed' : 'Failed') + ' <b>' + esc(D.LABEL[l.department] || 'Main folder') + '</b> ' + esc(l.detail) + '</li>').join('') + '</ul>'; } catch (e) { $('va-lines').innerHTML = '<div class="bp-note warn">' + esc(e.message) + '</div>'; } };
+      $('va-csv').onclick = () => W.csv('Vault', W.csvCols('Vault_Documents', ['documentId', 'department', 'title', 'category', 'reference', 'expiry', 'note', 'fileName', 'operator', 'createdAt', 'status']), vaultRows());
+    },
+    draw: () => W.grid($('va-list'), { table: 'Vault_Documents', rows: vaultRows(), empty: 'No document matches.', cols: [{ name: 'title', edit: true, html: d => '<b>' + esc(d.title) + '</b><br><span class="bp-num">' + esc(d.documentId) + '</span>' }, { name: 'department', label: 'Vault and folder', html: d => esc(D.LABEL[d.department]) + '<br><span class="bp-muted">' + esc(folderName(d)) + '</span>' }, { name: 'category', edit: { options: U.CATEGORIES } }, { name: 'reference', edit: true }, { name: 'expiry', edit: true, html: d => expiry(d.expiry) || '<span class="bp-muted">No date</span>' }, { name: 'operator', label: 'Added by' }],
+      actions: d => [['Open', (r, b) => U.openFile(b, r.recordId)]].concat(d.status === 'Cancelled' ? [] : [['Edit', editDoc], ['Delete', r => W.cancel('Vault_Documents', r, 'The document moves to the archive. The file stays in Drive, and the log keeps your reason.')]]).concat([['History', r => W.history('Vault_Documents', r)]]) })
+  };
+  const vaultRows = () => { const x = $('va-exp').value, state = d => !d.expiry ? 'none' : days(d.expiry) < 0 ? 'expired' : days(d.expiry) <= 30 ? 'soon' : 'valid'; return newest(R.list('Vault_Documents').filter(d => (x === 'archive' ? d.status === 'Cancelled' : d.status !== 'Cancelled' && (!x || state(d) === x)) && (!$('va-dep').value || d.department === $('va-dep').value) && W.matches($('va-find').value, d.documentId, d.title, d.reference, d.category)), 'createdAt'); };
+  const editDoc = d => W.record({ table: 'Vault_Documents', rec: d, title: d.documentId, what: 'The document', options: { folder: { options: Object.entries(D.VAULTS[d.department].folders).map(f => [f[0], f[1].slice(3).replace(/_/g, ' ')]) }, category: { options: U.CATEGORIES } }, groups: [['Document', ['title', 'folder', 'category', 'reference', 'expiry', 'note']]] });
+
+  // ---------------------------------------------------------------- Expiry Radar
+  /** Every watched date of the dictionary that has passed or comes within 30 days. */
+  function expiries() {
+    const out = [];
+    D.EXPIRY.forEach(x => R.list(x.table).forEach(r => { if (!r[x.date] || !x.open.includes(r.status) || r._refused) return; const n = days(r[x.date]); if (n <= 30) out.push({ table: x.table, rec: r, recordId: x.table + r.recordId + x.date, kind: x.kind === 'Worker certificate' ? r.type + ' of a worker' : x.kind, id: r[D.TABLES[x.table].key], label: x.label.map(l => { const v = r[l], e = l === 'empId' && employee(v), t = l === 'itemId' && tool(v); return e ? e.name : t ? t.name : v; }).join(', '), date: r[x.date], days: n }); }));
+    return out.sort((a, b) => a.days - b.days);
+  }
+  const GROUPS = [['expired', 'Expired or overdue', -1e9, -1], ['7', 'Within 7 days', 0, 7], ['15', 'Within 15 days', 8, 15], ['30', 'Within 30 days', 16, 30]];
+  VIEWS.radar = {
+    open: el => {
+      el.innerHTML = '<div class="bp-row ad-sync">' + button('ra-mail', 'Send the digest e-mail now') + button('ra-csv', 'Export CSV') + '<span class="bp-muted">The same list is sent by e-mail each morning at about 7.</span></div><div id="ra-tiles"></div>' + card('Dates to act on', search('ra-find', 'Search', pick('ra-group', 'Group', [['', 'All']].concat(GROUPS.map(g => [g[0], g[1]]))) + pick('ra-kind', 'Kind', [['', 'All']].concat(['Police of a worker', 'Medical of a worker', 'Safety of a worker', 'Trade of a worker'], D.EXPIRY.slice(1).map(x => x.kind)))) + '<div id="ra-list"></div>');
+      redraw('ra-find', 'ra-group', 'ra-kind'); $('ra-csv').onclick = () => W.csv('Expiry_Radar', [['Kind', r => r.kind], ['Number', r => r.id], ['What', r => r.label], ['Date', r => r.date], ['Days left', r => r.days]], radar());
+      $('ra-mail').onclick = async () => { $('ra-mail').disabled = true; try { const r = await X.call('runDigest', {}, 300000); U.toast(r.emailed ? 'The digest was sent to the owner account with ' + r.items + ' dates.' : 'There is nothing to report, so no e-mail was sent.'); } catch (e) { U.toast(e.message); } $('ra-mail').disabled = false; };
+    },
+    draw: () => {
+      const all = expiries(); $('ra-tiles').innerHTML = tiles(GROUPS.map(g => [g[1], num(all.filter(x => x.days >= g[2] && x.days <= g[3]).length), '']));
+      W.grid($('ra-list'), { table: 'Tools', rows: radar(), empty: 'No date matches. Nothing to act on here.', cols: [{ name: 'kind', label: 'Kind', html: x => esc(x.kind) }, { name: 'what', label: 'What', html: x => '<b>' + esc(x.label) + '</b><br><span class="bp-num">' + esc(x.id || '') + '</span>' }, { name: 'date', label: 'Date', html: x => expiry(x.date) }, { name: 'left', label: 'Days', num: true, html: x => String(x.days) }], actions: () => [['Open', x => B.dossier.open(x.table, x.rec.recordId)]] });
+    }
+  };
+  const radar = () => { const g = GROUPS.find(x => x[0] === $('ra-group').value); return expiries().filter(x => (!g || (x.days >= g[2] && x.days <= g[3])) && (!$('ra-kind').value || x.kind === $('ra-kind').value) && W.matches($('ra-find').value, x.kind, x.id, x.label)); };
+
+  // ---------------------------------------------------------------- Seats
+  const SEAT_TEXT = { admin: 'All departments, approvals, seats and settings', hr: 'Workforce, payroll and contract employees', gate: 'Material, challans, visitors and vehicles', store: 'Stock, issues and certificates' };
+  VIEWS.seats = {
+    open: el => { el.innerHTML = card('The four seats', '<p class="bp-muted">One seat for each department, and never a fifth. The first PIN that you give works once: the department must replace it before it can open any record.</p><div id="se-list"><p class="bp-muted">Loading\u2026</p></div>') + card('My PIN', '<p class="bp-muted">Only you know your PIN. If it is lost, it can be reset only inside the Google account.</p>' + button('se-pin', 'Change my PIN')); $('se-pin').onclick = changePin; loadSeats(); },
+    draw: () => {}
+  };
+  async function loadSeats(fresh) {
+    try {
+      const list = fresh || (await X.call('seats')).seats; if (health) health.list = list; if (!$('se-list')) return;
+      $('se-list').innerHTML = '<div class="ad-seats">' + list.map(s => '<section data-seat="' + s.seat + '"><h3>' + esc(D.LABEL[s.seat]) + ' ' + tag(s.status === 'Active' ? 'ok' : 'warn', s.status) + (s.locked ? ' ' + tag('bad', 'Locked by wrong PINs') : '') + '</h3><p class="bp-muted">' + SEAT_TEXT[s.seat] + '</p>' + (s.status === 'Not created' ? '' : '<dl class="ad-dl"><dt>Username</dt><dd class="bp-num">' + esc(s.username) + '</dd><dt>Last sign-in</dt><dd>' + (s.lastSignIn ? esc(when(s.lastSignIn)) + ', ' + esc(s.lastOperator) : 'Never') + '</dd><dt>Now</dt><dd>' + (s.signedIn ? 'Signed in' + (s.mode && s.mode !== D.MODES[s.seat][0] ? ', ' + esc(s.mode) + ' mode' : '') : 'Signed out') + (s.mustChange ? '. Must choose its own PIN' : '') + '</dd></dl>') +
+        '<div class="bp-row">' + (s.status === 'Not created' ? '<button type="button" class="bp-btn" data-do="create">Create this seat</button>' : '<button type="button" class="bp-btn soft" data-do="name">Change username</button>' + (s.seat === 'admin' ? '' : '<button type="button" class="bp-btn soft" data-do="pin">Set a new first PIN</button><button type="button" class="bp-btn soft" data-do="' + (s.status === 'Active' ? 'off">Disable' : 'on">Enable') + '</button>') + (s.locked ? '<button type="button" class="bp-btn soft" data-do="unlock">Unlock</button>' : '') + (s.signedIn && s.seat !== 'admin' ? '<button type="button" class="bp-btn soft" data-do="end">End session</button>' : '')) + '</div></section>').join('') + '</div>';
+      $('se-list').onclick = e => { const b = e.target.closest('[data-do]'); if (b) seatStep(list.find(s => s.seat === b.closest('[data-seat]').dataset.seat), b.dataset.do); };
+    } catch (e) { if ($('se-list')) $('se-list').innerHTML = '<div class="bp-note warn">' + esc(e.code === 'OFFLINE' ? 'Seats are managed only with internet.' : e.message) + '</div>'; }
+  }
+  function seatStep(s, what) {
+    const name = D.LABEL[s.seat], calm = { calm: true, noReason: true }, call = (a, b) => async () => { await loadSeats((await X.call(a, Object.assign({ seat: s.seat }, b))).seats); return name + ': done.'; };
+    if (what === 'off') return W.ask('Disable ' + name, 'The seat is signed out at once. Entries that wait on its device can be sent after you enable it again.', 'Disable the seat', call('saveSeat', { status: 'Disabled' }), { noReason: true });
+    if (what === 'on') return W.ask('Enable ' + name, 'The seat can sign in again with its PIN.', 'Enable the seat', call('saveSeat', { status: 'Active' }), calm);
+    if (what === 'unlock') return W.ask('Unlock ' + name, 'The count of wrong PINs starts again from 0. The PIN stays the same.', 'Unlock', call('unlockSeat'), calm);
+    if (what === 'end') return W.ask('End the session of ' + name, 'The seat must sign in again. Entries that wait on its device stay there.', 'End the session', call('endSeat'), { noReason: true });
+    const pin = what !== 'name';
+    return U.openWindow(what === 'create' ? 'Create the ' + name + ' seat' : what === 'pin' ? 'New first PIN for ' + name : 'Username of ' + name, '<form>' + (what === 'pin' ? '<p>The present PIN of this seat stops working and the seat is signed out.</p>' : U.field('se-user', 'Username', { plain: true, max: 24, value: s.username || '', hint: 'Small letters and numbers, 3 to 24, starting with a letter.' })) + (pin ? U.field('se-p1', 'First PIN', { pin: true, hint: 'Do not use 123456, repeated digits or a birthday.' }) + U.field('se-p2', 'First PIN again', { pin: true }) + '<p class="bp-muted">Tell this PIN only to the person of this department, in person. Do not send it in a chat or e-mail.</p>' : '') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save</button></form>', box => {
+      U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
+        const b = {}; if ($('se-user')) b.username = U.val('se-user');
+        if (pin) { b.pin = U.val('se-p1'); const bad = C.pinProblem(b.pin); if (bad) throw X.fail('BAD_INPUT', bad); if (b.pin !== U.val('se-p2')) throw X.fail('BAD_INPUT', 'The two PINs are not the same.'); }
+        const m = await call('saveSeat', b)(); U.closeWindow(true); U.toast(m);
+      });
+    });
+  }
+  function changePin() {
+    U.openWindow('Change my PIN', '<form>' + U.field('cp-old', 'Present PIN', { pin: true }) + U.field('cp-1', 'New PIN', { pin: true, hint: 'Do not use 123456, repeated digits or a birthday.' }) + U.field('cp-2', 'New PIN again', { pin: true }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save new PIN</button></form>', box => {
+      U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const n = U.val('cp-1'), bad = C.pinProblem(n); if (bad) throw X.fail('BAD_INPUT', bad); if (n !== U.val('cp-2')) throw X.fail('BAD_INPUT', 'The two PINs are not the same.'); await X.changePin(U.val('cp-old'), n); U.closeWindow(true); U.toast('Your new PIN is saved.'); });
+    });
+  }
+
+  // ---------------------------------------------------------------- Audit log
+  let log = [], next = null, total = 0, actions = null;
+  const auditWish = () => ({ seat: $('au-seat').value, username: U.val('au-user'), eventType: $('au-action').value, from: $('au-from').value, to: $('au-to').value, find: U.val('au-find') });
+  async function loadAudit(more) {
+    const b = Object.assign(auditWish(), { size: 100, before: more ? next : undefined, withActions: !actions });
+    $('au-note').textContent = 'Loading\u2026';
+    try {
+      const r = await X.call('auditLog', b, 120000); if (!$('au-list')) return;
+      if (r.actions) { actions = r.actions; } log = more ? log.concat(r.rows) : r.rows; next = r.next; total = r.total;
+      if (actions && $('au-action').options.length < 2) $('au-action').insertAdjacentHTML('beforeend', actions.map(a => '<option>' + esc(a) + '</option>').join(''));
+      $('au-note').textContent = log.length + ' of ' + num(total) + ' events shown, newest first.'; $('au-more').hidden = !next;
+      W.grid($('au-list'), { table: 'Audit_Log', rows: log, page: 1e6, empty: 'No event matches.', cols: [{ name: 'time' }, { name: 'seat', html: e => esc(D.LABEL[e.seat] || e.seat) + '<br><span class="bp-muted">' + esc(e.username) + '</span>' }, { name: 'operator' }, { name: 'action', html: e => '<b>' + esc(e.action.replace(/_/g, ' ')) + '</b>' }, { name: 'record' }, { name: 'detail' }] });
+    } catch (e) { if ($('au-note')) $('au-note').textContent = e.code === 'OFFLINE' ? 'The audit log opens only with internet.' : e.message; }
+  }
+  VIEWS.audit = {
+    open: el => {
+      actions = null;
+      el.innerHTML = '<div class="bp-row ad-sync">' + button('au-check', 'Verify the audit log', '') + button('au-csv', 'Export CSV') + button('au-json', 'Download Admin backup') + '</div><p class="bp-msg calm" id="au-msg" role="status"></p>' + card('Events', '<form id="au-form" class="ad-filter">' + pick('au-seat', 'Seat', [['', 'All']].concat(D.DEPARTMENTS.map(d => [d, D.LABEL[d]]), [['system', 'System']])) + U.field('au-user', 'Username', { required: false, plain: true }) + pick('au-action', 'Action', [['', 'All']]) + U.field('au-from', 'From', { type: 'date', required: false }) + U.field('au-to', 'To', { type: 'date', required: false }) + U.field('au-find', 'Person, record or detail', { required: false }) + '<button class="bp-btn soft" type="submit">Show</button></form><p class="bp-muted" id="au-note"></p><div id="au-list"></div>' + button('au-more', 'Load older events'));
+      $('au-more').hidden = true; $('au-form').onsubmit = e => { e.preventDefault(); loadAudit(); }; $('au-more').onclick = () => loadAudit(true); loadAudit();
+      const say = (id, fn) => { $(id).onclick = async () => { $(id).disabled = true; $('au-msg').textContent = 'Working\u2026'; let m; try { m = await fn(); } catch (e) { m = e.message; } if ($('au-msg')) { $('au-msg').textContent = m; $(id).disabled = false; } }; };
+      say('au-check', verifyAudit);
+      say('au-csv', async () => { const rows = await allAudit(auditWish()); W.csv('Audit_log', [['No', r => r.seq], ['Time (India)', r => when(r.time)], ['Seat', r => r.seat], ['Username', r => r.username], ['Operator', r => r.operator], ['Action', r => r.action], ['Record', r => r.record], ['Detail', r => r.detail]], rows.reverse()); return rows.length + ' events exported.'; });
+      say('au-json', async () => { const d = await X.call('adminExport', {}, 120000), rows = await allAudit({}); B.paper.download('BALSONS_Admin_backup_' + today() + '.json', JSON.stringify({ system: 'BALSONS v2027', environment: d.environment, savedAt: d.savedAt, tables: Object.assign(d.tables, { Audit_Log: rows.reverse() }) }, null, 1), 'application/json'); return 'The Admin database was saved to a file. PIN codes are never in it. Keep the file private.'; });
+    },
+    draw: () => {}
+  };
+  async function allAudit(wish) { const out = []; let before; do { const r = await X.call('auditLog', Object.assign({}, wish, { size: 1000, before: before }), 120000); out.push(...r.rows); before = r.next; } while (before); return out; }
+  async function verifyAudit() { let r = { next: 1 }; while (r.next) { r = await X.call('checkAudit', { from: r.next }, 300000); if (!r.intact) return 'The audit log is broken at row ' + r.brokenAt + ' of ' + r.rows + '. A row was changed or removed.'; } return 'The audit log is complete: ' + num(r.rows) + ' rows checked, none changed or removed.'; }
+
+  // ---------------------------------------------------------------- System health, connection and settings
+  VIEWS.system = {
+    open: el => {
+      el.innerHTML = '<div class="bp-row ad-sync">' + button('sy-refresh', 'Read again', '') + button('sy-sync', 'Sync now') + button('sy-reload', 'Reload from server') + button('sy-backup', 'Back up now') + button('sy-audit', 'Verify the audit log') + '</div><p class="bp-msg calm" id="sy-msg" role="status"></p>' + card('Health of each department', '<div id="sy-health"></div>') + '<div class="ad-two">' +
+        card('Automatic lock', '<p class="bp-muted">Every portal locks by itself after this time without activity. Open portals follow at their next exchange.</p><form id="sy-idle"><div class="bp-field"><label for="sy-min">Minutes, 2 to 120</label><input id="sy-min" inputmode="numeric" maxlength="3" required></div><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save</button></form>') +
+        card('Connection', '<dl class="ad-dl"><dt>Gateway address</dt><dd class="ad-break bp-num">' + esc(cfg.gateway) + '</dd><dt>Databases</dt><dd>Admin, HR, Main Gate and Store, all through this one address</dd><dt>Secrets</dt><dd>Kept in the private settings of the Google script, never on this page</dd></dl><p class="bp-muted">The address is part of the published site, so nobody can point this portal to another database.</p>' + button('sy-test', 'Test the connection')) + '</div>';
+      wireSync('sy'); $('sy-refresh').onclick = refresh; const set = R.find('Settings', 'name', 'idleMinutes'); $('sy-min').value = set ? set.value : '';
+      U.onSubmit($('sy-idle'), $('sy-idle').querySelector('.bp-msg'), async () => { const s = R.find('Settings', 'name', 'idleMinutes'), v = U.val('sy-min'); if (!s) throw X.fail('BAD_INPUT', 'The settings are not on this device yet. Press Sync now.'); if (!/^\d+$/.test(v) || v < 2 || v > 120) throw X.fail('BAD_INPUT', 'Enter 2 to 120 minutes.'); const a = await W.send([['Settings', 'update', { value: v }, { recordId: s.recordId }]]); if (a[0].state === 'saved') X.setIdle(Number(v)); U.toast(U.outcome(a[0], 'The idle time')); });
+      const say = (id, fn) => { $(id).onclick = async () => { $(id).disabled = true; $('sy-msg').textContent = 'Working\u2026'; let m; try { m = await fn(); } catch (e) { m = e.message; } if ($('sy-msg')) { $('sy-msg').textContent = m; $(id).disabled = false; } refresh(); }; };
+      say('sy-audit', verifyAudit); say('sy-backup', async () => { const r = await X.call('runBackup', {}, 360000); return 'Backup finished: ' + r.files.length + ' databases copied to the vault.'; });
+      say('sy-test', async () => { const t = performance.now(), r = await X.post({ action: 'ping' }, 30000); return 'The ' + r.environment + ' gateway answered in ' + ((performance.now() - t) / 1000).toFixed(1) + ' seconds.'; });
+      refresh();
+    },
+    draw: () => drawHealth($('sy-health'))
+  };
+
+  // ---------------------------------------------------------------- Start
+  function draw() { if (!X.me() || document.documentElement.classList.contains('bp-locked')) return; const v = VIEWS[view]; if (v) v.draw(); document.querySelectorAll('[data-synced]').forEach(el => { const s = R.status(); el.textContent = s.busy ? 'Exchanging\u2026' : s.lastSync ? 'Last exchange ' + when(s.lastSync) + (s.error ? '. ' + s.error : '') : ''; }); }
+  function go() {
+    const want = location.hash.slice(1) || 'home', known = VIEWS[want] ? want : 'home', el = document.createElement('div');
+    view = known; el.innerHTML = '<h2 class="ad-h">' + esc(HEADS[view]) + '</h2><div class="ad-view" id="v-' + view + '"></div>'; $('main').replaceChildren(el);
+    VIEWS[view].open(el.lastElementChild); draw(); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS Admin';
+  }
+  function who() { const me = X.me(); if (me) $('who').textContent = me.operator + ' on duty'; }
+  VIEWS.dossier = B.dossier.view({ expiry: expiry, qty: qty, days: days, draw: () => draw(), idCard: idCard });
+
+  B.start({ portal: 'admin', scan: c => B.dossier.byCode(c), ready: () => {
+    $('env').hidden = cfg.environment !== 'TEST'; $('env').textContent = cfg.environment;
+    $('who').onclick = () => U.person(); $('lock').onclick = () => X.lock('person'); X.on('changed', who); X.on('entered', who); who();
+    drawMenu(); $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === '!links') U.links(); else run(b.dataset.go); });
+    let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });
+    root.addEventListener('hashchange', go); go();
+    // After the first-run setup the three department seats are still missing.
+    if (X.connected()) X.call('seats').then(r => { if (view === 'home' && r.seats.filter(s => s.status === 'Not created').length === 3) { location.hash = 'seats'; U.toast('Create the three department seats now.'); } }, () => {});
+  } });
+})(self);

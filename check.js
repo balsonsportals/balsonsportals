@@ -1,4 +1,4 @@
-/* Phase 1 check page. It proves on each device that the shared core works. The Admin Portal takes its place in Phase 2. */
+/* Device check. It proves on each device that the shared core works. Seats whose portal is not built yet land here. */
 (function (root) {
   'use strict';
   const B = root.BALSONS, S = B.storage, X = B.session, R = B.records, U = B.ui, D = root.BALSONS_DICTIONARY, cfg = root.BALSONS_CONFIG;

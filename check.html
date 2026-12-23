@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#003B47">
+<title>BALSONS device check</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="balsons-ent-suite.css">
+<link rel="stylesheet" href="check.css">
+</head>
+<body>
+<header class="top">
+  <img src="icons/logo.png" alt="BALSONS" width="107" height="46">
+  <div><h1>Cloud and device check</h1><p id="who"></p></div>
+  <span class="bp-tag" id="env"></span>
+</header>
+<main class="check">
+  <section class="bp-card" aria-labelledby="h-dev">
+    <h2 id="h-dev">This device</h2>
+    <p class="bp-muted">Every line should say Passed before the portals are used on this device.</p>
+    <ul class="bp-list" id="tests"></ul>
+    <div class="bp-row"><button type="button" class="bp-btn" id="run">Check again</button><button type="button" class="bp-btn soft" id="install">Install on this device</button><button type="button" class="bp-btn soft" id="paper">Print a test page</button></div>
+  </section>
+  <section class="bp-card" id="cloud" aria-labelledby="h-cloud" hidden>
+    <h2 id="h-cloud">Database in Google</h2>
+    <dl id="health"></dl>
+    <div class="bp-row"><button type="button" class="bp-btn soft" id="audit">Verify audit log</button><button type="button" class="bp-btn soft" id="backup">Back up now</button></div>
+    <p class="bp-msg calm" id="cloud-msg" role="status"></p>
+  </section>
+  <section class="bp-card" id="practice" aria-labelledby="h-prac" hidden>
+    <h2 id="h-prac">Practice entry</h2>
+    <p class="bp-muted">Use invented names. Switch the internet off, save an entry, and switch it on again. The entry shows Waiting to send, and then gets its pass number.</p>
+    <form id="visitor"><div class="bp-two" id="fields"></div><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save practice visitor</button></form>
+    <ul class="bp-list" id="visitors"></ul>
+  </section>
+</main>
+<script src="config.js"></script>
+<script src="shared/dictionary.js"></script>
+<script src="shared/checks.js"></script>
+<script src="shared/storage.js"></script>
+<script src="shared/session.js"></script>
+<script src="shared/queue.js"></script>
+<script src="libs/qrcode-1.0.0.js"></script>
+<script src="shared/qr.js"></script>
+<script src="shared/print.js"></script>
+<script src="balsons-ent-suite.js"></script>
+<script src="check.js"></script>
+</body>
+</html>

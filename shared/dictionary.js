@@ -10,6 +10,7 @@
  *              req     must be filled
  *              one     must be one of these words
  *              check   name of the rule in checks.js
+ *              link    the key of a record in this table
  */
 (function (root) {
   'use strict';
@@ -71,7 +72,7 @@
       f('basic', 'm', 'Basic', P), f('da', 'm', 'DA', P), f('hra', 'm', 'HRA', P), f('conveyance', 'm', 'Conveyance', P), f('allowance', 'm', 'Allowance', P), f('tds', 'm', 'TDS', P),
       f('dailyRate', 'q', 'Daily Rate', P), f('bata', 'm', 'Food Allowance', P), f('otRate', 'q', 'Overtime Rate', P), f('contractorId', 's', 'Contractor'), f('workOrderId', 's', 'Work Order')] },
     Compliance: { db: 'hr', key: 'complianceId', series: 'CMP', fields: [
-      f('complianceId', 's', 'Compliance No'), f('empId', 's', 'Employee ID', REQ), f('type', 's', 'Type', { one: ['Police', 'Medical', 'Safety', 'Trade'], req: true }), status(['Pending', 'Verified', 'Rejected', 'Cancelled']),
+      f('complianceId', 's', 'Compliance No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('type', 's', 'Type', { one: ['Police', 'Medical', 'Safety', 'Trade'], req: true }), status(['Pending', 'Verified', 'Rejected', 'Cancelled']),
       f('reference', 's', 'Reference'), f('issue', 'd', 'Issue Date'), f('expiry', 'd', 'Expiry Date'), f('remarks', 'l', 'Remarks', P), f('documentId', 's', 'File')] },
     Registrations: { db: 'hr', key: 'regId', series: 'REG', fields: [
       f('regId', 's', 'Registration No'), f('language', 's', 'Language'), f('personal', 'j', 'Personal Details', P), f('trade', 'j', 'Trade and Safety', P), f('identity', 'j', 'Identity and Bank Details', { secret: true }), f('files', 'j', 'Files', { secret: true }),
@@ -114,7 +115,7 @@
     Challans: { db: 'gate', key: 'ref', series: 'CHL', days: 90, share: { store: ['ref', 'status', 'passId'], storeOnlyWith: 'passId' }, fields: [
       f('ref', 's', 'Challan No'), f('date', 'd', 'Date', REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('expectedBack', 'd', 'Expected Back'), f('sender', 'j', 'Sender'), f('receiver', 'j', 'Receiver'), f('type', 's', 'Type', { one: ['Returnable', 'Non-Returnable'] }), f('passId', 's', 'Tool Pass'), f('note', 'l', 'Note'), status(['Open', 'Partially Returned', 'Returned', 'Closed', 'Cancelled'])] },
     Challan_Items: { db: 'gate', key: 'lineId', series: 'CHI', days: 90, fields: [
-      f('lineId', 's', 'Line No'), f('ref', 's', 'Challan No', REQ), f('line', 'n', 'Line'), f('itemCode', 's', 'Item Code'), f('description', 's', 'Description', REQ), f('hsn', 's', 'HSN'), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: UNITS }), f('receivedBack', 'n', 'Received Back'), status(['Active', 'Cancelled'])] },
+      f('lineId', 's', 'Line No'), f('ref', 's', 'Challan No', and(REQ, { link: 'Challans' })), f('line', 'n', 'Line'), f('itemCode', 's', 'Item Code'), f('description', 's', 'Description', REQ), f('hsn', 's', 'HSN'), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: UNITS }), f('receivedBack', 'n', 'Received Back'), status(['Active', 'Cancelled'])] },
     Visitors: { db: 'gate', key: 'passNo', series: 'VIS', days: 30, guardMay: ['timeOut', 'status'], fields: [
       f('passNo', 's', 'Pass No'), f('name', 's', 'Name', REQ), f('company', 's', 'Company'), f('phone', 's', 'Mobile', { check: 'mobile' }), f('host', 's', 'Host', REQ), f('purpose', 's', 'Purpose'), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), status(['Inside', 'Left', 'Cancelled'])] },
     Vehicles: { db: 'gate', key: 'vehicleEntryId', series: 'VEH', days: 30, guardMay: ['timeOut', 'status'], fields: [
@@ -129,11 +130,11 @@
       f('itemId', 's', 'Item Code'), f('category', 's', 'Category', REQ), f('name', 's', 'Name', REQ), f('spec', 's', 'Specification'), f('uom', 's', 'Unit', { one: UNITS, req: true }), f('qty', 'q', 'Quantity', { start: 'TBD' }), f('qtyConfirmedBy', 's', 'Quantity Confirmed By'), f('qtyConfirmedAt', 't', 'Quantity Confirmed At'),
       f('bin', 's', 'Bin'), f('minPar', 'n', 'Reorder Level'), f('hsn', 's', 'HSN'), f('unitPrice', 'm', 'Unit Price'), f('buyOrRent', 's', 'Buy or Rent', { one: ['Buy', 'Rent'] }), f('certRequired', 'b', 'Certificate Needed'), f('certNo', 's', 'Certificate No'), f('agency', 's', 'Testing Agency'), f('certDueDate', 'd', 'Certificate Due'), f('documentId', 's', 'File'), f('notes', 'l', 'Notes'), status(['Active', 'Not in use', 'Cancelled'])] },
     Loans: { db: 'store', key: 'loanId', series: 'LN', fields: [
-      f('loanId', 's', 'Loan No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('empId', 's', 'Employee ID', REQ), f('site', 's', 'Site'), f('zone', 's', 'Zone'), f('issued', 't', 'Issued At'), f('due', 'd', 'Due Date'), f('returned', 't', 'Returned At'), f('condition', 's', 'Condition'), f('signature', 's', 'Signature File'), status(['Open', 'Returned', 'Cancelled'])] },
+      f('loanId', 's', 'Loan No'), f('itemId', 's', 'Item Code', and(REQ, { link: 'Tools' })), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('site', 's', 'Site'), f('zone', 's', 'Zone'), f('issued', 't', 'Issued At'), f('due', 'd', 'Due Date'), f('returned', 't', 'Returned At'), f('condition', 's', 'Condition'), f('signature', 's', 'Signature File'), status(['Open', 'Returned', 'Cancelled'])] },
     Tool_Passes: { db: 'store', key: 'passId', series: 'PASS', share: { gate: ['passId', 'itemId', 'qty', 'issuedTo', 'status', 'challanNo', 'returned'] }, fields: [
       f('passId', 's', 'Pass No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('issuedTo', 's', 'Issued To', REQ), status(['At gate', 'Out', 'Returned', 'Accepted', 'Cancelled']), f('challanNo', 's', 'Challan No'), f('returned', 't', 'Returned At'), f('accepted', 't', 'Accepted At')] },
     Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', share: { gate: ['gateRef', 'status'] }, fields: [
-      f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code'), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason')] },
+      f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code', { link: 'Tools' }), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason')] },
     Stock_Counts: { db: 'store', key: 'countId', series: 'CNT', fields: [
       f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled'])] },
     Quotes: { db: 'store', key: 'quoteId', series: 'QTN', fields: [
@@ -149,7 +150,7 @@
     return [
       f('ref', 's', 'Reference'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f(partyField, 's', partyHeading, REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('itemCode', 's', 'Item Code'), f('description', 's', 'Description', REQ),
       f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: UNITS, req: true }), f('category', 's', 'Category'), f('condition', 's', 'Condition'), f('eway', 's', 'E-way Bill'), f('gross', 'n', 'Gross Weight'), f('tare', 'n', 'Tare Weight'), f('net', 'n', 'Net Weight'),
-      f('tpiDue', 'd', 'TPI Due'), f('photo', 's', 'Photo File'), f('challan', 's', 'Linked Challan'), status(['Entered', 'Cancelled'])
+      f('tpiDue', 'd', 'TPI Due'), f('photo', 's', 'Photo File'), f('challan', 's', 'Linked Challan', { link: 'Challans' }), status(['Entered', 'Cancelled'])
     ];
   }
 
@@ -169,7 +170,7 @@
     CHL: { text: 'BHLS-CHL-{FY}-', digits: 4, reserve: ['gate'] }, PASS: { text: 'BHLS-GP-{FY}-', digits: 4 }, SIGN: { text: 'BHLS-SGN-{FY}-', digits: 4 }, BILL: { text: 'BHLS-CB-{FY}-', digits: 4 }, PAY: { text: 'BHLS-PAY-{FY}-', digits: 5 },
     IN: { text: 'IN-', digits: 4, reserve: ['gate'] }, OUT: { text: 'OUT-', digits: 4, reserve: ['gate'] }, VIS: { text: 'VIS-', digits: 3, reserve: ['gate'] }, CON: { text: 'CON-', digits: 3 }, VEH: { text: 'VEH-', digits: 4 }, MOV: { text: 'MOV-', digits: 5 }, CHI: { text: 'CHI-', digits: 5 }, AGD: { text: 'AGD-', digits: 3 },
     REG: { text: 'REG-', digits: 4 }, CMP: { text: 'CMP-', digits: 4 }, LV: { text: 'LV-', digits: 4 }, WO: { text: 'WO-', digits: 3 }, WOR: { text: 'WOR-', digits: 4 }, BLN: { text: 'BLN-', digits: 5 }, ADV: { text: 'ADV-', digits: 4 }, TRF: { text: 'TRF-', digits: 4 }, REQ: { text: 'REQ-', digits: 3 },
-    ITEM: { text: '{CAT}-', digits: 3, by: 'category', letters: { 'Hardware & Fasteners': 'HF' } },
+    ITEM: { text: '{CAT}-', digits: 3, by: 'category', letters: { 'Hardware & Fasteners': 'HF', 'Lifting & Rigging Equipment': 'LR', 'Power Tools & Equipment': 'PT', 'Measuring & Testing Instruments': 'MT', 'Cables & Connectivity': 'CC', 'Consumables & Chemicals': 'CH', 'Safety & PPE': 'SP' } },
     LN: { text: 'LN-', digits: 5 }, ACC: { text: 'ACC-', digits: 5 }, CNT: { text: 'CNT-', digits: 4 }, QTN: { text: 'QTN-', digits: 4 }, RNT: { text: 'RNT-', digits: 4 }, KIT: { text: 'KIT-', digits: 3 }, GAP: { text: 'GAP-', digits: 3 },
     RATE: { text: 'RATE-', digits: 3 }, DOC: { text: 'DOC-', digits: 5 }
   };
@@ -209,7 +210,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.2', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS,
+  const D = { VERSION: '2027.3', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

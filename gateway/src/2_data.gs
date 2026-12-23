@@ -134,10 +134,12 @@ function seriesPrefix_(code, rec) {
   }
   return text;
 }
-function takeNumbers_(code, rec, count) {
+/** Item codes can also be typed or imported. The next number starts after the highest one in use. */
+function highest_(table, key, prefix) { return column_(table, key).reduce(function (n, k) { const x = k.indexOf(prefix) === 0 ? Number(k.slice(prefix.length)) : 0; return x > n ? x : n; }, 0); }
+function takeNumbers_(code, rec, count, least) {
   const prefix = seriesPrefix_(code, rec || {});
   const row = rows_('Counters').filter(function (r) { return r.series === prefix; })[0] || { series: prefix, nextNumber: 1 };
-  const from = row.nextNumber;
+  const from = Math.max(row.nextNumber, least || 1);
   row.nextNumber = from + count;
   if (row._row) updateRow_('Counters', row); else append_('Counters', [row]);
   return { prefix: prefix, from: from, to: from + count - 1 };
@@ -160,7 +162,7 @@ function giveKey_(table, rec, me) {
   const t = D.TABLES[table], given = rec[t.key];
   if (t.natural) { rec[t.key] = t.natural.map(function (n) { return rec[n]; }).join('|'); }
   else if (!given && t.series) {
-    const n = takeNumbers_(t.series, rec, 1);
+    const n = takeNumbers_(t.series, rec, 1, t.series === 'ITEM' ? highest_(table, t.key, seriesPrefix_(t.series, rec)) + 1 : 1);
     rec[t.key] = numberText_(n.prefix, n.from, D.SERIES[t.series].digits);
     return;
   } else if (given && t.series && (D.SERIES[t.series].reserve || []).length && !reservedNumberOk_(t.series, given, me)) {

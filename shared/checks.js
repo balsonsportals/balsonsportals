@@ -123,6 +123,27 @@
     return bad;
   }
 
+  /** none: no certificate needed. missing: needed, but no date is known. */
+  function certState(tool) {
+    if (!tool.certRequired) return 'none';
+    if (!tool.certDueDate) return 'missing';
+    const days = (Date.parse(tool.certDueDate) - Date.parse(todayIndia())) / 86400000;
+    return days < 0 ? 'expired' : days <= 30 ? 'soon' : 'valid';
+  }
+  /** Why this tool cannot be issued to this worker, or '' when it can. */
+  function issueProblem(tool, worker, qty) {
+    if (tool.status !== 'Active') return tool.itemId + ' is not in use.';
+    if (tool.qty === TBD) return tool.itemId + ' has no confirmed count (TBD). Confirm the count before it is issued.';
+    if (certState(tool) === 'expired') return 'The certificate of ' + tool.itemId + ' has expired. It cannot be issued.';
+    if (worker.status !== 'Active') return worker.name + ' is ' + String(worker.status).toLowerCase() + ' in the HR list. Only an active worker can receive a tool.';
+    if (!(qty > 0)) return 'Quantity must be more than 0.';
+    if (qty > tool.qty) return 'Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock.';
+    if (qty % 1 !== 0 && DECIMAL_UNITS.indexOf(tool.uom) === -1) return 'Quantity can have decimals only for ' + DECIMAL_UNITS.join(', ') + '.';
+    return '';
+  }
+  /** What is still to come back on one line of a challan. */
+  function pending(line) { return Math.round(((line.qty || 0) - (line.receivedBack || 0)) * 1000) / 1000; }
+
   function mask(value) {
     const s = String(value || '');
     return s ? '\u2022\u2022\u2022\u2022' + (s.length > 4 ? s.slice(-4) : '') : '';
@@ -134,7 +155,7 @@
     return '';
   }
 
-  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk };
+  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, issueProblem: issueProblem, pending: pending };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);
