@@ -43,6 +43,7 @@
     month: [function (s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s); }, 'must be a month such as 2027-01'],
     notFuture: [function (s) { return s <= todayIndia(); }, 'cannot be in the future'],
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
+    percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
     vehicle: [function () { return true; }, '']              // an unusual number is allowed after a warning, see vehicleWarning
   };
@@ -111,7 +112,9 @@
     const bad = {};
     D.TABLES[table].fields.forEach(function (c) {
       if (changed && changed.indexOf(c.name) === -1 && record[c.name] !== '' && record[c.name] !== undefined) return;
-      const p = problem(c, record[c.name]);
+      let p = problem(c, record[c.name]);
+      // Approved leave, weekly offs and holidays can be written into the muster before their days come.
+      if (p && table === 'Attendance' && c.name === 'date' && ['L', 'WO', 'PH'].indexOf(record.mark) !== -1 && isDate(record.date)) p = '';
       if (p) bad[c.name] = p;
     });
     ORDER.forEach(function (o) {

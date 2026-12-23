@@ -1,7 +1,7 @@
 // ===========================================================================
 // PART 1. Functions that you run by hand in the Apps Script editor
 // ===========================================================================
-const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS;
+const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS, Y = BALSONS_PAYROLL;
 const ZONE = 'Asia/Kolkata';
 const IS_TEST = ENVIRONMENT !== 'LIVE';
 const TAG = IS_TEST ? ' (TEST)' : '';
@@ -47,6 +47,8 @@ function setupFreshEnvironment() {
     step('4. Write and read check in Google Sheets', sheetSelfTest_);
     step('5. Starting settings', function () { return startingSettings_(made); });
     if (IS_TEST) step('5. Invented sample records (TEST only)', function () { return sampleRecords_(made); });
+    step('5. Check codes of the ID cards', function () { return cardCodes_() + ' added'; });
+    step('5. Version of the databases', function () { setProp_('SCHEMA', D.VERSION); return D.VERSION; });
     step('6. Daily jobs', function () {
       dailyJob_('dailyBackup', 1, made);
       dailyJob_('dailyDigest', 7, made);
@@ -114,6 +116,7 @@ function restoreOneBackup() {
       lines.push((ok ? 'PASS' : 'FAIL') + ' | ' + t + ' | in the backup ' + (noted.counts ? noted.counts[t] : '?') + ', restored ' + n);
     });
     if (!good) { copy.setTrashed(true); return 'RESTORE STOPPED. The database in use was not changed.\n' + lines.join('\n'); }
+    tablesOf_(db).forEach(function (t) { ensureTable_(book, t); });      // a backup of an older version gets the newer columns
     old.setName('Before restore ' + indiaTime_() + ' ' + DB_NAME[db]);
     setProp_('DB_' + db, copy.getId());
     BOOKS_ = {}; SHEETS_ = {};
@@ -138,7 +141,10 @@ function restoreOneBackup() {
 // ---------------------------------------------------------------------------
 // Daily jobs. They also run from the Admin portal.
 // ---------------------------------------------------------------------------
-function dailyBackup() { return job_('Backup', backupAll_); }
+function dailyBackup() {
+  try { job_('Old registrations', eraseOld_); } catch (err) { /* noted as a failed job; the backup is made all the same */ }
+  return job_('Backup', backupAll_);
+}
 function dailyDigest() { return job_('Digest', digest_); }
 
 function job_(name, fn) {
@@ -290,6 +296,20 @@ function ensureDatabase_(db, made) {
   book.getSheets().forEach(function (s) { if (names.indexOf(s.getName()) === -1 && s.getLastRow() === 0) book.deleteSheet(s); });
   return names.length;
 }
+/** After an update of this script the databases get their new tables and columns at the first request, before anything is read or written. */
+function upgrade_() {
+  if (prop_('SCHEMA') === D.VERSION || !D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); })) return;
+  withLock_(function () {
+    if (prop_('SCHEMA') === D.VERSION) return;
+    D.DEPARTMENTS.forEach(function (db) { ensureDatabase_(db, []); });
+    SpreadsheetApp.flush();
+    const samples = IS_TEST ? sampleRecords_([]) : '', cards = cardCodes_();
+    setProp_('SCHEMA', D.VERSION);
+    audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (samples ? ', ' + samples : ''));
+  });
+}
+/** Gives a check code to every worker who has none yet. */
+function cardCodes_() { return storeMany_('Employees', rows_('Employees').filter(function (e) { return !e.cardCode; }).map(function (e) { return { rec: e, data: { cardCode: cardCode_(e.recordId) } }; }), 'card-codes-' + D.VERSION, SYSTEM_, 'Check code for the ID card').length; }
 /** Adds a missing table or a missing new column at the end. A heading that was changed by hand is an error, because values would land in the wrong column. */
 function ensureTable_(book, table) {
   const heads = D.columns(table).map(function (c) { return c.heading; });
@@ -345,6 +365,8 @@ function newSetupCode_() {
   return code;
 }
 
+/** Figures for trying the payroll in TEST. LIVE starts with an empty rate table. */
+const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2 };
 /** A few invented records, so that TEST has something to show. LIVE never gets them. */
 function sampleRecords_(made) {
   const day = function (n) { return new Date(Date.parse(C.todayIndia() + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); };
@@ -357,8 +379,10 @@ function sampleRecords_(made) {
     ['Compliance', { empId: 'BHLS-OR-D-001', type: 'Medical', status: 'Verified', issue: day(-370), expiry: day(-5) }],
     ['Tools', { itemId: 'SAMPLE-001', category: 'Sample', name: 'Sample chain block', uom: 'EA', qty: 4, minPar: 5, certRequired: true, certDueDate: day(6), status: 'Active' }],
     ['Tools', { itemId: 'SAMPLE-002', category: 'Sample', name: 'Sample item without a count', uom: 'EA', qty: C.TBD, status: 'Active' }],
-    ['Visitors', { name: 'Sample Visitor', company: 'Sample Company', host: 'Sample Engineer', purpose: 'Site visit', timeIn: now_(), status: 'Inside' }]
-  ];
+    ['Visitors', { name: 'Sample Visitor', company: 'Sample Company', host: 'Sample Engineer', purpose: 'Site visit', timeIn: now_(), status: 'Inside' }],
+    ['Work_Order_Rates', { workOrderId: 'WO-001', trade: 'Rigger', rate: 900, otRate: 110, startDate: day(-30) }],
+    ['Employees', { category: 'Contract', name: 'Sample Helper', trade: 'Rigger', dept: 'Rigging & Crane', status: 'Active', joinDate: day(-20), contractorId: 'CON-001', workOrderId: 'WO-001', dailyRate: C.TBD }]
+  ].concat(Object.keys(SAMPLE_RATES).map(function (k) { return ['Rate_Table', { name: D.RATES[k], value: SAMPLE_RATES[k], startDate: '2026-01-01', source: 'TEST ONLY. Figure of the older portal, not checked by an accountant', confirmedBy: 'Sample for TEST', status: 'Confirmed' }]; }));
   let n = 0;
   list.forEach(function (x, i) {
     const code = 'sample-' + (i + 1);

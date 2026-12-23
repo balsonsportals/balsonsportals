@@ -110,9 +110,18 @@ test('R-AC-10 offline unlock: time limit, clock turned back, and 10 wrong PINs',
   await d.ctx.close();
 });
 
+test('R-AC-08 Lock in one tab also ends the session of another seat in a second tab, on the server too', async () => {
+  const g = readyGoogle(), d = await device(g), a = await d.page(), b = await d.page(), open_ = seat => g.table('Audit_Log').filter(x => x.action === 'SIGN_OUT' && x.seat === seat).length;   // both sign-in pages are open before anyone signs in
+  await signIn(a, g, 'gate'); await open(a); await signIn(b, g, 'store'); await open(b);
+  const token = await b.evaluate(() => window.BALSONS.session.me().token); assert.ok(g.post({ action: 'changes', token, since: {}, epochs: {} }).ok);
+  await a.click('#bp-lock'); await a.waitForSelector('#in-pin'); await b.waitForSelector('#in-pin');
+  for (let i = 0; i < 100 && !(open_('gate') && open_('store')); i++) await a.waitForTimeout(40);
+  assert.deepEqual([open_('gate'), open_('store')], [1, 1]); assert.equal(g.post({ action: 'changes', token, since: {}, epochs: {} }).code, 'SIGN_IN_REQUIRED'); assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
 test('R-OF-06, R-GT-07 nothing readable is left in the storage of the device', async () => {
   const g = readyGoogle(), d = await device(g), p = await d.page();
-  await signIn(p, g, 'hr'); await open(p); await p.waitForFunction(() => window.BALSONS.records.list('Employees').length === 3);
+  await signIn(p, g, 'hr'); await open(p); await p.waitForFunction(n => window.BALSONS.records.list('Employees').length === n, g.table('Employees').length);
   await p.click('#bp-lock'); await p.waitForSelector('#in-pin');
   const dump = await p.evaluate(async () => {
     const S = window.BALSONS.storage, dec = new TextDecoder(), flat = v => v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? dec.decode(v) : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => k + ':' + flat(x)).join() : String(v);

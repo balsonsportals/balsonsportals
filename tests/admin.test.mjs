@@ -51,7 +51,7 @@ test('R-AC-02, R-AC-05 first run opens the Seats screen, and each new seat signs
   for (const seat of ['hr', 'gate', 'store']) {
     const e = await W.device(browser, g, main.base), q = await e.page(); await signIn(q, g, seat, first[seat]); await q.waitForSelector('#in-old');
     await q.fill('#in-old', first[seat]); await q.fill('#in-pin', own[seat]); await q.fill('#in-pin2', own[seat]); await q.click('#bp-gate [type=submit]'); await open(q);
-    assert.match(q.url(), /check\.html$/, 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
+    assert.match(q.url(), seat === 'hr' ? /hr\.html$/ : /check\.html$/, 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
   }
   await d.ctx.close();
 });
@@ -70,7 +70,7 @@ test('ADM-01, ADM-02, ADM-04 keypad, dots, wrong PIN, name on duty and Lock', as
 test('ADM-06 to ADM-11, DOS-01 command centre: true figures, TBD apart, cards, tools, health, rules and events', async () => {
   const a = await admin(), { p, g } = a; await p.waitForSelector('#k-events li');
   const tile = n => p.locator('#k-tiles .ad-tile').nth(n).innerText();
-  assert.match(await tile(0), /Active workforce\s+2\b/); assert.match(await tile(1), /Open challans\s+0\b/); assert.match(await tile(2), /Store stock, all units\s+4\b[^]*1 items counted, 1 TBD/); assert.match(await tile(3), /Vault documents\s+0\b/);
+  assert.match(await tile(0), /Active workforce\s+3\b/); assert.match(await tile(1), /Open challans\s+0\b/); assert.match(await tile(2), /Store stock, all units\s+4\b[^]*1 items counted, 1 TBD/); assert.match(await tile(3), /Vault documents\s+0\b/);
   assert.match(await p.textContent('#k-time'), /read from the server on/); assert.equal(await p.locator('#k-launch a[href^="https://drive.google.com/"]').count(), 3);
   assert.match(await p.innerText('#k-health'), /Main Gate[^]*Last backup[^]*Google storage/); assert.equal(await p.locator('#k-events li').count(), 8); assert.match(await p.innerText('#k-events'), /Test Admin/);
   assert.match(await p.innerText('#k-rules'), /HR\s+Employees\s+Main Gate\s+Employee ID, Name, Department, Status/); assert.doesNotMatch(await p.innerText('#k-rules'), /Aadhaar|Basic|Bank/);
@@ -95,7 +95,7 @@ test('ADM-23, ADM-24, ADM-26, R-SH-02 register, edit in a window, private detail
 test('ADM-23, R-HR-12 a contract worker needs a contractor, and Hold Exit asks for the reason', async () => {
   const a = await admin({}, g => seed(g, 'store', HELMET, ['Loans', { itemId: 'SP-001', qty: 1, empId: 'BHLS-OR-D-001', issued: new Date().toISOString() }])), { p, g } = a; await a.go('hr');
   await a.fill('#hr-form', { category: 'Contract', name: 'Contract Example' }); assert.ok(await p.isHidden('#f-account')); await p.click('#hr-form [type=submit]'); await p.waitForFunction(() => /Choose the contractor/.test(document.querySelector('#hr-form .bp-msg').textContent));
-  await a.fill('#hr-form', { contractorId: 'CON-001' }); assert.match(await a.says(() => p.click('#hr-form [type=submit]'), /was saved/), /BHLS-OR-C-002/);
+  await a.fill('#hr-form', { contractorId: 'CON-001' }); assert.match(await a.says(() => p.click('#hr-form [type=submit]'), /was saved/), /BHLS-OR-C-003/);
   await a.row('#hr-list', 'BHLS-OR-D-001').locator('text=Edit').click(); await p.selectOption('#w-status', 'Exited'); await p.fill('#w-exitDate', day(0)); await p.click('.bp-win [type=submit]'); await p.waitForSelector('#w-reason:visible'); assert.match(await p.textContent('#w-reason-box'), /tools on loan/);
   await p.fill('#w-reason', 'Tool lost, recovered from wages'); await a.save(/was saved/); assert.equal(g.table('Employees').find(x => x.empId === 'BHLS-OR-D-001').status, 'Exited'); await a.end();
 });
@@ -150,9 +150,11 @@ test('ADM-33 to ADM-37, R-ST-02 Store: add, edit in the row, issue, accept Gate 
 
 test('NEW-33, NEW-34, NEW-35 approvals and the rate table', async () => {
   const a = await admin({}, g => { const put = (t, d) => g.run(`insert_('${t}', ${JSON.stringify(d)}, '${code()}', SYSTEM_)`); put('Pay_Runs', { month: '2026-11', category: 'Monthly', status: 'Submitted', workers: 3, totalNet: 90000 }); put('Contract_Bills', { workOrderId: 'WO-001', contractorId: 'CON-001', period: '2026-11', amount: 1000, status: 'Checked' }); }), { p, g } = a;
-  await p.waitForSelector('#k-do >> text=2 waiting for your approval'); await p.click('#k-do >> text=2 waiting'); await p.waitForSelector('#v-approvals'); await p.click('#ap-pay >> text=Approve and lock'); await a.save(/is approved/); assert.equal(g.table('Pay_Runs')[0].status, 'Approved');
+  await p.waitForSelector('#k-do >> text=2 waiting for your approval'); await p.click('#k-do >> text=2 waiting'); await p.waitForSelector('#v-approvals'); await p.waitForFunction(() => /Sync now[^]*Last exchange/.test(document.querySelector('#v-approvals').innerText)); await p.click('#ap-pay >> text=Approve and lock'); assert.match(await a.win().innerText(), /Approve the monthly payroll of November 2026/); await a.save(/is approved/); assert.equal(g.table('Pay_Runs')[0].status, 'Approved');
+  await p.click('#ap-pay >> text=Details'); assert.match(await a.win().innerText(), /Workers paid\s+3[^]*90,000/); await p.click('.bp-win header button'); await p.click('#ap-bill >> text=Details'); assert.match(await a.win().innerText(), /To be paid/); await p.click('.bp-win header button');
+  await p.click('#ap-pay >> text=Open again'); await p.fill('#w-why', 'Release a held worker'); await a.save(/open for HR again/); assert.equal(g.table('Pay_Runs')[0].status, 'Returned');
   await p.click('#ap-bill >> text=Return'); await p.fill('#w-why', 'Man-days are wrong'); await a.save(/returned to HR/); assert.equal(g.table('Contract_Bills')[0].status, 'Returned');
-  await a.go('rates'); await p.click('#rt-add'); await p.fill('#w-name', 'Test rate'); await p.fill('#w-value', '12'); await p.fill('#w-startDate', '2026-04-01'); await a.save(/was saved/); assert.equal(g.table('Rate_Table')[0].status, 'Draft'); await a.end();
+  await a.go('rates'); await p.click('#rt-add'); await p.fill('#w-name', 'Test rate'); await p.fill('#w-value', '12'); await p.fill('#w-startDate', '2026-04-01'); await a.save(/was saved/); assert.equal(last(g, 'Rate_Table').status, 'Draft'); await a.end();
 });
 
 test('ADM-15, ADM-19 to ADM-21 vault: add, filter, edit in the row, archive with a reason, and test', async () => {
@@ -191,7 +193,7 @@ test('ADM-03, ADM-09, ADM-12, ADM-13, NEW-36 system: idle time, backup, connecti
 test('DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and Expiry Radar', async () => {
   const a = await admin({}, g => seed(g, 'gate', ['Vehicles', { vehicle: 'OD02ZT4455', timeIn: new Date().toISOString() }])), { p, g } = a;
   await p.fill('#find', 'BHLS-OR-D-001'); await p.waitForSelector('#hits button'); assert.match(await p.textContent('#hits button >> nth=0'), /BHLS-OR-D-001/); await p.fill('#find', 'zt4455'); await p.waitForFunction(() => /Vehicle/.test(document.querySelector('#hits').textContent)); await p.keyboard.press('Escape'); assert.ok(await p.isHidden('#hits'));
-  await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(3 + 1 + 2 + 0 + 4)); assert.equal(await count('tbd'), '1');
+  await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(4 + 1 + 2 + 0 + 4)); assert.equal(await count('tbd'), '1');
   await p.click('#do-chips [data-k=tbd]'); const tbd = await p.innerText('#do-list'); assert.match(tbd, /SAMPLE-002[^]*TBD/); assert.doesNotMatch(tbd, /No stock/); await p.click('#do-chips [data-k=Employees]'); await a.row('#do-list', 'BHLS-OR-D-001').locator('button').click(); await p.waitForSelector('#do-print');
   const n = () => g.table('Audit_Log').filter(x => /PRIVATE/.test(x.action)).length, had = n(); await p.click('#do-reveal'); await p.waitForFunction(() => !document.querySelector('#do-reveal')); assert.equal(n(), had + 1); await p.click('#do-print'); assert.match(await a.paper(), /360° DOSSIER[^]*Reference DOS-BHLS-OR-D-001Printed|360° DOSSIER[^]*Reference DOS-BHLS-OR-D-001\s+Printed/i);
   const [f] = await Promise.all([p.waitForEvent('download'), p.click('#do-csv')]); assert.match(readFileSync(await f.path(), 'utf8'), /BHLS-OR-D-001/);
@@ -199,7 +201,9 @@ test('DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and
 });
 
 test('Before the Google script is updated, the Admin Portal says so and still opens', async () => {
-  const a = await admin({}, g => g.run("D.VERSION = '2027.2';")), { p } = a; assert.match(await p.innerText('#old'), /Google script is older than this page/); for (const v of VIEWS) await a.go(v); await a.end();
+  const a = await admin({}, g => g.run("D.VERSION = '2027.2';")), { p } = a; assert.match(await p.innerText('#old'), /Google script is older than this page/); for (const v of VIEWS) await a.go(v);
+  // after the update a reload is enough, without a new sign-in
+  const newest = await p.evaluate(() => window.BALSONS_DICTIONARY.VERSION); a.g.run(`D.VERSION = '${newest}';`); await p.reload(); await p.waitForSelector('#bp-bar'); await p.waitForFunction(() => document.querySelector('#old').hidden && window.BALSONS.session.me().config.gateway === window.BALSONS_DICTIONARY.VERSION); await a.end();
 });
 
 test('R-SH-11 tag-like text stays text on every screen and on paper', async () => {

@@ -57,7 +57,6 @@ test('R-HO-02, R-HO-03 the release checks stop a deliberate fault of every kind'
 });
 test('The repository itself passes every release check', () => { assert.deepEqual(runAll(), []); });
 test('R-AC-03 the gateway file holds no PIN, ID or key', () => {
-  const text = buildGateway('LIVE', 'owner@example.com');
-  assert.deepEqual(scanText('gateway.gs', text), []);
-  assert.ok(text.length < 400000);
+  const parts = buildGateway('LIVE', 'owner@example.com'); assert.deepEqual(parts.map(p => p.name), ['Code', 'Part2', 'Part3']);
+  parts.forEach((p, i) => { assert.deepEqual(scanText('gateway.gs', p.text), []); assert.ok(p.text.length <= 95000, 'a phone can copy it in one go'); assert.ok(p.text.endsWith(`// END OF PART ${i + 1} OF 3\n`)); });
 });

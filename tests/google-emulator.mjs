@@ -62,13 +62,14 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
       getSharingAccess: () => f.sharing, getEditors: () => [], getViewers: () => [], createFolder: n => makeFolder(n, f),
       getFoldersByName: n => iter(Object.values(g.folders).filter(x => x.parent === f && x.name === n && !x.trashed)),
+      getFolders: () => iter(Object.values(g.folders).filter(x => x.parent === f && !x.trashed)),
       getFilesByName: n => iter(Object.values(g.files).filter(x => x.parent === f && x.name === n && !x.trashed)),
       getFiles: () => iter(Object.values(g.files).filter(x => x.parent === f && !x.trashed)),
       createFile: blob => makeFile(blob.name, f, { bytes: blob.bytes, type: blob.type }) };
     g.folders[f.id] = f; return f;
   };
   const makeFile = (name, parent, body) => {
-    const f = { id: newId('file'), name, parent, trashed: false, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
+    const f = { id: newId('file'), name, parent, trashed: false, made: new Date(), getDateCreated: () => f.made, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
       getParents: () => iter([f.parent]), moveTo(p) { f.parent = p; }, getMimeType: () => f.type, getSize: () => (f.bytes || []).length, setDescription(d) { f.description = d; }, getDescription: () => f.description,
       getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes }),
       makeCopy: (n, p) => makeFile(n, p, f.sheets ? { sheets: f.sheets.map(s => s.clone()) } : { bytes: f.bytes, type: f.type }) };
@@ -112,7 +113,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
   g.context = vm.createContext(sandbox);
-  vm.runInContext(buildGateway(environment, OWNER, LETTERHEAD), g.context, { filename: 'gateway.gs' });
+  buildGateway(environment, OWNER, LETTERHEAD).forEach(p => vm.runInContext(p.text, g.context, { filename: p.name + '.gs' }));   // one after the other, as Google does
   if (openTables) vm.runInContext(`OPEN_TABLES.length = 0; OPEN_TABLES.push(...${JSON.stringify(openTables)});`, g.context);
   g.run = code => { vm.runInContext('PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};', g.context); try { return vm.runInContext(code, g.context); } finally { g.locked = false; } };
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };

@@ -37,7 +37,7 @@ test('R-CL-02 a second run creates nothing, and keeps the data', () => {
 });
 
 test('R-CL-02 a run that is stopped anywhere continues without a second copy', () => {
-  for (const stop of [1, 9, 23, 41, 60, 70, 80, 95]) {
+  for (const stop of [1, 9, 23, 41, 60, 70, 80, 95, 110, 130, 150]) {
     const g = createGoogle();
     g.failAfterWrites = stop;
     try { g.run('setupFreshEnvironment()'); } catch { /* stopped by Google */ }
@@ -46,7 +46,7 @@ test('R-CL-02 a run that is stopped anywhere continues without a second copy', (
     const books = Object.values(g.files).filter(f => f.sheets && !f.trashed);
     assert.equal(books.length, 4, 'stopped after ' + stop);
     assert.equal(new Set(g.table('Employees').map(r => r.recordId)).size, g.table('Employees').length);
-    assert.equal(g.table('Employees').length, 3);
+    assert.equal(g.table('Employees').length, 4); assert.ok(g.table('Employees').every(e => e.cardCode));
   }
 });
 
@@ -442,8 +442,11 @@ test('R-AD-05 a failed job is noted, logged and shown to Admin', () => {
   g.run("backupAll_ = function () { throw new Error('Drive is full'); }");
   assert.throws(() => g.run('dailyBackup()'));
   const h = g.as('admin', 'health');
-  assert.deepEqual(h.jobs.map(j => [j.job, j.result, j.detail]), [['Backup', 'FAILED', 'Drive is full']]);
+  assert.deepEqual(h.jobs.map(j => [j.job, j.result, j.detail]), [['Old registrations', 'OK', '0 registrations erased, 0 loose files moved to the bin'], ['Backup', 'FAILED', 'Drive is full']]);
   assert.ok(g.table('Audit_Log').some(a => a.action === 'JOB_FAILED'));
+  // erasing old registrations can fail without stopping the backup
+  const k = readyGoogle(); k.run("eraseOld_ = function () { throw new Error('No folder'); }"); k.run('dailyBackup()');
+  assert.deepEqual(k.as('admin', 'health').jobs.map(j => [j.job, j.result]), [['Old registrations', 'FAILED'], ['Backup', 'OK']]);
 });
 
 test('R-CL-04 files stay private, are checked by content, and open only for their department', () => {

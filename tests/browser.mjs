@@ -22,7 +22,7 @@ export async function device(browser, g, address, options = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options }), d = { ctx, online: true, dropReplies: 0, errors: [], outside: [], sent: 0 };
   await ctx.route(/^https?:\/\/(?!localhost)/, async r => {
     if (r.request().url() !== GATEWAY) { d.outside.push(r.request().url()); return r.abort(); }
-    if (d.hold) { const wait = d.hold; d.hold = null; await wait; return r.abort(); }
+    if (d.hold && /"action":"save"/.test(r.request().postData())) { const wait = d.hold; d.hold = null; await wait; return r.abort(); }
     if (!d.online) return r.abort();
     d.sent++;
     const reply = g.post(r.request().postData());

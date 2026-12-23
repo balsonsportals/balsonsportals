@@ -18,7 +18,8 @@
     for (const q of queue.filter(x => x.seat === mine)) {
       try { waiting.push(Object.assign(await S.unseal(q.box), { n: q.n, code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '' })); } catch (e) { unreadable++; }
     }
-    lastSync = (await S.get('since:' + mine) || {}).at || 0;
+    const kept = await S.get('since:' + mine) || {};
+    lastSync = kept.at || 0; B.records.openTools = kept.openTools || {};
     changed();
   }
   function put(table, rec) { (tables[table] = tables[table] || new Map()).set(rec.recordId, rec); }
@@ -183,16 +184,25 @@
   }
 
   // ---- Receiving
+  /** Keeps records that came with another answer of the gateway, for example the lines of a submitted pay run. An older copy never replaces a newer one. */
+  async function take(rows) {
+    if (!X.me()) return;
+    const mine = seat(), fresh = (rows || []).filter(([t, r]) => { const h = tables[t] && tables[t].get(r.recordId); return !h || (h.version || 0) <= (r.version || 0); }), boxes = await Promise.all(fresh.map(async ([t, r]) => [t, r.recordId, await S.seal(r)]));
+    await S.tx('records', 'readwrite', s => { boxes.forEach(([t, id, box]) => s.put({ table: t, box: box }, [mine, t, id])); });
+    fresh.forEach(([t, r]) => put(t, r));
+    changed();
+  }
   async function receive() {
     if (!X.connected()) return;
     const mine = seat(), kept = await S.get('since:' + mine) || { since: {}, epochs: {} };
     let r;
     do {
-      r = await X.call('changes', { since: kept.since, epochs: kept.epochs, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
+      r = await X.call('changes', { since: kept.since, epochs: kept.epochs, toolsRev: kept.toolsRev, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
       if (!X.me() || seat() !== mine) return;
       const boxes = await Promise.all(r.rows.map(async ([t, rec]) => [t, rec.recordId, await S.seal(rec)]));
       const old = Object.keys(D.TABLES).filter(t => r.reset.includes(D.TABLES[t].db));
       kept.since = r.since; kept.epochs = r.epochs; kept.at = X.now();
+      if (r.openTools) { kept.openTools = r.openTools; kept.toolsRev = r.toolsRev; }
       await S.tx(['records', 'kv'], 'readwrite', (recs, kv) => {
         old.forEach(t => recs.delete(IDBKeyRange.bound([mine, t], [mine, t, []])));
         boxes.forEach(([t, id, box]) => recs.put({ table: t, box: box }, [mine, t, id]));
@@ -202,7 +212,7 @@
       r.rows.forEach(([t, rec]) => put(t, rec));
     } while (r.more);
     lastSync = kept.at;
-    B.records.clashCount = r.clashes;
+    B.records.clashCount = r.clashes; B.records.openTools = kept.openTools || {};
     X.setIdle(r.idleMinutes);
     changed();
   }
@@ -250,5 +260,5 @@
     return S.tx('kv', 'readwrite', s => new Promise(ok => { s.get(key).onsuccess = ev => { const l = ev.target.result || [], n = l.shift() || ''; s.put(l, key); ok(n); }; }));
   }
 
-  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, clashCount: 0 };
+  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, clashCount: 0, openTools: {} };
 })(self);

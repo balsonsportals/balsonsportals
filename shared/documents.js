@@ -26,12 +26,15 @@
     return 'Rupees ' + (out + three(num)).trim().replace(/\s+/g, ' ') + ' Only';
   }
 
+  /** What the QR code of the card holds: the public check page with the ID and the check code of the card. */
+  const cardLink = e => e.cardCode ? new URL('hr-verify.html?c=' + e.empId + '.' + e.cardCode, location.href).href : B.qr.text('worker', e.empId);
+
   // ---------------------------------------------------------------- ID card, 62 x 96 mm, front and back with fold line and crop marks
-  /** e: the worker with the opened private details. certs: the Compliance records of this worker. */
-  function idCard(e, certs) {
-    const L = letterhead(), pillBg = { Daily: '#D97706', Contract: '#6D4AA8' }[e.category] || '#0396AF', qr = B.qr.image(B.qr.text('worker', e.empId), 200);
+  /** e: the worker. certs: the Compliance records of this worker. photo: a picture, or nothing. */
+  function idCard(e, certs, photo) {
+    const L = letterhead(), pillBg = { Daily: '#D97706', Contract: '#6D4AA8' }[e.category] || '#0396AF', qr = B.qr.image(cardLink(e), 200);
     const issueDt = dmy(C.todayIndia()), validDt = '31 Dec ' + (Number(C.todayIndia().slice(0, 4)) + 1);
-    const photoHtml = '<svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.5" style="width:34px;height:34px;opacity:0.65;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg><div style="font-size:5.5pt;font-weight:700;color:#64748b;margin-top:1mm;">PHOTO</div>';
+    const photoHtml = photo ? '<img src="' + esc(photo) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">' : '<svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.5" style="width:34px;height:34px;opacity:0.65;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg><div style="font-size:5.5pt;font-weight:700;color:#64748b;margin-top:1mm;">PHOTO</div>';
 const front = `<div style="width:62mm;height:96mm;background:#fff;border:0.35mm solid #94a3b8;border-radius:3mm;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden;">
 <div style="position:relative;background:linear-gradient(135deg,#003B47 0%,#016d80 58%,#0396AF 100%);padding:3.2mm 3mm 2.8mm;text-align:center;color:#fff;border-radius:2.6mm 2.6mm 0 0;border-bottom:1.2mm solid #E74445;">
 <div style="width:11mm;height:2mm;border-radius:99px;background:rgba(255,255,255,0.94);margin:0 auto 2mm;border:0.25mm solid rgba(0,59,71,0.22);"></div>
@@ -265,7 +268,7 @@ Client seal
     const total = list => list.some(x => typeof x[1] !== 'number') ? null : list.reduce((n, x) => n + x[1], 0);
     const sheet = (head, right, list, foot) => '<table class="slip"><thead><tr><th>' + head + '</th><th>' + right + '</th></tr></thead><tbody>' + list.map(x => '<tr><td>' + esc(x[0]) + '</td><td>' + amount(x[1]) + '</td></tr>').join('') + '</tbody><tfoot><tr><td>' + foot + '</td><td>' + amount(total(list)) + '</td></tr></tfoot></table>';
     const meta = [['Worker Name', w.name, 'Employee No.', w.empId], ['Site', w.site || L.site, 'Date of Joining', w.joinDate ? dmy(w.joinDate) : '—'], ['Wage Period', label || '—', 'Mobile', w.phone ? String(w.phone).slice(0, 2) + 'xxxxxx' + String(w.phone).slice(-2) : '—']];
-    const html = '<div class="slip-page">' + (s.specimen ? '<div class="specimen">PREVIEW, NOT A PAYSLIP</div>' : '') +
+    const html = '<div class="slip-page">' + (s.specimen ? '<div class="specimen">' + esc(s.specimen === true ? 'PREVIEW, NOT A PAYSLIP' : s.specimen) + '</div>' : '') +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:8px"><div><img src="icons/logo.png" style="height:50px;width:auto;display:block" alt="BALSONS"><div style="font-size:10.5px;font-weight:900;letter-spacing:.08em;color:#E74445;text-align:center;width:146px;margin-top:2px">HEAVY LIFT &amp; SHIFT</div></div>' +
       '<div style="text-align:right;font-size:9px;line-height:1.45;color:#334155"><strong>Reg. Off:</strong> ' + L.address.map(esc).join('<br>') + '<br><strong>Ph:</strong> ' + esc(L.phones) + '<br><strong>Email :</strong> ' + esc(L.email) + '<br><strong>Website:</strong> ' + esc(L.website) + '</div></div>' +
       '<div style="display:grid;grid-template-columns:60% 39.2%;justify-content:space-between;margin-bottom:12px"><div style="height:4px;background:#0396AF;border-radius:2px"></div><div style="height:4px;background:#E74445;border-radius:2px"></div></div>' +
@@ -296,6 +299,21 @@ Client seal
       note: 'This preview shows the layout and the pay items in the HR record. Attendance, deductions and net pay are added when the payroll month is calculated and approved.' });
   }
 
+  const monthName = m => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  /** The slip of one month. p = { slipNo, month, final, days, earnings, deductions, employer, net, opening, advances, paid, closing }. Until Admin has approved the month, a mark across the slip says so. */
+  function paySlip(w, p) {
+    const d = p.days, daily = w.category === 'Daily', earnings = p.earnings.slice(), deductions = p.deductions.slice();
+    if (daily && p.opening) earnings.push(['Balance brought forward from last month', p.opening]);
+    return slip(w, { slipNo: p.slipNo || 'DRAFT-' + p.month + '-' + w.empId, month: p.month, specimen: p.final ? '' : 'DRAFT, NOT YET APPROVED', net: p.net,
+      stats: daily ? [['DAYS WORKED', d.worked], ['PAID HOLIDAYS', d.holiday], ['ABSENT', d.absent]].concat(d.overtime ? [['OVERTIME HOURS', d.overtime]] : []) : [['DAYS IN MONTH', d.month], ['PAID DAYS', d.paid], ['LOSS OF PAY DAYS', d.lossOfPay], ['WEEKLY OFFS', d.weekOff], ['HOLIDAYS', d.holiday]].concat(d.leave ? [['LEAVE', d.leave]] : []),
+      earnings: earnings, deductions: deductions, employer: p.employer, advances: p.advances,
+      note: daily ? 'Daily cash advances shown in D1\u2013D31 above are deducted in full from this wage period. PF and ESIC are not deducted for daily-wage employees.' + (p.paid ? ' Paid during the month: \u20b9 ' + money(p.paid) + '. Still to be paid: \u20b9 ' + money(p.closing) + '.' : '') : '' });
+  }
+  /** Several documents in one print, each on its own page. each: how many stand on one page. */
+  function several(list, title, each) {
+    return Object.assign({}, list[0], { title: title, reference: list.length === 1 ? list[0].reference : list.length + '-' + C.todayIndia(), html: list.map((d, i) => '<div style="' + (i % (each || 1) === (each || 1) - 1 && i < list.length - 1 ? 'break-after:page' : '') + '">' + d.html + '</div>').join('') });
+  }
+
   // ---------------------------------------------------------------- Reports and labels
   const HEAD = (title, sub) => '<div class="rep-head"><img src="icons/logo.png" alt="BALSONS"><div><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></div></div>';
   const REPORT_CSS = '.rep-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid #003B47;padding-bottom:6px;margin-bottom:10px}.rep-head img{height:34px}.rep-head div{text-align:right}.rep-head b{display:block;font-size:14px;font-weight:900;color:#003B47;text-transform:uppercase}.rep-head span{font-size:10px;color:#475569}.rep-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;font-size:10px}.rep-tiles div{border:1px solid #cbd5e1;padding:6px;border-radius:4px}h4{font-size:11px;font-weight:800;margin:10px 0 4px}.rep{font-size:9px}.rep th{background:#f1f5f9}.rep td,.rep th{border:1px solid #cbd5e1;padding:3px}.rep tr{break-inside:avoid}thead{display:table-header-group}';
@@ -322,12 +340,20 @@ Client seal
       html: HEAD(o.title, o.sub || '') + o.sections.map(([h, x]) => '<h4>' + esc(h) + '</h4>' + (Array.isArray(x) ? '<div class="kv">' + x.map(p => '<div><span>' + esc(p[0]) + '</span><b>' + esc(p[1] === '' || p[1] === undefined ? '—' : p[1]) + '</b></div>').join('') + '</div>' : table(x.heads, x.rows, x.none || 'None'))).join('') };
   }
 
+  /** One page with the identity and the certificates of a worker. full: the Aadhaar and PAN numbers are printed in full. */
+  function dossier(w, certs, o) {
+    const id = v => !v ? '\u2014' : o.full ? v : 'XXXX XXXX ' + String(v).slice(-4), c = (type, name) => { const x = certs.filter(k => k.type === type); return (x.length ? x : [{}]).map(k => [name, k.status === 'Verified' && k.expiry && k.expiry < C.todayIndia() ? 'Expired' : k.result || k.status || 'No record', k.reference || '\u2014', dmy(k.issue), dmy(k.expiry)]); };
+    return { css: REPORT_CSS + '.who{display:flex;gap:16px;align-items:center;margin-bottom:12px;font-size:12px;line-height:1.7}.who img{width:72px;height:84px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1}.rep{font-size:11px}.rep td,.rep th{padding:7px}', reference: 'DOS-' + w.empId, title: 'Compliance dossier',
+      html: HEAD('Employee Compliance & Verification Dossier', w.empId + ' \u00b7 ' + (CATEGORY[w.category] || w.category)) + '<div class="who">' + (o.photo ? '<img src="' + esc(o.photo) + '" alt="">' : '') + '<div><b>Name:</b> ' + esc(w.name) + ' \u00b7 <b>Trade:</b> ' + esc(w.trade || '\u2014') + ' (' + esc(w.dept || '\u2014') + ')<br><b>Site:</b> ' + esc(w.site || letterhead().site) + (o.agency ? ' \u00b7 <b>Contractor:</b> ' + esc(o.agency) : '') + '<br><b>Aadhaar:</b> ' + esc(id(w.aadhaar)) + ' \u00b7 <b>PAN:</b> ' + esc(id(w.pan)) + ' \u00b7 <b>Mobile:</b> ' + esc(w.phone || '\u2014') + '<br><b>Joined:</b> ' + dmy(w.joinDate) + ' \u00b7 <b>Status:</b> ' + esc(w.status) + '</div></div>' +
+        table(['Compliance item', 'Status', 'Reference', 'Issue or exam', 'Expiry'], c('Police', 'Police verification').concat(c('Medical', 'Medical fitness'), c('Safety', 'Safety induction'), c('Trade', 'Trade certificate')), 'None') + '<h4>Documents in the vault</h4>' + table(['No', 'Document', 'Saved on'], o.files.map(f => [f.documentId, f.category || f.title, dmy(String(f.createdAt || '').slice(0, 10))]), 'No document is saved for this worker.') };
+  }
+
   /** Shows the document in a window, with a Print button. */
   function show(d) {
     B.ui.openWindow(d.title + ' ' + d.reference, '<div class="bp-row" style="margin-bottom:12px"><button type="button" class="bp-btn" id="d-print">Print or save as PDF</button><span class="bp-muted">Set the scale to 100% in the print window.</span></div><div class="bp-paper"></div>', box => {
       const p = B.paper.preview(box.querySelector('.bp-paper'), d.html, d);
-      B.ui.$('d-print').onclick = async () => { (await p).print(); };
+      B.ui.$('d-print').onclick = async () => { (await p).print(); if (d.printed) d.printed(); };
     }, { wide: true });
   }
-  B.docs = { show: show, idCard: idCard, slip: slip, slipPreview: slipPreview, challan: challan, dailyReport: dailyReport, toolLabels: toolLabels, sheet: sheet, unitTotals: unitTotals, words: words, dmy: dmy, letterhead: letterhead, CATEGORY: CATEGORY };
+  B.docs = { show: show, several: several, paySlip: paySlip, dossier: dossier, cardLink: cardLink, monthName: monthName, page: HEAD, table: table, REPORT_CSS: REPORT_CSS, idCard: idCard, slip: slip, slipPreview: slipPreview, challan: challan, dailyReport: dailyReport, toolLabels: toolLabels, sheet: sheet, unitTotals: unitTotals, words: words, dmy: dmy, letterhead: letterhead, CATEGORY: CATEGORY };
 })(self);

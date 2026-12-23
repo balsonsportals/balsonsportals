@@ -12,7 +12,7 @@ const RULES = {
   Vault_Documents: { check: checkDocument_ }, Rate_Table: { check: checkRate_ }, Settings: { check: checkSetting_, after: afterSetting_ }
 };
 const SETTINGS = { idleMinutes: [function (v) { return /^\d+$/.test(v) && Number(v) >= 2 && Number(v) <= 120; }, 'The idle time must be 2 to 120 minutes.'] };
-const CONTRACT_BLANK = ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'bata', 'bank', 'account', 'ifsc'];
+const CONTRACT_BLANK = ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'bata', 'bank', 'account', 'ifsc', 'advance', 'otherCut'];
 
 function refuse_(message, code) { throw fail_(code || 'NOT_ALLOWED', message); }
 /** The record as it will be after the change. */
@@ -67,6 +67,7 @@ function checkEmployee_(c) {
   }
   if (c.operation === 'cancel') return;
   if (c.data.status === 'Exited' && !e.exitDate) c.data.exitDate = C.todayIndia();
+  workerExtras_(c);
   fixed_(c, ['category'], 'The category cannot be changed, because the ID depends on it. Mark this record as Exited and register the worker again.');
   if (e.category === 'Contract') {
     CONTRACT_BLANK.forEach(function (n) { if (c.data[n] !== undefined && c.data[n] !== '') refuse_('A contract worker is paid by the contractor. Leave ' + D.field('Employees', n).heading + ' empty.', 'BAD_INPUT'); });
@@ -252,27 +253,31 @@ function idleMinutes_() {
   return Math.max(2, Math.min(120, Number(prop_('IDLE_MINUTES')) || 15));
 }
 
-/** Admin approves or returns what HR has submitted. b.decision: approve or return. */
+/** Admin approves or returns what HR has submitted, or opens a locked month again. b.decision: approve, return or reopen. */
 const DECISIONS = {
-  Pay_Runs: { from: 'Submitted', approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
-  Contract_Bills: { from: 'Checked', approve: function () { return { status: 'Approved' }; }, back: function () { return { status: 'Returned' }; } }
+  Pay_Runs: { from: 'Submitted', reopen: function (r, me, why) { return { status: 'Returned', approvedBy: '', lockedAt: '', comment: why }; }, approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
+  Contract_Bills: { from: 'Checked', approve: function () { return { status: 'Approved' }; }, back: function (r, me, why) { return { status: 'Returned', note: why }; } }
 };
 function decide_(b, me) {
   const rule = Object.prototype.hasOwnProperty.call(DECISIONS, b.table) ? DECISIONS[b.table] : null, code = String(b.code || ''), why = text_(b.comment, 500);
-  if (!rule || !/^[\w-]{16,60}$/.test(code) || ['approve', 'return'].indexOf(b.decision) === -1) throw fail_('BAD_INPUT', 'The decision could not be read.');
+  if (!rule || !/^[\w-]{16,60}$/.test(code) || ['approve', 'return', 'reopen'].indexOf(b.decision) === -1 || (b.decision === 'reopen' && !rule.reopen)) throw fail_('BAD_INPUT', 'The decision could not be read.');
   const rec = findRow_(b.table, 'recordId', String(b.recordId || '')), t = D.TABLES[b.table];
   if (!rec) throw fail_('NOT_FOUND', 'That record was not found.');
   const answer = function () { return { key: rec[t.key], record: view_(b.table, rec, me.seat, readable_(b.table, me.seat)) }; };
-  if (rec.entryCode === code) return answer();
-  if (rec.status !== rule.from) refuse_(rec[t.key] + ' is ' + rec.status + '. Only a record with the status ' + rule.from + ' can be decided.');
+  const bill = b.table === 'Contract_Bills' && b.decision === 'approve', from = b.decision === 'reopen' ? 'Approved' : rule.from;
+  if (rec.entryCode === code) { if (bill) recoverAdvances_(rec, code, me); return answer(); }
+  if (rec.status !== from) refuse_(rec[t.key] + ' is ' + rec.status + '. Only a record with the status ' + from + ' can be decided.');
   if (Number(b.version) !== rec.version) throw fail_('CLASH', 'HR has changed this record in the meantime. Look at it again before you decide.');
-  if (b.decision === 'return' && why.length < 3) throw fail_('BAD_INPUT', 'Write what HR has to correct.');
-  if (b.decision === 'approve' && b.table === 'Contract_Bills') {
+  if (b.decision !== 'approve' && why.length < 3) throw fail_('BAD_INPUT', 'Write what HR has to correct.');
+  if (b.decision === 'reopen') reopenRun_(rec);
+  if (bill) {
+    if ((rec.recovery || 0) > recoverable_(rec.contractorId, rec.billId) + 0.001) refuse_('The open advances are smaller now than the recovery on this bill. Return it to HR.');
     const wo = findRow_('Work_Orders', 'workOrderId', rec.workOrderId);
     const used = live_('Contract_Bills', 'workOrderId', rec.workOrderId).filter(function (x) { return ['Approved', 'Part paid', 'Paid'].indexOf(x.status) !== -1; }).reduce(function (n, x) { return n + (x.amount || 0); }, 0);
     if (wo && typeof wo.value === 'number' && used + (rec.amount || 0) > wo.value && why.length < 3) throw fail_('OVER_VALUE', 'This bill takes the work order above its value. Give a reason to approve the extra amount.');
   }
-  applyChange_(b.table, rec, b.decision === 'approve' ? rule.approve(rec, me, why) : rule.back(rec, me, why), code, me, why, '');
-  audit_(me, b.decision === 'approve' ? (b.table === 'Pay_Runs' ? 'PAYROLL_LOCKED' : 'BILL_APPROVED') : 'RETURNED_TO_HR', rec[t.key], why, code);
+  applyChange_(b.table, rec, b.decision === 'approve' ? rule.approve(rec, me, why) : b.decision === 'reopen' ? rule.reopen(rec, me, why) : rule.back(rec, me, why), code, me, why, '');
+  audit_(me, b.decision === 'approve' ? (b.table === 'Pay_Runs' ? 'PAYROLL_LOCKED' : 'BILL_APPROVED') : b.decision === 'reopen' ? 'PAYROLL_REOPENED' : 'RETURNED_TO_HR', rec[t.key], why, code);
+  if (bill) recoverAdvances_(rec, code, me);
   return answer();
 }

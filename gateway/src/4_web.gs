@@ -5,18 +5,23 @@
 /* Tables that the portals may write now. A table is opened in the phase that builds its rules (stock, payroll lock, billing),
  * so that no rule can be passed by before it exists. */
 const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
+  'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Agency_Drafts', 'Tools', 'Loans', 'Gate_Acceptance'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 400, MAX_FILE = 10 * 1024 * 1024;
 
 const ACTIONS = {
   // action: [who may ask, function, needs the lock because it writes]
-  ping: ['public', ping_, false], firstRun: ['public', firstRun_, true], signIn: ['public', signIn_, true],
+  ping: ['public', ping_, false], register: ['public', register_, false], verify: ['public', verify_, false], firstRun: ['public', firstRun_, true], signIn: ['public', signIn_, true],
   signOut: ['any', signOut_, true], changePin: ['any', changePin_, true], changeOperator: ['any', changeOperator_, true], changeMode: ['any', changeMode_, true],
   me: ['any', function (b, me) { return { operator: me.operator, mode: me.mode, until: me.until, config: config_(me.seat) }; }, false],
   changes: ['any', changes_, false], save: ['any', save_, true], history: ['any', historyOf_, false], reveal: ['any', reveal_, true],
   clashes: ['any', clashes_, false], settleClash: ['any', settleClash_, true],
   reserveNumbers: ['any', reserveNumbers_, true], returnNumbers: ['any', returnNumbers_, true],
   upload: ['any', upload_, true], openFile: ['any', openFile_, true], logEvents: ['any', logEvents_, true],
+  photos: ['any', photos_, false], markDays: ['any', markDays_, true], submitPay: ['hr', submitPay_, true], payWages: ['hr', payWages_, true], payBank: ['hr', payBank_, true],
+  closeMuster: ['hr', closeMuster_, true], reopenMuster: ['hr', reopenMuster_, true], makeBill: ['hr', makeBill_, true],
+  openRegistration: ['hr', openRegistration_, true], openRegistrationFile: ['hr', openRegistrationFile_, true], approveRegistration: ['hr', approveRegistration_, true], eraseRegistration: ['hr', eraseRegistration_, true],
+  hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
   decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], adminExport: ['admin', adminExport_, true],
@@ -32,10 +37,12 @@ function doPost(e) {
   try {
     PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};
     let b;
+    if (String(e.postData.contents).length > 40 * 1024 * 1024) throw fail_('BAD_INPUT', 'The request is too large.');
     try { b = JSON.parse(e.postData.contents); } catch (err) { throw fail_('BAD_INPUT', 'The request could not be read.'); }
     if (!b || typeof b !== 'object') throw fail_('BAD_INPUT', 'The request could not be read.');
     const spec = Object.prototype.hasOwnProperty.call(ACTIONS, b.action) ? ACTIONS[b.action] : null;
     if (!spec) throw fail_('BAD_INPUT', 'Unknown request.');
+    upgrade_();
     const run = function () {
       let me = null;
       if (spec[0] !== 'public') {
@@ -136,6 +143,7 @@ function changes_(b, me) {
     out.since[db] = cut ? list[list.length - 1][0] : head;
     if (cut) out.more = true;
   });
+  if (me.seat === 'hr' && String(b.toolsRev) !== prop_('REV_store')) { out.openTools = openTools_(); out.toolsRev = prop_('REV_store'); }
   out.clashes = clashCount_(me.seat);
   out.idleMinutes = idleMinutes_();
   noteDevice_(b, me);
@@ -284,7 +292,7 @@ function commit_(c) {
   const rule = RULES[c.table] || {};
   if (rule.check) rule.check(c);
   if (c.operation === 'create') c.rec = insert_(c.table, c.data, c.code, c.me, c.at);
-  else if (c.operation === 'cancel') c.rec = cancelRecord_(c.table, c.rec, c.code, c.me, c.reason, c.at);
+  else if (c.operation === 'cancel') { c.was = Object.assign({}, c.rec); c.rec = cancelRecord_(c.table, c.rec, c.code, c.me, c.reason, c.at); }
   else c.rec = applyChange_(c.table, c.rec, c.data, c.code, c.me, c.reason, c.at);
   c.codes[c.code] = -1;
   c.key = c.rec[D.TABLES[c.table].key];
@@ -397,7 +405,8 @@ function upload_(b, me) {
   Object.keys(data).forEach(function (k) { data[k] = C.clean(D.field(table, k), data[k]); });
   refuseBad_(C.validate(table, data));
   if (b.link) return keepFile_(linkedFile_(b.link), data, code, who, me, b.at);
-  const file = saveFile_(folder_(dep + '.' + folderKey), [ref, sign ? 'Signature ' + data.signer : title, C.todayIndia()].filter(String).join('_'), b.file, sign ? 2 * 1024 * 1024 : MAX_FILE, code);
+  const own = dep === 'hr' && !sign ? personFolder_(folderKey, ref) : null;
+  const file = own ? saveFile_(own, fileNumber_(data.category) + '_' + (data.category || title).replace(/ /g, '_'), b.file, MAX_FILE, code) : saveFile_(folder_(dep + '.' + folderKey), [ref, sign ? 'Signature ' + data.signer : title, C.todayIndia()].filter(String).join('_'), b.file, sign ? 2 * 1024 * 1024 : MAX_FILE, code);
   return keepFile_(file, data, code, who, me, b.at, sign);
 }
 function keepFile_(file, data, code, who, me, at, sign) {
@@ -405,6 +414,10 @@ function keepFile_(file, data, code, who, me, at, sign) {
   data.fileId = file.getId();
   if (!sign) Object.assign(data, { fileName: text_(file.getName(), 300), fileType: text_(file.getMimeType(), 100), fileSize: file.getSize() });
   const rec = insert_(table, data, code, who, at);
+  if (!sign && data.department === 'hr' && data.category === D.WORKER_FILES.photo) {        // a new photo needs a new card
+    const w = findRow_('Employees', 'empId', data.reference);
+    if (w && !w.cardReprint) storeMany_('Employees', [{ rec: w, data: { cardReprint: true } }], code, who, 'New photo ' + rec[key]);
+  }
   audit_(who, sign ? 'SIGN_OFF' : 'FILE_SAVED', rec[key], D.VAULTS[data.department].name + ' vault: ' + file.getName(), code);
   return { state: 'saved', key: rec[key], record: view_(table, rec, me.seat, readable_(table, me.seat)) };
 }

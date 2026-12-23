@@ -11,6 +11,7 @@
  *              one     must be one of these words
  *              check   name of the rule in checks.js
  *              link    the key of a record in this table
+ *              late    added after the databases were first made. Its column stands behind the standard ones, so that existing sheets only grow
  */
 (function (root) {
   'use strict';
@@ -28,6 +29,8 @@
   const status = (words, extra) => f('status', 's', 'Status', Object.assign({ one: words, start: words[0] }, extra || {}));
   const P = { private: true }, M = { mask: true, private: true }, REQ = { req: true };
   const and = (a, b) => Object.assign({}, a, b);
+  /** A field that came after the first setup of the databases. */
+  const late = (name, type, heading, extra) => f(name, type, heading, Object.assign({ late: true }, extra || {}));
   const UNITS = ['EA', 'NOS', 'SET', 'PAIR', 'BOX', 'PKT', 'ROLL', 'KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
 
   /* db: which database. key: the number people read. series: how that number is made.
@@ -70,44 +73,49 @@
       f('aadhaar', 's', 'Aadhaar', and(M, { check: 'aadhaar' })), f('pan', 's', 'PAN', and(M, { check: 'pan' })), f('uan', 's', 'UAN', and(P, { check: 'uan' })), f('esic', 's', 'ESIC No', and(P, { check: 'esic' })),
       f('bank', 's', 'Bank', P), f('account', 's', 'Bank Account', and(M, { check: 'account' })), f('ifsc', 's', 'IFSC', and(P, { check: 'ifsc' })),
       f('basic', 'm', 'Basic', P), f('da', 'm', 'DA', P), f('hra', 'm', 'HRA', P), f('conveyance', 'm', 'Conveyance', P), f('allowance', 'm', 'Allowance', P), f('tds', 'm', 'TDS', P),
-      f('dailyRate', 'q', 'Daily Rate', P), f('bata', 'm', 'Food Allowance', P), f('otRate', 'q', 'Overtime Rate', P), f('contractorId', 's', 'Contractor'), f('workOrderId', 's', 'Work Order')] },
+      f('dailyRate', 'q', 'Daily Rate', P), f('bata', 'm', 'Food Allowance', P), f('otRate', 'q', 'Overtime Rate', P), f('contractorId', 's', 'Contractor', { link: 'Contractors' }), f('workOrderId', 's', 'Work Order', { link: 'Work_Orders' }),
+      late('father', 's', 'Father or Guardian', P), late('dob', 'd', 'Date of Birth', P), late('gender', 's', 'Gender', P), late('address', 'l', 'Address', P), late('qualification', 's', 'Qualification', P),
+      late('advance', 'm', 'Advance Instalment', P), late('otherCut', 'm', 'Canteen, Mess and Other', P), late('leaveYear', 'n', 'Leave Days Per Year'), late('cardReprint', 'b', 'Card To Reprint'), late('cardCode', 's', 'Card Check Code'), late('regId', 's', 'Registration No')] },
     Compliance: { db: 'hr', key: 'complianceId', series: 'CMP', fields: [
       f('complianceId', 's', 'Compliance No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('type', 's', 'Type', { one: ['Police', 'Medical', 'Safety', 'Trade'], req: true }), status(['Pending', 'Verified', 'Rejected', 'Cancelled']),
-      f('reference', 's', 'Reference'), f('issue', 'd', 'Issue Date'), f('expiry', 'd', 'Expiry Date'), f('remarks', 'l', 'Remarks', P), f('documentId', 's', 'File')] },
+      f('reference', 's', 'Reference'), f('issue', 'd', 'Issue Date'), f('expiry', 'd', 'Expiry Date'), f('remarks', 'l', 'Remarks', P), f('documentId', 's', 'File'), late('result', 's', 'Result', { one: ['Applied', 'Fit', 'Fit with restriction'] })] },
     Registrations: { db: 'hr', key: 'regId', series: 'REG', fields: [
       f('regId', 's', 'Registration No'), f('language', 's', 'Language'), f('personal', 'j', 'Personal Details', P), f('trade', 'j', 'Trade and Safety', P), f('identity', 'j', 'Identity and Bank Details', { secret: true }), f('files', 'j', 'Files', { secret: true }),
-      f('consentVersion', 's', 'Consent Version'), status(['New', 'Approved', 'Rejected', 'Cancelled'])] },
+      f('consentVersion', 's', 'Consent Version'), status(['New', 'Approved', 'Rejected', 'Cancelled']),
+      late('duplicate', 's', 'Already Known As'), late('reason', 'l', 'Reason'), late('decidedBy', 's', 'Decided By'), late('empId', 's', 'Employee ID'), late('erasedAt', 't', 'Details Erased At')] },
     Attendance: { db: 'hr', key: 'attendanceId', natural: ['date', 'empId'], days: 120, fields: [
-      f('attendanceId', 's', 'Attendance Key'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('empId', 's', 'Employee ID', REQ), f('mark', 's', 'Mark', { one: ['P', 'A', 'HD', 'WO', 'PH', 'L'] }), f('otHours', 'n', 'Overtime Hours', { check: 'overtime' }), f('site', 's', 'Site'), status(['Active', 'Cancelled'])] },
+      f('attendanceId', 's', 'Attendance Key'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('mark', 's', 'Mark', { one: ['P', 'A', 'HD', 'WO', 'PH', 'L'] }), f('otHours', 'n', 'Overtime Hours', { check: 'overtime' }), f('site', 's', 'Site'), status(['Active', 'Cancelled'])] },
     Leaves: { db: 'hr', key: 'leaveId', series: 'LV', fields: [
-      f('leaveId', 's', 'Leave No'), f('empId', 's', 'Employee ID', REQ), f('leaveType', 's', 'Leave Type', REQ), f('from', 'd', 'From', REQ), f('to', 'd', 'To', REQ), f('days', 'n', 'Days'), f('reason', 'l', 'Reason', P), status(['Pending', 'Approved', 'Rejected', 'Cancelled']), f('decidedBy', 's', 'Decided By')] },
+      f('leaveId', 's', 'Leave No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('leaveType', 's', 'Leave Type', REQ), f('from', 'd', 'From', REQ), f('to', 'd', 'To', REQ), f('days', 'n', 'Days'), f('reason', 'l', 'Reason', P), status(['Pending', 'Approved', 'Rejected', 'Cancelled']), f('decidedBy', 's', 'Decided By')] },
     Daily_Advances: { db: 'hr', key: 'dailyAdvanceId', natural: ['month', 'empId', 'day'], fields: [
       f('dailyAdvanceId', 's', 'Advance Key'), f('month', 's', 'Month', and(REQ, { check: 'month' })), f('empId', 's', 'Employee ID', REQ), f('day', 'n', 'Day', REQ), f('amount', 'm', 'Amount', P), status(['Active', 'Cancelled'])] },
     Pay_Runs: { db: 'hr', key: 'payRunId', natural: ['month', 'category'], fields: [
       f('payRunId', 's', 'Pay Run'), f('month', 's', 'Month', and(REQ, { check: 'month' })), f('category', 's', 'Category', { one: ['Monthly', 'Daily'], req: true }), status(['Draft', 'Submitted', 'Returned', 'Approved', 'Cancelled']),
-      f('workers', 'n', 'Workers'), f('totalNet', 'm', 'Total Net'), f('comment', 'l', 'Comment'), f('approvedBy', 's', 'Approved By'), f('lockedAt', 't', 'Locked At')] },
+      f('workers', 'n', 'Workers'), f('totalNet', 'm', 'Total Net'), f('comment', 'l', 'Comment'), f('approvedBy', 's', 'Approved By'), f('lockedAt', 't', 'Locked At'), late('pfCap', 'b', 'Provident Fund On Wage Limit Only'), late('held', 'n', 'Held Workers')] },
     Pay_Lines: { db: 'hr', key: 'slipNo', series: 'PAY', fields: [
-      f('slipNo', 's', 'Slip No'), f('payRunId', 's', 'Pay Run', REQ), f('empId', 's', 'Employee ID', REQ), f('opening', 'm', 'Opening', and(P, { signed: true })), f('earnings', 'j', 'Earnings', P), f('deductions', 'j', 'Deductions', P), f('net', 'm', 'Net', and(P, { signed: true })), f('paid', 'm', 'Paid', P), f('closing', 'm', 'Closing', and(P, { signed: true })), status(['Active', 'Held', 'Cancelled'])] },
+      f('slipNo', 's', 'Slip No'), f('payRunId', 's', 'Pay Run', REQ), f('empId', 's', 'Employee ID', REQ), f('opening', 'm', 'Opening', and(P, { signed: true })), f('earnings', 'j', 'Earnings', P), f('deductions', 'j', 'Deductions', P), f('net', 'm', 'Net', and(P, { signed: true })), f('paid', 'm', 'Paid', P), f('closing', 'm', 'Closing', and(P, { signed: true })), status(['Active', 'Held', 'Cancelled']),
+      late('other', 'm', 'Other Deduction', P), late('note', 'l', 'Why Held'), late('payments', 'j', 'Payments', P)] },
     Contractors: { db: 'hr', key: 'contractorId', series: 'CON', share: { gate: ['contractorId', 'agency', 'headcountLimit', 'status', 'licenceExpiry', 'insuranceExpiry'] }, fields: [
       f('contractorId', 's', 'Contractor No'), f('agency', 's', 'Agency', REQ), f('contact', 's', 'Contact Person'), f('phone', 's', 'Mobile', { check: 'mobile', private: true }), f('address', 'l', 'Address'), f('gstin', 's', 'GSTIN', { check: 'gstin' }), f('pan', 's', 'PAN', and(M, { check: 'pan' })),
-      f('licenceNo', 's', 'Labour Licence No'), f('licenceExpiry', 'd', 'Licence Expiry'), f('pfCode', 's', 'PF Code'), f('esicCode', 's', 'ESIC Code'), f('insuranceExpiry', 'd', 'Insurance Expiry'), f('headcountLimit', 'n', 'Headcount Limit'), status(['Active', 'To complete', 'Hold', 'Ended', 'Cancelled'])] },
+      f('licenceNo', 's', 'Labour Licence No'), f('licenceExpiry', 'd', 'Licence Expiry'), f('pfCode', 's', 'PF Code'), f('esicCode', 's', 'ESIC Code'), f('insuranceExpiry', 'd', 'Insurance Expiry'), f('headcountLimit', 'n', 'Headcount Limit'), status(['Active', 'To complete', 'Hold', 'Ended', 'Cancelled']), late('agencyDraftId', 's', 'Agency Draft No')] },
     Work_Orders: { db: 'hr', key: 'workOrderId', series: 'WO', share: { gate: ['workOrderId', 'contractorId', 'number', 'start', 'end', 'status'] }, fields: [
-      f('workOrderId', 's', 'Work Order ID'), f('contractorId', 's', 'Contractor', REQ), f('number', 's', 'Work Order No', REQ), f('scope', 'l', 'Scope'), f('site', 's', 'Site'), f('start', 'd', 'Start'), f('end', 'd', 'End'), f('value', 'm', 'Value'), f('taxTreatment', 's', 'Tax Treatment'), status(['Active', 'Closed', 'Cancelled'])] },
+      f('workOrderId', 's', 'Work Order ID'), f('contractorId', 's', 'Contractor', and(REQ, { link: 'Contractors' })), f('number', 's', 'Work Order No', REQ), f('scope', 'l', 'Scope'), f('site', 's', 'Site'), f('start', 'd', 'Start'), f('end', 'd', 'End'), f('value', 'm', 'Value'), f('taxTreatment', 's', 'Tax Treatment', { one: ['GST added to the bill', 'GST paid by us (reverse charge)', 'No GST'] }), status(['Active', 'Closed', 'Cancelled']), late('retentionPercent', 'n', 'Retention %', { check: 'percent' })] },
     Work_Order_Rates: { db: 'hr', key: 'rateLineId', series: 'WOR', fields: [
-      f('rateLineId', 's', 'Rate Line No'), f('workOrderId', 's', 'Work Order ID', REQ), f('trade', 's', 'Trade', REQ), f('rate', 'm', 'Rate', REQ), f('otRate', 'm', 'Overtime Rate'), f('startDate', 'd', 'Start Date', REQ), status(['Active', 'Cancelled'])] },
+      f('rateLineId', 's', 'Rate Line No'), f('workOrderId', 's', 'Work Order ID', and(REQ, { link: 'Work_Orders' })), f('trade', 's', 'Trade', REQ), f('rate', 'm', 'Rate', REQ), f('otRate', 'm', 'Overtime Rate'), f('startDate', 'd', 'Start Date', REQ), status(['Active', 'Cancelled'])] },
     Contract_Muster: { db: 'hr', key: 'musterId', natural: ['date', 'empId'], days: 120, fields: [
-      f('musterId', 's', 'Muster Key'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('empId', 's', 'Employee ID', REQ), f('workOrderId', 's', 'Work Order ID', REQ), f('trade', 's', 'Trade'), f('mark', 's', 'Mark', { one: ['P', 'HD', 'A'] }), f('manDay', 'n', 'Man-day'), f('otHours', 'n', 'Overtime Hours', { check: 'overtime' }), f('period', 's', 'Period'), f('closed', 'b', 'Closed'), status(['Active', 'Cancelled'])] },
+      f('musterId', 's', 'Muster Key'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('workOrderId', 's', 'Work Order ID', and(REQ, { link: 'Work_Orders' })), f('trade', 's', 'Trade'), f('mark', 's', 'Mark', { one: ['P', 'HD', 'A'] }), f('manDay', 'n', 'Man-day'), f('otHours', 'n', 'Overtime Hours', { check: 'overtime' }), f('period', 's', 'Period'), f('closed', 'b', 'Closed'), status(['Active', 'Cancelled'])] },
     Contract_Bills: { db: 'hr', key: 'billId', series: 'BILL', fields: [
       f('billId', 's', 'Bill No'), f('workOrderId', 's', 'Work Order ID', REQ), f('contractorId', 's', 'Contractor'), f('period', 's', 'Period', REQ), f('manDays', 'n', 'Man-days'), f('amount', 'm', 'Amount'), f('gst', 'm', 'GST'), f('tds', 'm', 'Tax Deducted'), f('retention', 'm', 'Retention'), f('recovery', 'm', 'Advance Recovery'), f('otherDeductions', 'm', 'Other Deductions'), f('net', 'm', 'Net'),
-      status(['Draft', 'Checked', 'Approved', 'Part paid', 'Paid', 'Returned', 'Cancelled']), f('payments', 'j', 'Payments')] },
+      status(['Draft', 'Checked', 'Approved', 'Part paid', 'Paid', 'Returned', 'Cancelled']), f('payments', 'j', 'Payments'),
+      late('gstPercent', 'n', 'GST %', { check: 'percent' }), late('tdsPercent', 'n', 'Tax Deducted %', { check: 'percent' }), late('retentionPercent', 'n', 'Retention %', { check: 'percent' }), late('note', 'l', 'Note')] },
     Bill_Lines: { db: 'hr', key: 'billLineId', series: 'BLN', fields: [
       f('billLineId', 's', 'Bill Line No'), f('billId', 's', 'Bill No', REQ), f('trade', 's', 'Trade or Work'), f('manDays', 'n', 'Man-days'), f('rate', 'm', 'Rate'), f('otHours', 'n', 'Overtime Hours'), f('otRate', 'm', 'Overtime Rate'), f('amount', 'm', 'Amount'), status(['Active', 'Cancelled'])] },
     Contract_Advances: { db: 'hr', key: 'advanceId', series: 'ADV', fields: [
-      f('advanceId', 's', 'Advance No'), f('contractorId', 's', 'Contractor', REQ), f('date', 'd', 'Date', REQ), f('amount', 'm', 'Amount', REQ), f('method', 's', 'Method'), f('reference', 's', 'Reference'), f('purpose', 'l', 'Purpose'), f('recoveryPlan', 's', 'Recovery Plan'), f('balance', 'm', 'Balance'), status(['Open', 'Recovered', 'Cancelled'])] },
+      f('advanceId', 's', 'Advance No'), f('contractorId', 's', 'Contractor', and(REQ, { link: 'Contractors' })), f('date', 'd', 'Date', REQ), f('amount', 'm', 'Amount', REQ), f('method', 's', 'Method'), f('reference', 's', 'Reference'), f('purpose', 'l', 'Purpose'), f('recoveryPlan', 's', 'Recovery Plan'), f('balance', 'm', 'Balance'), status(['Open', 'Recovered', 'Cancelled'])] },
     Site_Transfers: { db: 'hr', key: 'transferId', series: 'TRF', fields: [
-      f('transferId', 's', 'Transfer No'), f('empId', 's', 'Employee ID', REQ), f('from', 's', 'From Site'), f('to', 's', 'To Site', REQ), f('date', 'd', 'Date', REQ), f('reason', 'l', 'Reason'), status(['Active', 'Cancelled'])] },
+      f('transferId', 's', 'Transfer No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('from', 's', 'From Site'), f('to', 's', 'To Site', REQ), f('date', 'd', 'Date', REQ), f('reason', 'l', 'Reason'), status(['Active', 'Cancelled'])] },
     Requisitions: { db: 'hr', key: 'requisitionId', series: 'REQ', fields: [
-      f('requisitionId', 's', 'Requisition No'), f('role', 's', 'Role', REQ), f('vacancies', 'n', 'Vacancies'), f('stage', 's', 'Stage'), status(['Open', 'Closed', 'Cancelled'])] },
+      f('requisitionId', 's', 'Requisition No'), f('role', 's', 'Role', REQ), f('vacancies', 'n', 'Vacancies'), f('stage', 's', 'Stage'), status(['Open', 'Closed', 'Cancelled']), late('note', 'l', 'Note')] },
 
     // ---------------------------------------------------------------- Main Gate database
     Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status'] }, fields: movement('party', 'From') },
@@ -195,6 +203,18 @@
     admin: { name: 'Admin', folders: { audit: '01_Security_Audit_Logs', backups: '02_Database_Backups', policy: '03_Policy_and_Compliance', executive: '04_Executive_Summaries' } }
   };
 
+  /* Rates and limits that Admin keeps in the rate table, each with a start date. Payroll and contractor bills find them by these names. */
+  const RATES = {
+    pfWorker: 'Provident fund, worker %', pfPension: 'Provident fund, employer pension %', pfLimit: 'Provident fund, wage limit', edli: 'EDLI, employer %',
+    esicWorker: 'ESIC, worker %', esicEmployer: 'ESIC, employer %', esicLimit: 'ESIC, wage limit',
+    professionalTax: 'Professional tax, monthly', professionalTaxFrom: 'Professional tax, from gross pay of', paidHoliday: 'Daily workers, days paid for one paid holiday',
+    gst: 'GST on contractor bills %', tds: 'Tax deducted on contractor bills %'
+  };
+  /* Files kept for a worker. The words stand in the Category of the vault document. */
+  const WORKER_FILES = { photo: 'Photo', aadhaar: 'Aadhaar', pan: 'PAN', bank: 'Bank passbook', cert: 'Trade certificate', police: 'Police verification', medical: 'Medical fitness', signature: 'Registration signature' };
+  const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave', 'Site Comp-Off', 'Leave without pay'];
+  const WORK_DEPARTMENTS = ['Mechanical & Erection', 'Welding & Fabrication', 'Rigging & Crane', 'Site Engineering', 'HSE & Quality', 'Store & Logistics', 'HR & Accounts'];
+
   /* Working modes inside one seat. The first is the full mode. Going back to it needs the seat's PIN. */
   const MODES = { admin: ['Full access'], hr: ['Full access'], gate: ['Full access', 'Guard'], store: ['Full access', 'Storekeeper', 'Procurement'] };
   const MODE_TABLES = {
@@ -203,14 +223,14 @@
     Procurement: ['Quotes', 'Rentals', 'HSE_Gaps']
   };
 
-  /** All fields of a table in sheet order: its own fields first, then the standard ones. */
+  /** All fields of a table in sheet order: its own fields first, then the standard ones, then the fields that were added later. */
   function columns(table) {
-    const t = TABLES[table];
-    return t.plain ? t.fields : t.fields.concat(STANDARD.map(function (c) { return f(c[0], c[1], c[2]); }));
+    const t = TABLES[table], isLate = function (c) { return c.late; };
+    return t.plain ? t.fields : t.fields.filter(function (c) { return !c.late; }).concat(STANDARD.map(function (c) { return f(c[0], c[1], c[2]); }), t.fields.filter(isLate));
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.3', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS,
+  const D = { VERSION: '2027.5', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;
