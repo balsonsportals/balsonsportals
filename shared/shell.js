@@ -132,5 +132,14 @@
       root.addEventListener('hashchange', go); go();
     } });
   }
-  B.shell = { start: start, add: add, draw: draw, run: run, arg: () => arg, badge: badge, live: live, newest: newest, names: names, days: days, expiry: expiry, num: num, rupees: rupees, card: card, button: button, formHtml: formHtml, tiles: tiles, syncRow: syncRow, search: search, pick: pick, tabs: tabs, redraw: redraw, act: act, busy: busy, problem: problem, direct: direct, several: several };
+  /** A list or form that draws itself again must not lose what a person typed. Call it before the drawing, and call the answer after it. `about` says what the form is about: typed text is dropped when that changes. */
+  function keepTyped(box, about) {
+    if (!box.dataset.keeps) { box.dataset.keeps = '1'; box.addEventListener('input', e => { if (e.target.id) e.target.dataset.typed = '1'; }); }
+    const old = box.dataset.about === String(about) ? Array.from(box.querySelectorAll('[data-typed]')).map(i => [i.id, i.value]) : [];
+    box.dataset.about = String(about);
+    return () => old.forEach(([id, v]) => { const i = $(id); if (i && box.contains(i)) { i.value = v; i.dataset.typed = '1'; } });
+  }
+  /** What was typed is saved now. */
+  const typedDone = box => box.querySelectorAll('[data-typed]').forEach(i => { delete i.dataset.typed; });
+  B.shell = { start: start, keepTyped: keepTyped, typedDone: typedDone, add: add, draw: draw, run: run, arg: () => arg, badge: badge, live: live, newest: newest, names: names, days: days, expiry: expiry, num: num, rupees: rupees, card: card, button: button, formHtml: formHtml, tiles: tiles, syncRow: syncRow, search: search, pick: pick, tabs: tabs, redraw: redraw, act: act, busy: busy, problem: problem, direct: direct, several: several };
 })(self);
