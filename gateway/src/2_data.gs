@@ -198,7 +198,7 @@ function historyLine_(table, rec, changes, operation, code, me, reason, madeAt) 
     const c = D.field(table, k);
     safe[k] = c && c.type === 'j' && (c.secret || table === 'Registrations') ? '(private)' : c && (c.mask || c.secret) ? (operation === 'create' ? C.mask(rec[k]) : ['(changed)', C.mask(rec[k])]) : changes[k];
   });
-  return { entryCode: code, table: table, recordId: rec.recordId, version: rec.version, operation: operation, changes: safe, reason: text_(reason, 500), madeAt: C.clean({ type: 't' }, madeAt) || rec.updatedAt, savedAt: rec.updatedAt, seat: me.seat, operator: me.operator };
+  return { entryCode: code, table: table, recordId: rec.recordId, version: rec.version, operation: operation, changes: safe, reason: text_(reason, 500), madeAt: C.clean({ type: 't' }, madeAt) || rec.updatedAt, savedAt: rec.updatedAt, seat: me.seat, operator: me.operator, mode: me.mode || '' };
 }
 
 // ---- Many records in one step, for example a whole pay run. The rules are checked by the caller.
@@ -212,7 +212,8 @@ function insertMany_(table, list, me, reason, madeAt) {
     return rec;
   });
   column_(table, t.key).forEach(function (k) { used[k] = true; });
-  if (!t.natural) { const n = takeNumbers_(t.series, recs[0], recs.length); recs.forEach(function (r, i) { r[t.key] = numberText_(n.prefix, n.from + i, D.SERIES[t.series].digits); }); }
+  const bare = t.natural ? [] : recs.filter(function (r) { return !r[t.key]; });                     // item codes of a file are kept
+  if (bare.length) { const n = takeNumbers_(t.series, bare[0], bare.length); bare.forEach(function (r, i) { r[t.key] = numberText_(n.prefix, n.from + i, D.SERIES[t.series].digits); }); }
   const rev = nextRevs_(t.db, recs.length);
   recs.forEach(function (r, i) {
     if (t.natural) r[t.key] = t.natural.map(function (n) { return r[n]; }).join('|');

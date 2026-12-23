@@ -6,7 +6,8 @@
  * so that no rule can be passed by before it exists. */
 const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
   'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
-  'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Agency_Drafts', 'Tools', 'Loans', 'Gate_Acceptance'];
+  'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Agency_Drafts',
+  'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits', 'HSE_Gaps'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 400, MAX_FILE = 10 * 1024 * 1024;
 
 const ACTIONS = {
@@ -22,6 +23,7 @@ const ACTIONS = {
   closeMuster: ['hr', closeMuster_, true], reopenMuster: ['hr', reopenMuster_, true], makeBill: ['hr', makeBill_, true],
   openRegistration: ['hr', openRegistration_, true], openRegistrationFile: ['hr', openRegistrationFile_, true], approveRegistration: ['hr', approveRegistration_, true], eraseRegistration: ['hr', eraseRegistration_, true],
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
+  storeLog: ['store', storeLog_, false], storeExport: ['store', storeExport_, true], storeImport: ['store', storeImport_, false],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
   decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], adminExport: ['admin', adminExport_, true],
@@ -398,6 +400,11 @@ function upload_(b, me) {
   const dep = me.seat === 'admin' && Object.prototype.hasOwnProperty.call(D.VAULTS, b.department) ? b.department : me.seat;
   const folderKey = sign ? { gate: 'challans', store: 'slips', hr: 'compliance', admin: 'executive' }[dep] : String(b.folder || '');
   if (!Object.prototype.hasOwnProperty.call(D.VAULTS[dep].folders, folderKey)) throw fail_('BAD_INPUT', 'Choose a vault folder.');
+  if (sign && String(b.reference || '')[0] === '@') {                 // signed for an issue that got its number only now
+    const loan = findRow_('Loans', 'recordId', String(b.reference).slice(1));
+    if (!loan) throw fail_('BAD_INPUT', 'The issue that this signature belongs to was not saved.');
+    b.reference = loan.loanId;
+  }
   const ref = text_(b.reference, 80), title = text_(b.title, 120) || ref || 'Document';
   const data = sign
     ? { department: dep, documentType: b.documentType, reference: ref, signer: b.signer, signerRole: b.signerRole, summary: b.summary, signedAt: C.clean({ type: 't' }, b.at) || now_() }
@@ -451,7 +458,7 @@ function saveFile_(folder, name, dataUrl, max, code) {
 function openFile_(b, me) {
   const table = b.kind === 'signOff' ? 'Sign_Offs' : 'Vault_Documents', rec = findRow_(table, 'recordId', String(b.recordId || ''));
   if (!rec || !rec.fileId || (me.seat !== 'admin' && rec.department !== me.seat)) throw fail_('NOT_FOUND', 'That file was not found in your vault.');
-  if (me.mode !== D.MODES[me.seat][0]) throw fail_('NOT_ALLOWED', 'This is not available in ' + me.mode + ' mode.');
+  if (me.seat !== 'store' && me.mode !== D.MODES[me.seat][0]) throw fail_('NOT_ALLOWED', 'This is not available in ' + me.mode + ' mode.');      // a storekeeper needs the certificates
   const blob = DriveApp.getFileById(rec.fileId).getBlob();
   if (rec.department === 'hr') audit_(me, 'HR_FILE_OPENED', rec[D.TABLES[table].key], blob.getName());
   return { name: blob.getName(), type: blob.getContentType(), file: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };

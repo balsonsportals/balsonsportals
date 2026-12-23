@@ -6,12 +6,15 @@
  * c = { operation, rec: the stored record (null for a new one), data, me, reason, code, at, codes, also } */
 const RULES = {
   Employees: { check: checkEmployee_ }, Compliance: { check: checkCompliance_ },
-  Tools: { check: checkTool_ }, Loans: { check: checkLoan_, after: afterLoan_ }, Gate_Acceptance: { check: checkAcceptance_, after: afterAcceptance_ },
   Material_Inward: { check: checkMaterial_, after: afterMaterial_ }, Material_Outward: { check: checkMaterial_ },
-  Challans: { check: checkChallan_ }, Challan_Items: { check: checkChallanItem_ },
+  Challans: { check: checkChallan_, after: afterChallan_ }, Challan_Items: { check: checkChallanItem_ },
   Vault_Documents: { check: checkDocument_ }, Rate_Table: { check: checkRate_ }, Settings: { check: checkSetting_, after: afterSetting_ }
 };
-const SETTINGS = { idleMinutes: [function (v) { return /^\d+$/.test(v) && Number(v) >= 2 && Number(v) <= 120; }, 'The idle time must be 2 to 120 minutes.'] };
+/* name: [is the value right, what to say when it is not, the value at the start, the script setting that keeps it at hand] */
+const SETTINGS = {
+  idleMinutes: [function (v) { return /^\d+$/.test(v) && Number(v) >= 2 && Number(v) <= 120; }, 'The idle time must be 2 to 120 minutes.', 15, 'IDLE_MINUTES'],
+  rentPercent: [function (v) { return /^\d+$/.test(v) && Number(v) >= 10 && Number(v) <= 200; }, 'The level for buying instead of renting must be 10 to 200 percent.', 70, 'RENT_PERCENT']
+};
 const CONTRACT_BLANK = ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'bata', 'bank', 'account', 'ifsc', 'advance', 'otherCut'];
 
 function refuse_(message, code) { throw fail_(code || 'NOT_ALLOWED', message); }
@@ -41,6 +44,7 @@ function resolveLinks_(t, data) {
 function effect_(c, n, table, recordId, change) {
   const code = c.code + '~' + n, db = D.TABLES[table].db, rec = findRow_(table, 'recordId', recordId);
   if (!rec) return;
+  if (db !== D.TABLES[c.table].db && c.codes[code] === undefined) { const at = column_(D.HISTORY(db), 'entryCode').indexOf(code); c.codes[code] = at === -1 ? 0 : at + 2; }      // the history of the other database
   let version = 0;
   if (c.codes[code]) version = c.codes[code] > 0 ? rowAt_(D.HISTORY(db), c.codes[code]).version : rec.version;
   else if (rec.entryCode === code) { history_(table, rec, { note: 'completed after an interruption' }, 'update', code, c.me, '', c.at); c.codes[code] = -1; version = rec.version; }
@@ -91,71 +95,6 @@ function checkCompliance_(c) {
   if (c.data.type !== 'Trade' && live_('Compliance', 'empId', c.data.empId).some(function (x) { return x.type === c.data.type; })) refuse_(c.data.empId + ' already has a ' + c.data.type + ' record. Change that one, so that its history stays together.', 'IN_USE');
 }
 
-// ---- Store
-function checkTool_(c) {
-  serverOnly_(c, ['qtyConfirmedBy', 'qtyConfirmedAt']);
-  if (c.operation === 'cancel') {
-    if (live_('Loans', 'itemId', c.rec.itemId).some(function (l) { return l.status === 'Open'; })) refuse_(c.rec.itemId + ' is still on loan. Take it back first.');
-    return;
-  }
-  if (c.operation === 'create' && c.data.itemId) c.data.itemId = c.data.itemId.toUpperCase();
-  if (c.data.itemId && !/^[A-Z]{2,6}-\d{3,}$/.test(c.data.itemId)) refuse_('An item code has 2 to 6 letters, a dash and at least 3 digits, for example HF-262.', 'BAD_INPUT');
-  if (c.data.category !== undefined && c.data.category !== (c.rec || {}).category && !D.SERIES.ITEM.letters[c.data.category]) refuse_('Choose one of the 7 Store categories.', 'BAD_INPUT');
-  if (c.data.qty === undefined || (c.rec && c.data.qty === c.rec.qty)) return;
-  if (c.data.qty === '') c.data.qty = C.TBD;
-  if (typeof c.data.qty === 'number') { c.data.qtyConfirmedBy = c.me.operator; c.data.qtyConfirmedAt = now_(); return; }
-  if (c.data.qty !== C.TBD || !c.rec) return;
-  if (typeof c.rec.qty === 'number' && text_(c.reason, 500).length < 3) refuse_('Give a reason for setting a confirmed count back to TBD.', 'BAD_INPUT');
-  c.data.qtyConfirmedBy = ''; c.data.qtyConfirmedAt = '';
-}
-function checkLoan_(c) {
-  if (c.operation === 'cancel') return;
-  if (c.operation === 'update') {
-    fixed_(c, ['itemId', 'empId', 'qty', 'issued']);
-    if (c.rec.status === 'Returned') refuse_('This issue was already returned.');
-    if (c.data.status === 'Returned' && !c.data.returned) c.data.returned = C.clean({ type: 't' }, c.at) || now_();
-    return;
-  }
-  const tool = known_('Tools', c.data.itemId, 'Item'), worker = known_('Employees', c.data.empId, 'Worker');
-  const bad = C.issueProblem(tool, worker, c.data.qty);
-  if (bad) refuse_(bad);
-  c.data.status = 'Open'; c.data.returned = '';
-  if (!c.data.issued) c.data.issued = C.clean({ type: 't' }, c.at) || now_();
-}
-function moveStock_(c, n, itemId, by) {
-  const tool = findRow_('Tools', 'itemId', itemId);
-  if (tool) effect_(c, n, 'Tools', tool.recordId, function (t) { return t.qty === C.TBD || !by ? {} : { qty: Math.max(0, round_(t.qty + by)) }; });
-}
-function afterLoan_(c) {
-  if (c.operation === 'create') moveStock_(c, 0, c.rec.itemId, -c.rec.qty);
-  else if (c.operation === 'cancel' ? !c.rec.returned : c.data.status === 'Returned') moveStock_(c, 0, c.rec.itemId, c.rec.qty);
-}
-function gateEntry_(ref) { return findRow_('Material_Inward', 'ref', ref) || findRow_('Material_Outward', 'ref', ref); }
-/** Stock changes only here: when Store accepts what the Gate has entered. */
-function checkAcceptance_(c) {
-  if (c.operation === 'update') refuse_('A decision cannot be edited. Cancel it with a reason and decide again.');
-  if (c.operation === 'cancel') return;
-  const g = gateEntry_(c.data.gateRef), status = c.data.status || 'Accepted';
-  if (!g || g.status === 'Cancelled') refuse_('The Gate entry ' + text_(c.data.gateRef, 40) + ' was not found.', 'BAD_INPUT');
-  if (live_('Gate_Acceptance', 'gateRef', g.ref).length) refuse_('The Gate entry ' + g.ref + ' was already decided.', 'IN_USE');
-  if (status !== 'Accepted' && text_(c.data.reason, 500).length < 3) refuse_('Give a reason.', 'BAD_INPUT');
-  if (status === 'Rejected') return;
-  if (status === 'Accepted') {
-    if (!g.itemCode) refuse_(g.ref + ' has no item code. Correct it by choosing the item.', 'BAD_INPUT');
-    if ((c.data.itemId && c.data.itemId !== g.itemCode) || (c.data.qty !== undefined && c.data.qty !== '' && c.data.qty !== g.qty)) refuse_('To change the item or the quantity, correct the entry and give a reason.', 'BAD_INPUT');
-    c.data.itemId = g.itemCode; c.data.qty = g.qty;
-  }
-  const tool = known_('Tools', c.data.itemId, 'Item');
-  if (!(c.data.qty > 0)) refuse_('Quantity must be more than 0.', 'BAD_INPUT');
-  if (status === 'Accepted' && g.unit !== tool.uom && !(['EA', 'NOS'].indexOf(g.unit) !== -1 && ['EA', 'NOS'].indexOf(tool.uom) !== -1)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
-  if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
-}
-function afterAcceptance_(c) {
-  const sign = /^OUT-/.test(c.rec.gateRef) ? -1 : 1;
-  if (c.operation === 'create' && c.rec.status !== 'Rejected') moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
-  if (c.operation === 'cancel' && effectOf_('store', c.rec.recordId, 0)) moveStock_(c, 0, c.rec.itemId, -sign * c.rec.qty);
-}
-
 // ---- Main Gate
 function checkMaterial_(c) {
   if (c.rec) {
@@ -197,23 +136,39 @@ function afterMaterial_(c) {
   const ch = findRow_('Challans', 'ref', c.rec.challan), lines = live_('Challan_Items', 'ref', c.rec.challan);
   const none = lines.every(function (l) { return !l.receivedBack; }), all = lines.every(function (l) { return C.pending(l) <= 0; });
   effect_(c, 1, 'Challans', ch.recordId, function (x) { return x.status === 'Closed' ? {} : { status: all ? 'Returned' : none ? 'Open' : 'Partially Returned' }; });
+  followPass_(c, 2, ch.passId, function (p) { return all && p.status === 'Out' ? { status: 'Returned', returned: now_() } : !all && p.status === 'Returned' ? { status: 'Out', returned: '' } : null; });
 }
 function checkChallan_(c) {
   if (c.operation === 'create') {
     if (c.data.status && c.data.status !== 'Open') refuse_('A new challan starts as Open.', 'BAD_INPUT');
     if (!c.data.type) refuse_('Choose Returnable or Non-Returnable.', 'BAD_INPUT');
     if (c.data.type === 'Returnable' && !c.data.expectedBack) refuse_('Enter the expected return date.', 'BAD_INPUT');
+    if (c.data.passId) {
+      const p = known_('Tool_Passes', c.data.passId, 'Tool pass'), tool = known_('Tools', p.itemId, 'Item');
+      if (p.status !== 'At gate') refuse_(p.passId + ' is ' + p.status.toLowerCase() + (p.challanNo ? ' on ' + p.challanNo : '') + '. A pass is used for one challan.');
+      if (c.data.type !== 'Returnable') refuse_('A tool pass needs a returnable challan.', 'BAD_INPUT');
+      if (C.certState(tool) === 'expired') refuse_(C.lockedWhy(Object.assign({}, tool, { status: 'Active', qty: 1 })));
+    }
     return;
   }
   const lines = live_('Challan_Items', 'ref', c.rec.ref);
   if (c.operation === 'cancel') { if (lines.some(function (l) { return l.receivedBack > 0; })) refuse_('Material was already received back on ' + c.rec.ref + '. Close it with a reason instead.'); return; }
   if (c.rec.status === 'Closed') refuse_(c.rec.ref + ' is closed and cannot be changed.');
-  fixed_(c, ['date', 'type']);
+  fixed_(c, ['date', 'type', 'passId']);
   if (c.data.status === undefined || c.data.status === c.rec.status) return;
   if (c.data.status !== 'Closed') refuse_('The status follows the material that comes back. You can only close the challan.', 'BAD_INPUT');
   const open = c.rec.type === 'Returnable' ? lines.filter(function (l) { return C.pending(l) > 0; }) : [];
   if (open.length && text_(c.reason, 500).length < 3) refuse_(open.length + ' line(s) of ' + c.rec.ref + ' are still pending: ' + open.map(function (l) { return l.description + ' ' + C.pending(l) + ' ' + l.unit; }).join(', ') + '. Give a reason to close it anyway.', 'PENDING');
   if (open.length) audit_(c.me, 'CHALLAN_CLOSED_PENDING', c.rec.ref, open.length + ' line(s) pending. Reason: ' + text_(c.reason, 300), c.code);
+}
+/** A tool pass follows its challan: out with it, back with it. */
+function followPass_(c, n, passId, change) {
+  const p = passId ? findRow_('Tool_Passes', 'passId', passId) : null;
+  if (p) effect_(c, n, 'Tool_Passes', p.recordId, function (x) { return change(x) || {}; });
+}
+function afterChallan_(c) {
+  if (c.operation === 'create') followPass_(c, 0, c.rec.passId, function (p) { return p.status === 'At gate' ? { status: 'Out', challanNo: c.rec.ref } : null; });
+  if (c.operation === 'cancel') followPass_(c, 0, c.rec.passId, function (p) { return p.status === 'Out' && p.challanNo === c.rec.ref ? { status: 'At gate', challanNo: '' } : null; });
 }
 function checkChallanItem_(c) {
   serverOnly_(c, ['receivedBack', 'line']);
@@ -247,11 +202,13 @@ function checkSetting_(c) {
   if (!rule) refuse_('This setting is not known.', 'BAD_INPUT');
   if (!rule[0](String(s.value))) refuse_(rule[1], 'BAD_INPUT');
 }
-function afterSetting_(c) { if (c.rec.name === 'idleMinutes') setProp_('IDLE_MINUTES', c.rec.value); }
-function idleMinutes_() {
-  if (!prop_('IDLE_MINUTES')) { const r = rows_('Settings').filter(function (x) { return x.name === 'idleMinutes'; })[0]; props_().IDLE_MINUTES = String(r ? r.value : 15); }
-  return Math.max(2, Math.min(120, Number(prop_('IDLE_MINUTES')) || 15));
+function afterSetting_(c) { setProp_(SETTINGS[c.rec.name][3], c.rec.value); }
+function setting_(name) {
+  const x = SETTINGS[name];
+  if (!prop_(x[3])) { const r = rows_('Settings').filter(function (y) { return y.name === name; })[0]; props_()[x[3]] = String(r ? r.value : x[2]); }
+  return x[0](prop_(x[3])) ? Number(prop_(x[3])) : x[2];
 }
+function idleMinutes_() { return setting_('idleMinutes'); }
 
 /** Admin approves or returns what HR has submitted, or opens a locked month again. b.decision: approve, return or reopen. */
 const DECISIONS = {

@@ -31,6 +31,7 @@
   const and = (a, b) => Object.assign({}, a, b);
   /** A field that came after the first setup of the databases. */
   const late = (name, type, heading, extra) => f(name, type, heading, Object.assign({ late: true }, extra || {}));
+  const SPEC_STATES = ['Complete', 'Partial - Verify', 'ACTION: Spec Needed'], CONDITIONS = ['Good', 'Needs repair', 'Damaged', 'Lost'];
   const UNITS = ['EA', 'NOS', 'SET', 'PAIR', 'BOX', 'PKT', 'ROLL', 'KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
 
   /* db: which database. key: the number people read. series: how that number is made.
@@ -118,7 +119,7 @@
       f('requisitionId', 's', 'Requisition No'), f('role', 's', 'Role', REQ), f('vacancies', 'n', 'Vacancies'), f('stage', 's', 'Stage'), status(['Open', 'Closed', 'Cancelled']), late('note', 'l', 'Note')] },
 
     // ---------------------------------------------------------------- Main Gate database
-    Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status'] }, fields: movement('party', 'From') },
+    Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan'] }, fields: movement('party', 'From') },
     Material_Outward: { db: 'gate', key: 'ref', series: 'OUT', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status'] }, fields: movement('party', 'To') },
     Challans: { db: 'gate', key: 'ref', series: 'CHL', days: 90, share: { store: ['ref', 'status', 'passId'], storeOnlyWith: 'passId' }, fields: [
       f('ref', 's', 'Challan No'), f('date', 'd', 'Date', REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('expectedBack', 'd', 'Expected Back'), f('sender', 'j', 'Sender'), f('receiver', 'j', 'Receiver'), f('type', 's', 'Type', { one: ['Returnable', 'Non-Returnable'] }), f('passId', 's', 'Tool Pass'), f('note', 'l', 'Note'), status(['Open', 'Partially Returned', 'Returned', 'Closed', 'Cancelled'])] },
@@ -136,22 +137,29 @@
     // ---------------------------------------------------------------- Store database
     Tools: { db: 'store', key: 'itemId', series: 'ITEM', share: { gate: ['itemId', 'name', 'category', 'uom', 'qty', 'status'] }, fields: [
       f('itemId', 's', 'Item Code'), f('category', 's', 'Category', REQ), f('name', 's', 'Name', REQ), f('spec', 's', 'Specification'), f('uom', 's', 'Unit', { one: UNITS, req: true }), f('qty', 'q', 'Quantity', { start: 'TBD' }), f('qtyConfirmedBy', 's', 'Quantity Confirmed By'), f('qtyConfirmedAt', 't', 'Quantity Confirmed At'),
-      f('bin', 's', 'Bin'), f('minPar', 'n', 'Reorder Level'), f('hsn', 's', 'HSN'), f('unitPrice', 'm', 'Unit Price'), f('buyOrRent', 's', 'Buy or Rent', { one: ['Buy', 'Rent'] }), f('certRequired', 'b', 'Certificate Needed'), f('certNo', 's', 'Certificate No'), f('agency', 's', 'Testing Agency'), f('certDueDate', 'd', 'Certificate Due'), f('documentId', 's', 'File'), f('notes', 'l', 'Notes'), status(['Active', 'Not in use', 'Cancelled'])] },
-    Loans: { db: 'store', key: 'loanId', series: 'LN', fields: [
-      f('loanId', 's', 'Loan No'), f('itemId', 's', 'Item Code', and(REQ, { link: 'Tools' })), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('site', 's', 'Site'), f('zone', 's', 'Zone'), f('issued', 't', 'Issued At'), f('due', 'd', 'Due Date'), f('returned', 't', 'Returned At'), f('condition', 's', 'Condition'), f('signature', 's', 'Signature File'), status(['Open', 'Returned', 'Cancelled'])] },
-    Tool_Passes: { db: 'store', key: 'passId', series: 'PASS', share: { gate: ['passId', 'itemId', 'qty', 'issuedTo', 'status', 'challanNo', 'returned'] }, fields: [
-      f('passId', 's', 'Pass No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('issuedTo', 's', 'Issued To', REQ), status(['At gate', 'Out', 'Returned', 'Accepted', 'Cancelled']), f('challanNo', 's', 'Challan No'), f('returned', 't', 'Returned At'), f('accepted', 't', 'Accepted At')] },
+      f('bin', 's', 'Bin'), f('minPar', 'n', 'Reorder Level'), f('hsn', 's', 'HSN'), f('unitPrice', 'm', 'Unit Price'), f('buyOrRent', 's', 'Buy or Rent', { one: ['Buy', 'Rent'] }), f('certRequired', 'b', 'Certificate Needed'), f('certNo', 's', 'Certificate No'), f('agency', 's', 'Testing Agency'), f('certDueDate', 'd', 'Certificate Due'), f('documentId', 's', 'File'), f('notes', 'l', 'Notes'), status(['Active', 'Not in use', 'Cancelled']),
+      late('specStatus', 's', 'Specification Status', { one: SPEC_STATES }), late('searchWords', 's', 'Picture Search Words'), late('certLink', 's', 'Certificate Link', { check: 'webLink' }), late('gapId', 's', 'Safety Item No', { link: 'HSE_Gaps' })] },
+    Loans: { db: 'store', key: 'loanId', series: 'LN', share: { gate: ['loanId', 'itemId', 'qty', 'empId', 'site', 'due', 'status', 'back'] }, fields: [
+      f('loanId', 's', 'Loan No'), f('itemId', 's', 'Item Code', and(REQ, { link: 'Tools' })), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('site', 's', 'Site'), f('zone', 's', 'Zone'), f('issued', 't', 'Issued At'), f('due', 'd', 'Due Date'), f('returned', 't', 'Returned At'), f('condition', 's', 'Condition'), f('signature', 's', 'Signature File'), status(['Open', 'Returned', 'Cancelled']), late('back', 'n', 'Quantity Returned')] },
+    Loan_Returns: { db: 'store', key: 'returnId', series: 'RTN', fields: [
+      f('returnId', 's', 'Return No'), f('loanId', 's', 'Loan No', and(REQ, { link: 'Loans' })), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('condition', 's', 'Condition', { one: CONDITIONS, req: true }), f('stocked', 'b', 'Back In Stock'), f('note', 'l', 'Note'), f('at', 't', 'Returned At'), status(['Active', 'Cancelled'])] },
+    Tool_Passes: { db: 'store', key: 'passId', series: 'PASS', share: { gate: ['passId', 'itemId', 'qty', 'issuedTo', 'status', 'challanNo', 'returned', 'due', 'purpose'] }, fields: [
+      f('passId', 's', 'Pass No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('issuedTo', 's', 'Issued To', REQ), status(['At gate', 'Out', 'Returned', 'Accepted', 'Cancelled']), f('challanNo', 's', 'Challan No'), f('returned', 't', 'Returned At'), f('accepted', 't', 'Accepted At'),
+      late('due', 'd', 'Expected Back'), late('purpose', 'l', 'Purpose'), late('acceptedQty', 'n', 'Quantity Accepted'), late('condition', 's', 'Condition', { one: CONDITIONS }), late('note', 'l', 'Note')] },
     Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', share: { gate: ['gateRef', 'status'] }, fields: [
       f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code', { link: 'Tools' }), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason')] },
     Stock_Counts: { db: 'store', key: 'countId', series: 'CNT', fields: [
-      f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled'])] },
+      f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled']), late('expected', 'q', 'In The List'), late('sheet', 's', 'Count Sheet')] },
     Quotes: { db: 'store', key: 'quoteId', series: 'QTN', fields: [
-      f('quoteId', 's', 'Quote No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity'), f('vendorRates', 'j', 'Vendor Rates'), f('gst', 'n', 'GST %'), status(['Open', 'Ordered', 'Cancelled'])] },
+      f('quoteId', 's', 'Quote No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity'), f('vendorRates', 'j', 'Vendor Rates'), f('gst', 'n', 'GST %', { check: 'percent', start: 18 }), status(['Open', 'Ordered', 'Cancelled'])] },
+    Rfqs: { db: 'store', key: 'rfqId', series: 'RFQ', fields: [
+      f('rfqId', 's', 'RFQ No'), f('date', 'd', 'Date', REQ), f('vendor', 's', 'Vendor'), f('lines', 'j', 'Items', REQ), f('note', 'l', 'Note'), status(['Sent', 'Cancelled'])] },
     Rentals: { db: 'store', key: 'rentalId', series: 'RNT', fields: [
-      f('rentalId', 's', 'Rental No'), f('itemId', 's', 'Item Code', REQ), f('hireRate', 'm', 'Hire Rate'), f('hireStart', 'd', 'Hire Start'), f('hireEnd', 'd', 'Hire End'), status(['Active', 'Ended', 'Cancelled'])] },
+      f('rentalId', 's', 'Rental No'), f('itemId', 's', 'Item Code', REQ), f('hireRate', 'm', 'Hire Rate'), f('hireStart', 'd', 'Hire Start'), f('hireEnd', 'd', 'Hire End'), status(['Active', 'Ended', 'Cancelled']), late('qty', 'n', 'Quantity On Hire', { check: 'moreThan0' })] },
     Kits: { db: 'store', key: 'kitId', series: 'KIT', fields: [f('kitId', 's', 'Kit No'), f('name', 's', 'Kit Name', REQ), f('kitItems', 'j', 'Kit Items'), status(['Active', 'Cancelled'])] },
     HSE_Gaps: { db: 'store', key: 'gapId', series: 'GAP', fields: [
-      f('gapId', 's', 'Safety Item No'), f('gapItem', 's', 'Item', REQ), f('qty', 'n', 'Quantity'), f('promoted', 's', 'Added As'), status(['Open', 'Added', 'Cancelled'])] }
+      f('gapId', 's', 'Safety Item No'), f('gapItem', 's', 'Item', REQ), f('qty', 'n', 'Quantity'), f('promoted', 's', 'Added As'), status(['Open', 'Added', 'Cancelled']),
+      late('area', 's', 'Area'), late('spec', 's', 'Specification'), late('uom', 's', 'Unit', { one: UNITS }), late('trigger', 's', 'Why Needed'), late('priority', 's', 'Priority')] }
   };
 
   function movement(partyField, partyHeading) {
@@ -165,7 +173,7 @@
   // One history and one list of clashing edits in every database, beside the records they describe.
   DEPARTMENTS.forEach(function (db) {
     TABLES[histName(db)] = { db: db, internal: true, plain: true, fields: [
-      f('entryCode', 's', 'Entry Code'), f('table', 's', 'Table'), f('recordId', 's', 'Record Code'), f('version', 'n', 'Record Version'), f('operation', 's', 'Change'), f('changes', 'j', 'Old and New Values'), f('reason', 'l', 'Reason'), f('madeAt', 't', 'Made At'), f('savedAt', 't', 'Saved At'), f('seat', 's', 'Seat'), f('operator', 's', 'Operator')] };
+      f('entryCode', 's', 'Entry Code'), f('table', 's', 'Table'), f('recordId', 's', 'Record Code'), f('version', 'n', 'Record Version'), f('operation', 's', 'Change'), f('changes', 'j', 'Old and New Values'), f('reason', 'l', 'Reason'), f('madeAt', 't', 'Made At'), f('savedAt', 't', 'Saved At'), f('seat', 's', 'Seat'), f('operator', 's', 'Operator'), f('mode', 's', 'Working Mode')] };
     TABLES[clashName(db)] = { db: db, internal: true, plain: true, fields: [
       f('entryCode', 's', 'Entry Code'), f('table', 's', 'Table'), f('recordId', 's', 'Record Code'), f('baseVersion', 'n', 'Based On Version'), f('data', 'j', 'Other Version'), f('madeAt', 't', 'Made At'), f('savedAt', 't', 'Saved At'), f('seat', 's', 'Seat'), f('operator', 's', 'Operator'), f('status', 's', 'Status'), f('decidedBy', 's', 'Decided By')] };
   });
@@ -179,7 +187,7 @@
     IN: { text: 'IN-', digits: 4, reserve: ['gate'] }, OUT: { text: 'OUT-', digits: 4, reserve: ['gate'] }, VIS: { text: 'VIS-', digits: 3, reserve: ['gate'] }, CON: { text: 'CON-', digits: 3 }, VEH: { text: 'VEH-', digits: 4 }, MOV: { text: 'MOV-', digits: 5 }, CHI: { text: 'CHI-', digits: 5 }, AGD: { text: 'AGD-', digits: 3 },
     REG: { text: 'REG-', digits: 4 }, CMP: { text: 'CMP-', digits: 4 }, LV: { text: 'LV-', digits: 4 }, WO: { text: 'WO-', digits: 3 }, WOR: { text: 'WOR-', digits: 4 }, BLN: { text: 'BLN-', digits: 5 }, ADV: { text: 'ADV-', digits: 4 }, TRF: { text: 'TRF-', digits: 4 }, REQ: { text: 'REQ-', digits: 3 },
     ITEM: { text: '{CAT}-', digits: 3, by: 'category', letters: { 'Hardware & Fasteners': 'HF', 'Lifting & Rigging Equipment': 'LR', 'Power Tools & Equipment': 'PT', 'Measuring & Testing Instruments': 'MT', 'Cables & Connectivity': 'CC', 'Consumables & Chemicals': 'CH', 'Safety & PPE': 'SP' } },
-    LN: { text: 'LN-', digits: 5 }, ACC: { text: 'ACC-', digits: 5 }, CNT: { text: 'CNT-', digits: 4 }, QTN: { text: 'QTN-', digits: 4 }, RNT: { text: 'RNT-', digits: 4 }, KIT: { text: 'KIT-', digits: 3 }, GAP: { text: 'GAP-', digits: 3 },
+    LN: { text: 'LN-', digits: 5 }, RTN: { text: 'RTN-', digits: 5 }, RFQ: { text: 'BHLS-RFQ-{FY}-', digits: 4 }, ACC: { text: 'ACC-', digits: 5 }, CNT: { text: 'CNT-', digits: 4 }, QTN: { text: 'QTN-', digits: 4 }, RNT: { text: 'RNT-', digits: 4 }, KIT: { text: 'KIT-', digits: 3 }, GAP: { text: 'GAP-', digits: 3 },
     RATE: { text: 'RATE-', digits: 3 }, DOC: { text: 'DOC-', digits: 5 }
   };
 
@@ -193,6 +201,7 @@
     { table: 'Material_Inward', date: 'tpiDue', label: ['description'], kind: 'TPI at gate', open: ['Entered'] },
     { table: 'Challans', date: 'expectedBack', label: ['vehicle'], kind: 'Challan return', open: ['Open', 'Partially Returned'] },
     { table: 'Loans', date: 'due', label: ['itemId', 'empId'], kind: 'Tool on loan', open: ['Open'] },
+    { table: 'Tool_Passes', date: 'due', label: ['itemId', 'issuedTo'], kind: 'Tool pass', open: ['At gate', 'Out'] },
     { table: 'Vault_Documents', date: 'expiry', label: ['title'], kind: 'Vault document', open: ['Active'] }
   ];
 
@@ -219,8 +228,8 @@
   const MODES = { admin: ['Full access'], hr: ['Full access'], gate: ['Full access', 'Guard'], store: ['Full access', 'Storekeeper', 'Procurement'] };
   const MODE_TABLES = {
     Guard: ['Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts'],
-    Storekeeper: ['Loans', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Kits'],
-    Procurement: ['Quotes', 'Rentals', 'HSE_Gaps']
+    Storekeeper: ['Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Kits'],
+    Procurement: ['Tools', 'Quotes', 'Rfqs', 'Rentals', 'HSE_Gaps']
   };
 
   /** All fields of a table in sheet order: its own fields first, then the standard ones, then the fields that were added later. */
@@ -230,7 +239,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.5', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.6', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

@@ -71,7 +71,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   const makeFile = (name, parent, body) => {
     const f = { id: newId('file'), name, parent, trashed: false, made: new Date(), getDateCreated: () => f.made, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
       getParents: () => iter([f.parent]), moveTo(p) { f.parent = p; }, getMimeType: () => f.type, getSize: () => (f.bytes || []).length, setDescription(d) { f.description = d; }, getDescription: () => f.description,
-      getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes }),
+      getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes, getDataAsString: () => Buffer.from(f.bytes.map(x => x & 255)).toString('utf8') }),
       makeCopy: (n, p) => makeFile(n, p, f.sheets ? { sheets: f.sheets.map(s => s.clone()) } : { bytes: f.bytes, type: f.type }) };
     g.files[f.id] = f; return f;
   };
@@ -102,7 +102,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
       getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (_, t) => toSigned(crypto.createHash('sha256').update(t, 'utf8').digest()), computeHmacSha256Signature: (t, k) => toSigned(crypto.createHmac('sha256', k).update(t, 'utf8').digest()),
       formatDate(d, zone, f) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new RealDate(d.getTime())).map(x => [x.type, x.value])); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute); },
-      base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (bytes, type, name) => ({ bytes, type, name })
+      base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (body, type, name) => ({ bytes: typeof body === 'string' ? toSigned(Buffer.from(body, 'utf8')) : body, type, name })
     },
     DriveApp: { Access: { PRIVATE: 'PRIVATE', ANYONE: 'ANYONE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, createFolder: n => makeFolder(n, rootFolder),
       getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },

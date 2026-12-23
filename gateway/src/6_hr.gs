@@ -60,11 +60,12 @@ function openTools_() {
 }
 /** Photos of up to 12 workers or registrations, for the cards and the ID card. */
 function photos_(b, me) {
-  if (me.seat !== 'hr' && me.seat !== 'admin') throw fail_('NOT_ALLOWED', 'Your seat cannot open photos.');
+  const store = b.table === 'Tools';
+  if (me.seat !== 'admin' && me.seat !== (store ? 'store' : 'hr')) throw fail_('NOT_ALLOWED', 'Your seat cannot open these photos.');
   const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 12).map(String), files = {}, out = {};
   if (b.table === 'Registrations' && me.seat !== 'hr') throw fail_('NOT_ALLOWED', 'Your seat cannot open photos.');
   if (b.table === 'Registrations') rows_('Registrations').forEach(function (r) { if (ids.indexOf(r.regId) !== -1 && r.files && r.files.photo) files[r.regId] = r.files.photo.fileId; });
-  else rows_('Vault_Documents').forEach(function (d) { if (d.department === 'hr' && d.category === D.WORKER_FILES.photo && d.status !== 'Cancelled' && ids.indexOf(d.reference) !== -1 && /^image\//.test(d.fileType)) files[d.reference] = d.fileId; });
+  else rows_('Vault_Documents').forEach(function (d) { if (d.department === (store ? 'store' : 'hr') && d.category === (store ? 'Item photo' : D.WORKER_FILES.photo) && d.status !== 'Cancelled' && ids.indexOf(d.reference) !== -1 && /^image\//.test(d.fileType)) files[d.reference] = d.fileId; });
   Object.keys(files).forEach(function (id) { try { out[id] = dataUrl_(DriveApp.getFileById(files[id]).getBlob()); } catch (err) { /* the file is gone: the card shows no photo */ } });
   return { photos: out };
 }

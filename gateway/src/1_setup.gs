@@ -1,7 +1,7 @@
 // ===========================================================================
 // PART 1. Functions that you run by hand in the Apps Script editor
 // ===========================================================================
-const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS, Y = BALSONS_PAYROLL;
+const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS, Y = BALSONS_PAYROLL, K = BALSONS_STOCK;
 const ZONE = 'Asia/Kolkata';
 const IS_TEST = ENVIRONMENT !== 'LIVE';
 const TAG = IS_TEST ? ' (TEST)' : '';
@@ -211,7 +211,7 @@ function keepBackups_(days) {
 /** One e-mail with what has expired, what is due within 30 days, low stock and failed jobs. No e-mail when there is nothing to say. */
 function digest_() {
   const items = expiryItems_();
-  const low = rows_('Tools').filter(function (t) { return t.status === 'Active' && typeof t.qty === 'number' && typeof t.minPar === 'number' && t.minPar > 0 && t.qty <= t.minPar; });
+  const low = rows_('Tools').filter(C.lowStock);
   const tbd = rows_('Tools').filter(function (t) { return t.status === 'Active' && t.qty === C.TBD; });
   const failed = rows_('Jobs').filter(function (j) { return j.result === 'FAILED'; });
   const part = function (title, list) { return list.length ? [title + ' (' + list.length + ')'].concat(list, '') : []; };
@@ -303,6 +303,7 @@ function upgrade_() {
     if (prop_('SCHEMA') === D.VERSION) return;
     D.DEPARTMENTS.forEach(function (db) { ensureDatabase_(db, []); });
     SpreadsheetApp.flush();
+    startingSettings_([]);
     const samples = IS_TEST ? sampleRecords_([]) : '', cards = cardCodes_();
     setProp_('SCHEMA', D.VERSION);
     audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (samples ? ', ' + samples : ''));
@@ -342,7 +343,8 @@ function sheetSelfTest_() {
   } finally { book.deleteSheet(sh); }
 }
 function startingSettings_(made) {
-  const start = { idleMinutes: '15' };
+  const start = {};
+  Object.keys(SETTINGS).forEach(function (k) { start[k] = String(SETTINGS[k][2]); });
   const have = rows_('Settings').map(function (r) { return r.name; });
   Object.keys(start).forEach(function (k) {
     if (have.indexOf(k) !== -1) return;
