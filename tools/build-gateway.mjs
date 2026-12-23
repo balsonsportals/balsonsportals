@@ -1,4 +1,4 @@
-/* Joins the dictionary, the checks and the five gateway parts into the one file that is pasted into Apps Script.
+/* Joins the dictionary, the checks, the payroll sums and the six gateway parts into the one file that is pasted into Apps Script.
  * Use: node tools/build-gateway.mjs TEST|LIVE owner@example.com outputFile letterheadFile
  * The owner's address and the company letterhead are given here and are not written in the public repository. */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -23,6 +23,7 @@ export function buildGateway(environment, owner, letterhead = null) {
  *  4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Press Deploy and copy the address that ends in /exec.
  *
  * To update later: paste the new file, then Deploy > Manage deployments > Edit > New version. Do not make another "New deployment".
+ * New columns are added to the databases by the script itself at its first use.
  * Other functions to run by hand: resetAdminPin (lost Admin PIN), dailyBackup${environment === 'TEST' ? ', restoreOneBackup (TEST only)' : ''}.
  * No PIN, key, database address or folder ID is written in this file.
  */
@@ -31,8 +32,8 @@ const OWNER_EMAIL = '${owner.toLowerCase()}';
 /* Company details for the printed documents. */
 const LETTERHEAD = ${JSON.stringify(letterhead)};
 `,
-    read('shared/dictionary.js'), read('shared/checks.js'),
-    ...['1_setup', '2_data', '3_signin', '4_web', '5_rules'].map(n => read(`gateway/src/${n}.gs`))
+    read('shared/dictionary.js'), read('shared/checks.js'), read('shared/payroll.js'),
+    ...['1_setup', '2_data', '3_signin', '4_web', '5_rules', '6_hr'].map(n => read(`gateway/src/${n}.gs`))
   ].join('\n');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

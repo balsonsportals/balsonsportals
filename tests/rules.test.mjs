@@ -47,7 +47,7 @@ test('ADM-23 a contract worker needs a contractor and has no salary or bank deta
   no(one(g, 'admin', 'Employees', 'create', w), /Choose the contractor/);
   no(one(g, 'admin', 'Employees', 'create', { ...w, contractorId: 'CON-009' }), /not found/);
   no(one(g, 'admin', 'Employees', 'create', { ...w, contractorId: 'CON-001', basic: 100 }), /paid by the contractor/);
-  assert.equal(saved(one(g, 'admin', 'Employees', 'create', { ...w, contractorId: 'CON-001', workOrderId: 'WO-001' })).key, 'BHLS-OR-C-002');
+  assert.equal(saved(one(g, 'admin', 'Employees', 'create', { ...w, contractorId: 'CON-001', workOrderId: 'WO-001' })).key, 'BHLS-OR-C-003');
   no(change(g, 'hr', 'Employees', row(g, 'Employees', 'empId', FITTER), { category: 'Monthly' }), /category cannot be changed/);
 });
 
@@ -183,10 +183,10 @@ test('ADM-03 the idle time is 2 to 120 minutes and reaches open sessions', () =>
 });
 
 test('NEW-35 a confirmed rate needs its source and is not edited afterwards', () => {
-  const g = readyGoogle(), r = { name: 'Provident fund, worker %', value: 12, startDate: '2026-04-01' };
+  const g = readyGoogle(), r = { name: 'Provident fund, worker %', value: 12, startDate: '2026-04-01' }, had = g.table('Rate_Table').length;
   no(one(g, 'admin', 'Rate_Table', 'create', { ...r, status: 'Confirmed' }), /source/); assert.equal(one(g, 'hr', 'Rate_Table', 'create', r).state, 'refused');
   saved(one(g, 'admin', 'Rate_Table', 'create', { ...r, status: 'Confirmed', source: 'Notification', confirmedBy: 'Accountant' }));
-  no(change(g, 'admin', 'Rate_Table', g.table('Rate_Table')[0], { value: 10 }), /not edited/); assert.equal(g.as('hr', 'changes').rows.filter(x => x[0] === 'Rate_Table').length, 1);
+  no(change(g, 'admin', 'Rate_Table', g.table('Rate_Table').at(-1), { value: 10 }), /not edited/); assert.equal(g.as('hr', 'changes').rows.filter(x => x[0] === 'Rate_Table').length, had + 1);
 });
 
 test('R-AD-04, NEW-33, NEW-34 Admin approves or returns a payroll month and a contractor bill', () => {
@@ -196,7 +196,7 @@ test('R-AD-04, NEW-33, NEW-34 Admin approves or returns a payroll month and a co
   assert.match(ask(run, 'Pay_Runs', 'return', '').error, /what HR has to correct/); assert.equal(ask({ ...run, version: 9 }, 'Pay_Runs', 'approve').code, 'CLASH');
   const same = { code: code() }; assert.ok(ask(run, 'Pay_Runs', 'approve', '', same).ok); assert.ok(ask(run, 'Pay_Runs', 'approve', '', same).ok, 'a repeated tap');
   const done = g.table('Pay_Runs')[0]; assert.equal(done.status, 'Approved'); assert.equal(done.approvedBy, 'Test Admin'); assert.ok(done.lockedAt); assert.equal(done.version, 2); assert.match(ask(done, 'Pay_Runs', 'return', 'Late').error, /is Approved/); assert.equal(audit(g, 'PAYROLL_LOCKED').length, 1);
-  no(change(g, 'hr', 'Pay_Runs', done, { comment: 'x' }), /cannot be saved here/);
+  no(change(g, 'hr', 'Pay_Runs', done, { comment: 'x' }), /filled by the system/); no(change(g, 'hr', 'Pay_Runs', done, { pfCap: false }), /approved and locked/);
   const bill = n => put('Contract_Bills', { workOrderId: 'WO-001', contractorId: 'CON-001', period: '2026-12', amount: n, status: 'Checked' });
   assert.ok(ask(bill(200000), 'Contract_Bills', 'approve').ok); const big = bill(60000); assert.equal(ask(big, 'Contract_Bills', 'approve').code, 'OVER_VALUE'); assert.ok(ask(big, 'Contract_Bills', 'approve', 'Extra work agreed').ok);
 });

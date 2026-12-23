@@ -1,0 +1,148 @@
+/* BALSONS v2027 sums of the payroll and of the contractor bills. The page and the gateway run this same file, so the figures that HR sees are the figures that are saved.
+ * No rate is written here. Each one comes from the rate table, by the date on which it applies. What is not known is named, and is never taken as 0. */
+(function (root) {
+  'use strict';
+  const D = root.BALSONS_DICTIONARY || require('./dictionary.js');
+  const rupee = function (n) { return Math.round(n + 1e-7); }, paise = function (n) { return Math.round(n * 100 + 1e-7) / 100; }, quarter = function (n) { return Math.round(n * 1000) / 1000; };
+  const sum = function (list) { return paise(list.reduce(function (n, x) { return n + x[1]; }, 0)); };
+
+  // ---------------------------------------------------------------- Months and days
+  function monthLength(month) { const p = month.split('-').map(Number); return new Date(Date.UTC(p[0], p[1], 0)).getUTCDate(); }
+  function dayOf(month, day) { return month + '-' + ('0' + day).slice(-2); }
+  function monthEnd(month) { return dayOf(month, monthLength(month)); }
+  function addDays(date, n) { return new Date(Date.parse(date + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+  function addMonths(month, n) { const p = month.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1 + n, 1)).toISOString().slice(0, 7); }
+  /** Every date from the first to the last, both included. */
+  function dates(from, to) { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; }
+  function isSunday(date) { return new Date(date + 'T00:00:00Z').getUTCDay() === 0; }
+  /** Did this person belong to BALSONS on that date? */
+  function inService(worker, date) { return !(worker.joinDate && worker.joinDate > date) && !(worker.exitDate && worker.exitDate < date); }
+
+  // ---------------------------------------------------------------- Rates
+  /** The confirmed rate that applies on that date, or null. */
+  function rateOn(rates, key, date) {
+    const name = D.RATES[key];
+    return rates.filter(function (r) { return r.name === name && r.status === 'Confirmed' && r.startDate <= date; }).sort(function (a, b) { return a.startDate < b.startDate ? 1 : -1; })[0] || null;
+  }
+  /** Reads rates and notes the names of those that are not confirmed. A month uses the rates of its last day. */
+  function rateReader(rates, date) {
+    const missing = [];
+    const read = function (key) { const r = rateOn(rates, key, date); if (r) return r.value; if (missing.indexOf(D.RATES[key]) === -1) missing.push(D.RATES[key]); return null; };
+    return { read: read, missing: missing };
+  }
+
+  // ---------------------------------------------------------------- Days of one worker in one month
+  /** marks: the attendance records of this worker in this month. */
+  function days(worker, month, marks) {
+    const all = monthLength(month), by = {}, n = { month: all, service: 0, present: 0, half: 0, worked: 0, absent: 0, weekOff: 0, holiday: 0, leave: 0, overtime: 0, notMarked: 0, lossOfPay: 0, paid: 0 };
+    marks.forEach(function (a) { if (a.empId === worker.empId && a.status !== 'Cancelled') by[a.date] = a; });
+    for (let i = 1; i <= all; i++) {
+      const date = dayOf(month, i), a = by[date];
+      if (!inService(worker, date)) continue;
+      n.service++;
+      if (!a || !a.mark) { n.notMarked++; continue; }
+      if (a.mark === 'P') n.present++; else if (a.mark === 'HD') n.half++; else if (a.mark === 'A') n.absent++; else if (a.mark === 'WO') n.weekOff++; else if (a.mark === 'PH') n.holiday++; else if (a.mark === 'L') n.leave++;
+      n.overtime += a.otHours || 0;
+    }
+    n.worked = n.present + n.half * 0.5;
+    n.lossOfPay = n.absent + n.half * 0.5;
+    n.paid = n.service - n.lossOfPay - n.notMarked;
+    return n;
+  }
+
+  // ---------------------------------------------------------------- Monthly basis
+  /** o: { rates, pfCap (provident fund on wages up to the limit only), other (deduction of this month) } */
+  function monthly(w, month, marks, o) {
+    const d = days(w, month, marks), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; };
+    if (!(w.basic > 0)) hold.push('The basic pay is not entered (TBD).');
+    if (d.notMarked) hold.push(d.notMarked + ' day(s) are not marked in the muster.');
+    const share = d.paid / d.month, part = function (n) { return rupee(num(n) * share); };
+    const basic = part('basic'), da = part('da'), earnings = [['Basic', basic], ['Dearness allowance', da], ['House rent allowance', part('hra')], ['Conveyance', part('conveyance')], ['Special allowance', part('allowance')]];
+    overtime(w, d, earnings, hold);
+    const gross = sum(earnings), full = num('basic') + num('da') + num('hra') + num('conveyance') + num('allowance');
+
+    const pf = R.read('pfWorker'), pension = R.read('pfPension'), limit = R.read('pfLimit'), edli = R.read('edli'), esic = R.read('esicWorker'), esicOwn = R.read('esicEmployer'), esicLimit = R.read('esicLimit'), pt = R.read('professionalTax'), ptFrom = pt === 0 ? 0 : R.read('professionalTaxFrom');
+    const wages = basic + da, limited = Math.min(wages, limit || 0), base = o.pfCap === false ? wages : limited, covered = full <= esicLimit, up = function (p) { return Math.ceil(paise(gross * p / 100) - 1e-7); };
+    const epf = rupee(base * pf / 100), eps = Math.min(epf, rupee(limited * pension / 100));
+    const deductions = [['Provident fund (' + pf + '% of Basic + DA)', epf], ['ESIC (' + esic + '%)', covered ? up(esic) : 0], ['Professional tax', pt && gross >= ptFrom ? pt : 0], ['Advance recovery', num('advance')], ['Income tax (TDS)', num('tds')]];
+    const more = paise(num('otherCut') + (o.other || 0)); if (more) deductions.push(['Canteen / mess & other', more]);
+    const employer = [['Employer PF \u2013 pension (EPS ' + pension + '%)', eps], ['Employer PF \u2013 provident fund (EPF)', epf - eps], ['EDLI insurance (' + edli + '%)', rupee(limited * edli / 100)], covered ? ['Employer ESIC (' + esicOwn + '%)', up(esicOwn)] : ['Employer ESIC', 'Not applicable \u2013 wages above ' + Number(esicLimit).toLocaleString('en-IN')]];
+    if (!covered) deductions[1] = ['ESIC', 0];
+    const cut = sum(deductions), net = paise(gross - cut);
+    if (net < 0) hold.push('The deductions are more than the earnings.');
+    return result(d, earnings, deductions, employer, gross, cut, net, hold, R.missing, { limit: limit, covered: covered });
+  }
+  function overtime(w, d, earnings, hold) {
+    if (!d.overtime) return;
+    if (typeof w.otRate !== 'number') { hold.push('The overtime rate is TBD, and ' + d.overtime + ' overtime hours are marked.'); return; }
+    earnings.push(['Overtime (' + d.overtime + ' hours)', rupee(d.overtime * w.otRate)]);
+  }
+  function result(d, earnings, deductions, employer, gross, cut, net, hold, missing, more) {
+    return Object.assign({ days: d, earnings: earnings, deductions: deductions, employer: employer, gross: gross, cut: cut, net: missing.length ? null : net, hold: hold, missing: missing }, more);
+  }
+
+  // ---------------------------------------------------------------- Daily wages
+  /** o: { rates, advances: { day: amount }, opening, other } */
+  function daily(w, month, marks, o) {
+    const d = days(w, month, marks), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; }, opening = o.opening || 0;
+    if (typeof w.dailyRate !== 'number' || !(w.dailyRate > 0)) hold.push('The daily rate is TBD.');
+    const rate = num('dailyRate'), earnings = [['Wages (' + d.worked + ' days)', rupee(d.worked * rate)], ['Bata / Other allowance', rupee(d.worked * num('bata'))]];
+    overtime(w, d, earnings, hold);
+    if (d.holiday) { const k = R.read('paidHoliday'); if (k) earnings.push(['Paid holidays (' + d.holiday + ' days)', rupee(d.holiday * k * rate)]); }
+    const gross = sum(earnings), given = paise(Object.keys(o.advances || {}).reduce(function (n, k) { return n + (o.advances[k] || 0); }, 0));
+    const deductions = [['Daily cash advances (D1\u2013D31)', given], ['Advance recovery (instalments)', num('advance')], ['Canteen / mess & other', paise(num('otherCut') + (o.other || 0))]];
+    const cut = sum(deductions), net = paise(opening + gross - cut);
+    return result(d, earnings, deductions, null, gross, cut, net, hold, R.missing, { opening: opening, given: given });
+  }
+  /** What is still to be paid on a saved line: the closing balance less what was paid after the month was locked. */
+  function due(line) { return paise((typeof line.closing === 'number' ? line.closing : 0) - (Array.isArray(line.payments) ? line.payments : []).reduce(function (n, p) { return n + p.amount; }, 0)); }
+  /** Who belongs in the pay run of this month: everyone of the category who was in service on at least one day. */
+  function inRun(w, category, month) {
+    if (w.category !== category || w.status === 'Cancelled' || (w.status === 'Exited' && !w.exitDate)) return false;
+    return !(w.joinDate && w.joinDate > monthEnd(month)) && !(w.exitDate && w.exitDate < month + '-01');
+  }
+
+  // ---------------------------------------------------------------- Contractor bills
+  const same = function (a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); };
+  /** The rate line of this trade that applies on that date. */
+  function tradeRate(lines, workOrderId, trade, date) {
+    return lines.filter(function (r) { return r.workOrderId === workOrderId && r.status !== 'Cancelled' && same(r.trade, trade) && r.startDate <= date; }).sort(function (a, b) { return a.startDate < b.startDate ? 1 : -1; })[0] || null;
+  }
+  const MAN_DAY = { P: 1, HD: 0.5, A: 0 };
+  /** One bill line for each trade and rate. muster: the closed days of one period of one work order. */
+  function billLines(muster, rates) {
+    const map = {}, order = [], problems = [];
+    const note = function (t) { if (problems.indexOf(t) === -1) problems.push(t); };
+    muster.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (m) {
+      if (!m.manDay && !m.otHours) return;
+      const r = tradeRate(rates, m.workOrderId, m.trade, m.date);
+      if (!r) { note('No rate of ' + (m.trade || 'a worker without a trade') + ' applies on ' + m.date + '.'); return; }
+      if (m.otHours && typeof r.otRate !== 'number') { note('No overtime rate is set for ' + r.trade + '.'); return; }
+      if (!map[r.rateLineId]) { map[r.rateLineId] = { trade: r.trade, manDays: 0, rate: r.rate, otHours: 0, otRate: typeof r.otRate === 'number' ? r.otRate : '', amount: 0 }; order.push(r.rateLineId); }
+      map[r.rateLineId].manDays += m.manDay || 0; map[r.rateLineId].otHours += m.otHours || 0;
+    });
+    const lines = order.map(function (k) { const l = map[k]; l.manDays = quarter(l.manDays); l.otHours = quarter(l.otHours); l.amount = lineAmount(l); return l; });
+    return { lines: lines, problems: problems };
+  }
+  function lineAmount(l) { return paise((l.manDays || 0) * (l.rate || 0) + (l.otHours || 0) * (l.otRate || 0)); }
+  /** b: the bill with its percentages, its recovery and its other deductions. */
+  function billTotals(lines, b) {
+    const live = lines.filter(function (l) { return l.status !== 'Cancelled'; }), amount = paise(live.reduce(function (n, l) { return n + (l.amount || 0); }, 0)), of = function (p) { return paise(amount * (p || 0) / 100); };
+    const t = { manDays: quarter(live.reduce(function (n, l) { return n + (l.manDays || 0); }, 0)), amount: amount, gst: of(b.gstPercent), tds: of(b.tdsPercent), retention: of(b.retentionPercent) };
+    t.net = paise(t.amount + t.gst - t.tds - t.retention - (b.recovery || 0) - (b.otherDeductions || 0));
+    return t;
+  }
+  /** A recovery plan is an amount for each bill, or a percentage of the bill such as 10%. */
+  function planOk(plan) { return plan === '' || plan === undefined || /^\d+(\.\d{1,2})?\s*%?$/.test(String(plan).trim()); }
+  function planned(advances, amount) {
+    return paise(advances.filter(function (a) { return a.status === 'Open'; }).reduce(function (n, a) {
+      const m = String(a.recoveryPlan || '').trim().match(/^(\d+(?:\.\d{1,2})?)\s*(%?)$/), v = !m ? 0 : m[2] ? amount * Number(m[1]) / 100 : Number(m[1]);
+      return n + Math.min(a.balance || 0, v);
+    }, 0));
+  }
+
+  const Y = { monthLength: monthLength, monthEnd: monthEnd, dayOf: dayOf, addDays: addDays, addMonths: addMonths, dates: dates, isSunday: isSunday, inService: inService, rateOn: rateOn, days: days, monthly: monthly, daily: daily, due: due, inRun: inRun, tradeRate: tradeRate, MAN_DAY: MAN_DAY,
+    billLines: billLines, lineAmount: lineAmount, billTotals: billTotals, planOk: planOk, planned: planned, paise: paise, same: same };
+  if (typeof module === 'object' && module.exports) module.exports = Y;
+  root.BALSONS_PAYROLL = Y;
+})(typeof globalThis === 'object' ? globalThis : this);

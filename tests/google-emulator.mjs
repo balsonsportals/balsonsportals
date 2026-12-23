@@ -62,6 +62,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
       getSharingAccess: () => f.sharing, getEditors: () => [], getViewers: () => [], createFolder: n => makeFolder(n, f),
       getFoldersByName: n => iter(Object.values(g.folders).filter(x => x.parent === f && x.name === n && !x.trashed)),
+      getFolders: () => iter(Object.values(g.folders).filter(x => x.parent === f && !x.trashed)),
       getFilesByName: n => iter(Object.values(g.files).filter(x => x.parent === f && x.name === n && !x.trashed)),
       getFiles: () => iter(Object.values(g.files).filter(x => x.parent === f && !x.trashed)),
       createFile: blob => makeFile(blob.name, f, { bytes: blob.bytes, type: blob.type }) };

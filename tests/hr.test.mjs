@@ -1,0 +1,197 @@
+/* Phase 3: HR and contract rules, payroll, registrations and the public card check, with the Google stand-in. */
+import test, { describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createGoogle, readyGoogle, code } from './google-emulator.mjs';
+
+const Y = createRequire(import.meta.url)('../shared/payroll.js'), D = createRequire(import.meta.url)('../shared/dictionary.js');
+const now = () => new Date().toISOString(), day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
+const entry = (table, operation, data, more = {}) => ({ code: code(), table, operation, data, at: now(), ...more });
+const send = (g, seat, ...list) => { const r = g.as(seat, 'save', { entries: list }); assert.ok(r.ok, r.error); return r.results; };
+const one = (g, seat, ...a) => send(g, seat, entry(...a))[0];
+const saved = r => { assert.equal(r.state, 'saved', r.error); return r; };
+const no = (r, re) => { assert.equal(r.state, 'refused', JSON.stringify(r)); assert.match(r.error, re); };
+const row = (g, table, value) => g.table(table).find(r => r[D.TABLES[table].key] === value);
+const change = (g, seat, table, id, data, more) => { const rec = row(g, table, id); return one(g, seat, table, 'update', data, { recordId: rec.recordId, base: rec.version, ...more }); };
+const cancel = (g, seat, table, id, reason = 'Test reason') => { const rec = row(g, table, id); return one(g, seat, table, 'cancel', {}, { recordId: rec.recordId, base: rec.version, reason }); };
+const ask = (g, action, body = {}, seat = 'hr') => g.as(seat, action, { code: code(), at: now(), ...body });
+const fine = r => { assert.ok(r.ok, r.error); return r; };
+const bad = (r, re) => { assert.ok(!r.ok); assert.match(r.error, re); };
+const ENGINEER = 'BHLS-OR-M-001', FITTER = 'BHLS-OR-D-001', HELPER = 'BHLS-OR-C-002';
+const MONTH = Y.addMonths(day(0).slice(0, 7), -1), BEFORE = Y.addMonths(MONTH, -1), END = Y.monthEnd(MONTH);
+const audit = (g, action) => g.table('Audit_Log').filter(a => a.action === action);
+/** Every day of a month: weekly off on Sundays, present on the others, with exceptions by day number. */
+const month = (empId, m, except = {}) => Y.dates(m + '-01', Y.monthEnd(m)).map((date, i) => ({ empId, date, mark: Y.isSunday(date) ? 'WO' : 'P', ...(except[i + 1] || {}) }));
+const mark = (g, marks, more = {}) => fine(ask(g, 'markDays', { marks, ...more }));
+const decide = (g, table, id, decision, comment = '') => { const rec = row(g, table, id); return ask(g, 'decide', { table, recordId: rec.recordId, version: rec.version, decision, comment }, 'admin'); };
+const workdays = Y.dates(MONTH + '-01', END).map((d, i) => [i + 1, d]).filter(x => !Y.isSunday(x[1])).map(x => x[0]);
+/* Joined here, so that the release check does not take them for real numbers. */
+const MOBILE = ['98765', '43210'].join(''), AADHAAR = ['2341', '2341', '2346'].join(''), JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', PNG = 'data:image/png;base64,iVBORw0KGgoAAAA=';
+const form = (more = {}) => ({ code: code(), language: 'or', consentVersion: '2027-1', consent: true, personal: { name: 'Rakesh Example', father: 'Father Example', dob: '1995-05-05', phone: MOBILE, emergency: 'Wife ' + MOBILE, address: 'Sample village', blood: 'O+', gender: 'Male' },
+  trade: { trade: 'Fitter', dept: 'Mechanical & Erection', site: 'Sample site', certName: 'Rigging certificate', certExpiry: day(200) }, identity: { aadhaar: AADHAAR, bank: 'Sample Bank', account: '001234567890', ifsc: 'TEST0123456' }, files: { photo: JPG, aadhaar: JPG, bank: PNG, signature: PNG, cert: JPG }, ...more });
+
+describe('HR', { concurrency: 4 }, () => {
+test('An older TEST database gets the new columns, card codes and samples at the first request', () => {
+  const g = createGoogle(); g.run('setupFreshEnvironment()');
+  // as the version before had left it: no late columns, no newer samples, no version note
+  for (const t of Object.keys(D.TABLES)) { const n = D.columns(t).filter(c => c.late).length; if (n) g.sheet(D.TABLES[t].db, t).cells.forEach(r => r && r.splice(D.columns(t).length - n)); }
+  g.sheet('hr', 'Employees').cells.splice(4); g.sheet('hr', 'Work_Order_Rates').cells.splice(1); g.sheet('admin', 'Rate_Table').cells.splice(1); delete g.props.SCHEMA;
+  assert.equal(fine(g.post({ action: 'ping' })).version, D.VERSION); assert.equal(g.props.SCHEMA, D.VERSION);
+  const list = g.table('Employees'); assert.equal(list.length, 4); assert.ok(list.every(e => /^[2-9A-Z]{6}$/.test(e.cardCode))); assert.equal(new Set(list.map(e => e.cardCode)).size, 4); assert.equal(g.table('Rate_Table').length, 12);
+  const n = audit(g, 'DATABASES_UPDATED').length; fine(g.post({ action: 'ping' })); assert.equal(audit(g, 'DATABASES_UPDATED').length, n);
+  assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
+});
+
+test('R-HR-04 a whole month is marked in one step, and wrong days are named', () => {
+  const g = readyGoogle(), r = mark(g, month(FITTER, MONTH).concat([{ empId: HELPER, date: day(-1), mark: 'P' }, { empId: FITTER, date: day(1), mark: 'P' }, { empId: FITTER, date: day(-200), mark: 'P' }, { empId: 'BHLS-OR-D-099', date: day(-1), mark: 'P' }]));
+  assert.equal(r.saved, Y.monthLength(MONTH)); assert.equal(r.refused.length, 4); assert.match(r.refused.map(x => x.error).join(), /Contract Employees tab.*future.*not in service.*not found/);
+  assert.equal(r.rows.length, r.saved); assert.equal(g.table('Attendance').length, r.saved);
+  // only the empty days, and a change of single days
+  assert.equal(mark(g, [{ empId: FITTER, date: MONTH + '-03', mark: 'A' }], { onlyEmpty: true }).saved, 0);
+  assert.equal(mark(g, [{ empId: FITTER, date: MONTH + '-03', mark: 'A' }]).saved, 1); assert.equal(row(g, 'Attendance', MONTH + '-03|' + FITTER).version, 2);
+  assert.match(mark(g, [{ empId: FITTER, date: MONTH + '-03', mark: 'A', otHours: 2 }]).refused[0].error, /no overtime/); assert.match(mark(g, [{ empId: FITTER, date: MONTH + '-04', mark: 'P', otHours: 1.3 }]).refused[0].error, /steps of 0.5/);
+  const same = { code: code(), marks: [{ empId: ENGINEER, date: day(-1), mark: 'P' }] }; mark(g, same.marks, same); assert.equal(mark(g, same.marks, same).saved, 0, 'a repeated send');
+  // the same rules for single entries from the waiting list
+  saved(one(g, 'hr', 'Attendance', 'create', { empId: FITTER, date: day(0), mark: 'P', otHours: 2 })); no(one(g, 'hr', 'Attendance', 'create', { empId: HELPER, date: day(0), mark: 'P' }), /Contract Employees tab/);
+  no(cancel(g, 'hr', 'Attendance', day(0) + '|' + FITTER), /Clear the mark/); saved(change(g, 'hr', 'Attendance', day(0) + '|' + FITTER, { mark: '' })); assert.equal(row(g, 'Attendance', day(0) + '|' + FITTER).otHours, '');
+  assert.ok(!g.as('gate', 'markDays', { code: code(), marks: same.marks }).ok);
+});
+
+test('R-HR-05 leave: the days must fit, approval fills the muster, and cancelling clears it', () => {
+  const g = readyGoogle(), leave = d => ({ empId: ENGINEER, leaveType: 'Casual Leave', from: day(3), to: day(5), reason: 'Family', ...d });
+  no(one(g, 'hr', 'Leaves', 'create', leave({ days: 4 })), /are 3 day/); no(one(g, 'hr', 'Leaves', 'create', leave({ to: day(1) })), /before the start/); no(one(g, 'hr', 'Leaves', 'create', leave({ leaveType: 'Holiday' })), /type of leave/); no(one(g, 'hr', 'Leaves', 'create', leave({ empId: HELPER })), /contractor/);
+  const id = saved(one(g, 'hr', 'Leaves', 'create', leave())).key; no(one(g, 'hr', 'Leaves', 'create', leave({ from: day(5), to: day(6) })), /already in request/);
+  mark(g, [{ empId: ENGINEER, date: day(4), mark: 'WO' }]); const r = saved(change(g, 'hr', 'Leaves', id, { status: 'Approved' }));
+  assert.equal(r.also.length, 2); assert.equal(row(g, 'Leaves', id).decidedBy, 'Test hr'); assert.deepEqual([3, 4, 5].map(n => row(g, 'Attendance', day(n) + '|' + ENGINEER).mark), ['L', 'WO', 'L']);
+  no(change(g, 'hr', 'Leaves', id, { status: 'Rejected' }), /already approved/); saved(cancel(g, 'hr', 'Leaves', id)); assert.deepEqual([3, 5].map(n => row(g, 'Attendance', day(n) + '|' + ENGINEER).mark), ['', '']);
+  mark(g, [{ empId: ENGINEER, date: day(-3), mark: 'P' }]); const late = saved(one(g, 'hr', 'Leaves', 'create', leave({ from: day(-3), to: day(-2) }))).key; no(change(g, 'hr', 'Leaves', late, { status: 'Approved' }), /already marked present/);
+  saved(change(g, 'hr', 'Leaves', late, { from: day(-2), days: 1 })); saved(change(g, 'hr', 'Leaves', late, { status: 'Rejected' })); assert.equal(row(g, 'Attendance', day(-2) + '|' + ENGINEER), undefined);
+});
+
+test('R-HR-06 monthly payroll: worked out by the server, locked by Admin, paid, and opened again', () => {
+  const g = readyGoogle(), w = workdays; saved(change(g, 'hr', 'Employees', ENGINEER, { otRate: 100, tds: 250, da: 2000 }));
+  bad(ask(g, 'submitPay', { month: day(0).slice(0, 7), category: 'Monthly' }), day(0) === Y.monthEnd(day(0).slice(0, 7)) ? /./ : /month ends on/);
+  mark(g, month(ENGINEER, MONTH, { [w[0]]: { mark: 'A' }, [w[1]]: { mark: 'HD' }, [w[2]]: { otHours: 3 } })); const id = MONTH + '|Monthly';
+  const r = fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })), l = g.table('Pay_Lines')[0], n = Y.monthLength(MONTH), part = x => Math.round(x * (n - 1.5) / n + 1e-7);
+  assert.equal(r.run.status, 'Submitted'); assert.equal(r.run.workers, 1); assert.equal(l.status, 'Active');
+  const basic = part(20000), da = part(2000), hra = part(5000), gross = basic + da + hra + 300; assert.equal(l.earnings.gross, gross); assert.equal(l.earnings.days.lossOfPay, 1.5);
+  const cut = Object.fromEntries(l.deductions.items.map(x => [x[0].split(' (')[0], x[1]])); assert.equal(cut['Provident fund'], 1800); assert.equal(cut['ESIC'], 0, 'wages above the limit'); assert.equal(cut['Professional tax'], 200); assert.equal(l.net, gross - 1800 - 200 - 250); assert.equal(r.run.totalNet, l.net);
+  assert.equal(l.deductions.employer[0][1] + l.deductions.employer[1][1], 1800); assert.equal(l.deductions.employer[0][1], Math.round(15000 * 0.0833));
+  // with Admin nothing can be changed
+  assert.match(mark(g, [{ empId: ENGINEER, date: END, mark: 'A' }]).refused[0].error, /with Admin/); no(change(g, 'hr', 'Pay_Lines', l.slipNo, { other: 5 }), /with Admin/); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }));
+  fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly', takeBack: true })); saved(change(g, 'hr', 'Pay_Lines', l.slipNo, { other: 50 })); no(change(g, 'hr', 'Pay_Lines', l.slipNo, { net: 1 }), /filled by the system/); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly', pfCap: false }));
+  const m = row(g, 'Pay_Lines', l.slipNo); assert.equal(m.net, gross - Math.round((basic + da) * 0.12 + 1e-7) - 200 - 250 - 50); assert.equal(row(g, 'Pay_Runs', id).pfCap, false); assert.equal(g.table('Pay_Lines').length, 1);
+  bad(ask(g, 'payWages', { payRunId: id, date: day(0), method: 'NEFT', lines: [{ slipNo: l.slipNo, amount: 1 }] }), /after Admin/); fine(decide(g, 'Pay_Runs', id, 'approve'));
+  assert.match(mark(g, [{ empId: ENGINEER, date: END, mark: 'A' }]).refused[0].error, /approved and locked/); bad(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }), /approved and locked/);
+  const pay = { payRunId: id, date: day(0), method: 'NEFT', reference: 'UTR1', lines: [{ slipNo: l.slipNo, amount: m.net }] }, c = { code: code() }; bad(ask(g, 'payWages', { ...pay, lines: [{ slipNo: l.slipNo, amount: m.net + 1 }] }), /still due/); fine(ask(g, 'payWages', { ...pay, ...c })); fine(ask(g, 'payWages', { ...pay, ...c })); assert.equal(Y.due(row(g, 'Pay_Lines', l.slipNo)), 0);
+  bad(decide(g, 'Pay_Runs', id, 'reopen'), /what HR/); fine(decide(g, 'Pay_Runs', id, 'reopen', 'Release a held worker')); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); assert.equal(row(g, 'Pay_Lines', l.slipNo).net, m.net, 'a paid line keeps its figures'); assert.equal(row(g, 'Pay_Runs', id).totalNet, m.net);
+  assert.equal(audit(g, 'PAYROLL_REOPENED').length, 1);
+});
+
+test('R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {
+  const g = readyGoogle(); mark(g, month(ENGINEER, MONTH, { [workdays[0]]: { mark: '' } }));
+  saved(cancel(g, 'admin', 'Rate_Table', g.table('Rate_Table').find(r => r.name === D.RATES.esicLimit).rateId)); bad(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }), /has not confirmed these rates.*ESIC, wage limit/); assert.equal(g.table('Pay_Lines').length, 0); assert.equal(g.table('Pay_Runs').length, 0);
+  saved(one(g, 'admin', 'Rate_Table', 'create', { name: D.RATES.esicLimit, value: 21000, startDate: MONTH + '-02', source: 'Test', confirmedBy: 'Test', status: 'Confirmed' }));
+  saved(one(g, 'hr', 'Employees', 'create', { category: 'Monthly', name: 'Basic Unknown', joinDate: MONTH + '-10' })); mark(g, month('BHLS-OR-M-002', MONTH).filter(x => x.date >= MONTH + '-10'));
+  const r = fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })), l = g.table('Pay_Lines'); assert.equal(r.run.held, 2); assert.equal(r.run.totalNet, 0); assert.deepEqual(l.map(x => x.net), ['', '']); assert.match(l[0].note, /1 day\(s\) are not marked/); assert.match(l[1].note, /basic pay is not entered/);
+});
+
+test('R-HR-07, R-HR-08 daily wages: advances, holidays, opening and closing balance over two months', () => {
+  const g = readyGoogle(); saved(change(g, 'hr', 'Employees', FITTER, { joinDate: BEFORE + '-01', otRate: 100 }));
+  const count = (m, f) => month(FITTER, m).filter(f).length, p1 = count(BEFORE, x => x.mark === 'P'), first = Number(month(FITTER, MONTH).find(x => x.mark === 'P').date.slice(8));
+  mark(g, month(FITTER, BEFORE)); mark(g, month(FITTER, MONTH, { [first]: { mark: 'PH' }, [workdays[3]]: { mark: 'HD', otHours: 2 } }));
+  const adv = (m, day_, amount) => one(g, 'hr', 'Daily_Advances', 'create', { month: m, empId: FITTER, day: day_, amount }); saved(adv(BEFORE, 5, 1000)); saved(adv(BEFORE, 20, 500)); saved(adv(MONTH, 2, 300)); no(adv(BEFORE, 32, 5), /does not exist/); no(one(g, 'hr', 'Daily_Advances', 'create', { month: MONTH, empId: ENGINEER, day: 2, amount: 5 }), /daily wages/);
+  const line = d => one(g, 'hr', 'Pay_Lines', 'create', d); no(line({ payRunId: BEFORE + '|Daily', empId: FITTER, opening: 200 }), /pay run .* was not found/); saved(one(g, 'hr', 'Pay_Runs', 'create', { month: BEFORE, category: 'Daily' })); saved(line({ payRunId: BEFORE + '|Daily', empId: FITTER, opening: 200, paid: 5000 }));
+  fine(ask(g, 'submitPay', { month: BEFORE, category: 'Daily' })); bad(ask(g, 'submitPay', { month: MONTH, category: 'Daily' }), /First finish/); fine(decide(g, 'Pay_Runs', BEFORE + '|Daily', 'approve'));
+  const a = g.table('Pay_Lines')[0]; assert.equal(a.net, 200 + p1 * 900 - 1500); assert.equal(a.closing, a.net - 5000);
+  fine(ask(g, 'payWages', { payRunId: BEFORE + '|Daily', date: day(0), method: 'Cash', lines: [{ slipNo: a.slipNo, amount: 1000 }] }));
+  fine(ask(g, 'submitPay', { month: MONTH, category: 'Daily' })); const b = g.table('Pay_Lines')[1], worked = month(FITTER, MONTH).filter(x => x.mark === 'P').length - 1.5; assert.equal(b.opening, a.closing - 1000); assert.equal(b.earnings.gross, worked * 900 + 200 + 800); assert.equal(b.net, b.opening + b.earnings.gross - 300);
+  bad(ask(g, 'payWages', { payRunId: BEFORE + '|Daily', date: day(0), method: 'Cash', lines: [{ slipNo: a.slipNo, amount: 1 }] }), /later month/); bad(decide(g, 'Pay_Runs', BEFORE + '|Daily', 'reopen', 'Mistake'), /already used/);
+  no(one(g, 'hr', 'Daily_Advances', 'update', { amount: 1 }, { recordId: g.table('Daily_Advances')[0].recordId, base: 1 }), /approved and locked/);
+});
+
+test('A held worker keeps the balance until the month is released', () => {
+  const g = readyGoogle(); mark(g, month(FITTER, MONTH)); saved(one(g, 'hr', 'Pay_Runs', 'create', { month: MONTH, category: 'Daily' }));
+  no(one(g, 'hr', 'Pay_Lines', 'create', { payRunId: MONTH + '|Daily', empId: FITTER, status: 'Held' }), /why/); saved(one(g, 'hr', 'Pay_Lines', 'create', { payRunId: MONTH + '|Daily', empId: FITTER, status: 'Held', note: 'Tool missing', opening: 400 }));
+  fine(ask(g, 'submitPay', { month: MONTH, category: 'Daily' })); let l = g.table('Pay_Lines')[0]; assert.equal(l.status, 'Held'); assert.equal(l.net, ''); assert.equal(l.closing, 400); assert.equal(l.note, 'HR: Tool missing');
+  fine(decide(g, 'Pay_Runs', MONTH + '|Daily', 'approve')); bad(ask(g, 'payWages', { payRunId: MONTH + '|Daily', date: day(0), method: 'Cash', lines: [{ slipNo: l.slipNo, amount: 1 }] }), /held/);
+  fine(decide(g, 'Pay_Runs', MONTH + '|Daily', 'reopen', 'Tool came back')); saved(change(g, 'hr', 'Pay_Lines', l.slipNo, { status: 'Active' })); fine(ask(g, 'submitPay', { month: MONTH, category: 'Daily' })); l = g.table('Pay_Lines')[0]; assert.equal(l.status, 'Active'); assert.ok(l.net > 400); assert.equal(l.note, '');
+});
+
+test('R-CE-01 to R-CE-08 contractor, work order, man-days, bill, advance recovery and payment', () => {
+  const g = readyGoogle(), con = saved(one(g, 'hr', 'Contractors', 'create', { agency: 'Test Scaffold Works', headcountLimit: 5 })).key; no(one(g, 'hr', 'Contractors', 'create', { agency: 'test scaffold works' }), /already recorded/);
+  const from = day(-10), to = day(-4), wo = saved(one(g, 'hr', 'Work_Orders', 'create', { contractorId: con, number: 'T-1', start: day(-20), end: day(20), value: 8000, taxTreatment: 'GST added to the bill', retentionPercent: 5 })).key; no(one(g, 'hr', 'Work_Orders', 'create', { contractorId: con, number: 't-1' }), /already recorded/);
+  saved(one(g, 'hr', 'Work_Order_Rates', 'create', { workOrderId: wo, trade: 'Scaffolder', rate: 1000, startDate: day(-20) })); saved(one(g, 'hr', 'Work_Order_Rates', 'create', { workOrderId: wo, trade: 'scaffolder', rate: 1100, otRate: 150, startDate: day(-6) })); no(one(g, 'hr', 'Work_Order_Rates', 'create', { workOrderId: wo, trade: 'Scaffolder', rate: 1, startDate: day(-6) }), /already recorded/);
+  const who = saved(one(g, 'hr', 'Employees', 'create', { category: 'Contract', name: 'Contract One', trade: 'Scaffolder', contractorId: con, workOrderId: wo, joinDate: day(-20) })).key;
+  const marks = Y.dates(from, to).map((date, i) => ({ empId: who, date, mark: i === 0 ? 'HD' : i === 1 ? 'A' : 'P', otHours: i === 6 ? 2 : undefined })), M = { table: 'Contract_Muster' }; assert.equal(mark(g, marks, M).saved, 7);
+  assert.match(mark(g, [{ empId: who, date: day(-25), mark: 'P' }, { empId: FITTER, date: from, mark: 'P' }], M).refused.map(x => x.error).join(), /not in service.*not a contract worker/); no(one(g, 'hr', 'Contract_Muster', 'create', { empId: who, date: day(-1), workOrderId: 'WO-001', mark: 'P' }), /another contractor/);
+  bad(ask(g, 'makeBill', { workOrderId: wo, period: from + ' to ' + to }), /Close this period/); const p = fine(ask(g, 'closeMuster', { workOrderId: wo, from, to })).period; assert.match(mark(g, [marks[1]].map(x => ({ ...x, mark: 'P' })), M).refused[0].error, /closed period/); bad(ask(g, 'closeMuster', { workOrderId: wo, from: day(-5), to: day(-1) }), /already closed/);
+  no(change(g, 'hr', 'Work_Order_Rates', g.table('Work_Order_Rates').at(-1).rateLineId, { rate: 5 }), /closed period/);
+  no(one(g, 'hr', 'Contract_Advances', 'create', { contractorId: con, date: day(-3), amount: 1000, recoveryPlan: 'soon' }), /recovery plan/); const adv = saved(one(g, 'hr', 'Contract_Advances', 'create', { contractorId: con, date: day(-3), amount: 1000, recoveryPlan: '10%' })).key;
+  const c = { code: code(), workOrderId: wo, period: p }, made = fine(ask(g, 'makeBill', c)); assert.equal(fine(ask(g, 'makeBill', c)).bill, made.bill); bad(ask(g, 'makeBill', { workOrderId: wo, period: p }), /cannot be billed twice/);
+  // 0.5 + 2 days at 1000 before the new rate, then 3 days at 1100 and 2 overtime hours at 150
+  let b = row(g, 'Contract_Bills', made.bill); assert.equal(b.manDays, 5.5); assert.equal(b.amount, 2500 + 3300 + 300); assert.deepEqual([b.gst, b.tds, b.retention, b.recovery], [1098, 122, 305, 610]); assert.equal(b.net, 6100 + 1098 - 122 - 305 - 610);
+  bad(ask(g, 'reopenMuster', { workOrderId: wo, period: p, reason: 'Mistake' }), /Cancel that bill/); no(change(g, 'hr', 'Contract_Bills', made.bill, { net: 1 }), /filled by the system/); no(change(g, 'hr', 'Contract_Bills', made.bill, { recovery: 1001 }), /Only 1000/); no(change(g, 'hr', 'Contract_Bills', made.bill, { status: 'Approved' }), /Admin approves/);
+  const l = saved(one(g, 'hr', 'Bill_Lines', 'create', { billId: made.bill, trade: 'Lump sum work', amount: 900 })); assert.equal(l.also[0].record.amount, 7000); assert.equal(row(g, 'Contract_Bills', made.bill).gst, 1260); no(cancel(g, 'hr', 'Bill_Lines', g.table('Bill_Lines')[0].billLineId), /closed muster/);
+  saved(change(g, 'hr', 'Contract_Bills', made.bill, { recovery: 700, status: 'Checked' })); no(change(g, 'hr', 'Contract_Bills', made.bill, { otherDeductions: 5 }), /Take it back/); no(cancel(g, 'hr', 'Bill_Lines', l.key), /is checked/);
+  fine(decide(g, 'Contract_Bills', made.bill, 'approve')); assert.equal(row(g, 'Contract_Advances', adv).balance, 300); assert.equal(row(g, 'Contract_Advances', adv).status, 'Open'); no(cancel(g, 'hr', 'Contract_Bills', made.bill), /approved by Admin/); no(cancel(g, 'hr', 'Contract_Advances', adv), /already recovered/);
+  b = row(g, 'Contract_Bills', made.bill); const pay = (list, more = {}) => change(g, 'hr', 'Contract_Bills', made.bill, { payments: list, ...more }); no(pay([{ date: day(0), amount: 100 }]), /bank reference/); no(pay([{ date: day(0), amount: b.net + 1, reference: 'UTR9' }]), /still to be paid/); saved(pay([{ date: day(0), amount: 1000, reference: 'UTR9' }])); assert.equal(row(g, 'Contract_Bills', made.bill).status, 'Part paid');
+  const list = row(g, 'Contract_Bills', made.bill).payments; no(pay([{ ...list[0], amount: 5 }]), /cannot be changed/); saved(pay(list.concat({ date: day(0), amount: b.net - 1000, reference: 'UTR10' }))); assert.equal(row(g, 'Contract_Bills', made.bill).status, 'Paid');
+  // a lump-sum bill above the value of the work order, and one that is returned
+  const lump = fine(ask(g, 'makeBill', { workOrderId: wo, period: 'Final work', lumpSum: true })).bill; no(change(g, 'hr', 'Contract_Bills', lump, { status: 'Checked' }), /no line/); saved(one(g, 'hr', 'Bill_Lines', 'create', { billId: lump, trade: 'Dismantling', amount: 2000 })); saved(change(g, 'hr', 'Contract_Bills', lump, { status: 'Checked' })); assert.equal(decide(g, 'Contract_Bills', lump, 'approve').code, 'OVER_VALUE'); fine(decide(g, 'Contract_Bills', lump, 'return', 'Split it')); assert.equal(row(g, 'Contract_Bills', lump).note, 'Split it'); saved(change(g, 'hr', 'Contract_Bills', lump, { status: 'Draft' }));
+  no(cancel(g, 'hr', 'Contractors', con), /1 active worker/); no(cancel(g, 'hr', 'Work_Orders', wo), /Close it instead/);
+});
+
+test('R-HO-07 an agency that the Gate added is completed by HR', () => {
+  const g = readyGoogle(), d = saved(one(g, 'gate', 'Agency_Drafts', 'create', { agency: 'Gate Agency', workOrder: 'G-1' })).key;
+  saved(one(g, 'hr', 'Contractors', 'create', { agency: 'Gate Agency', agencyDraftId: d })); assert.equal(row(g, 'Agency_Drafts', d).status, 'Completed');
+});
+
+test('R-HR-09 a transfer changes the site, and the card must be printed again', () => {
+  const g = readyGoogle(); saved(change(g, 'hr', 'Employees', FITTER, { site: 'Site A', cardReprint: false }));
+  no(one(g, 'hr', 'Site_Transfers', 'create', { empId: FITTER, to: 'site a', date: day(0) }), /already at/); const t = saved(one(g, 'hr', 'Site_Transfers', 'create', { empId: FITTER, to: 'Site B', date: day(0) })).key;
+  const w = row(g, 'Employees', FITTER); assert.equal(w.site, 'Site B'); assert.equal(w.cardReprint, true); assert.equal(row(g, 'Site_Transfers', t).from, 'Site A'); saved(cancel(g, 'hr', 'Site_Transfers', t)); assert.equal(row(g, 'Employees', FITTER).site, 'Site A');
+  no(change(g, 'hr', 'Employees', FITTER, { cardCode: 'AAAAAA' }), /filled by the system/);
+});
+
+test('PUB-01 to PUB-06 registration: only sends, never reads, and becomes a worker with documents', () => {
+  const g = readyGoogle(), f = form(), r = fine(g.post({ action: 'register', ...f })); assert.deepEqual(Object.keys(r).sort(), ['ok', 'regId', 'time']); assert.equal(fine(g.post({ action: 'register', ...f })).regId, r.regId); assert.equal(g.table('Registrations').length, 1);
+  bad(g.post({ action: 'register', ...form({ consent: false }) }), /declaration/); bad(g.post({ action: 'register', ...form({ identity: { ...f.identity, aadhaar: '1234' } }) }), /12-digit/); bad(g.post({ action: 'register', ...form({ files: { photo: JPG } }) }), /needed/); bad(g.post({ action: 'register', ...form({ files: { ...f.files, bank: 'data:text/html;base64,PGh0bWw+' } }) }), /JPG, PNG and PDF/);
+  // the sync gives no identity number, and only HR opens it, with a line in the log
+  const seen = JSON.stringify(g.as('hr', 'changes').rows); assert.ok(seen.includes('Rakesh Example')); assert.ok(!seen.includes(AADHAAR) && !seen.includes('001234567890')); assert.ok(!JSON.stringify(g.as('admin', 'changes').rows).includes('Rakesh')); assert.ok(!JSON.stringify(g.as('gate', 'changes').rows).includes('Rakesh')); assert.ok(!JSON.stringify(g.table('Change_History_HR')).includes(AADHAAR));
+  const id = g.table('Registrations')[0].recordId, open = fine(ask(g, 'openRegistration', { recordId: id })); assert.equal(open.identity.aadhaar, AADHAAR); assert.match(open.photo, /^data:image\/jpeg/); assert.equal(open.files.length, 5); assert.equal(audit(g, 'REGISTRATION_OPENED').length, 1); assert.ok(!ask(g, 'openRegistration', { recordId: id }, 'admin').ok); assert.match(fine(ask(g, 'openRegistrationFile', { recordId: id, kind: 'bank' })).name, /^04_Bank/);
+  const c = { code: code(), recordId: id, worker: { category: 'Daily', dailyRate: 700, bata: 50, joinDate: day(-1) } }, a = fine(ask(g, 'approveRegistration', c)); assert.equal(a.empId, 'BHLS-OR-D-002'); assert.equal(fine(ask(g, 'approveRegistration', c)).empId, a.empId); assert.equal(g.table('Employees').length, 5);
+  const w = row(g, 'Employees', a.empId); assert.equal(w.father, 'Father Example'); assert.equal(w.dailyRate, 700); assert.equal(w.regId, r.regId); assert.equal(w.account, '001234567890'); assert.deepEqual(g.table('Compliance').filter(x => x.empId === a.empId).map(x => x.type + ' ' + x.status), ['Police Pending', 'Medical Pending', 'Trade Pending']);
+  const docs = g.table('Vault_Documents').filter(x => x.reference === a.empId); assert.equal(docs.length, 5); const file = g.files[docs[0].fileId]; assert.equal(file.parent.name, a.empId + '_Rakesh_Example'); assert.equal(file.parent.parent.name, '02_Daily_Wages_Employees'); assert.match(file.name, /^01_Photo/);
+  assert.equal(Object.keys(g.as('hr', 'photos', { ids: [a.empId, FITTER] }).photos).join(), a.empId);
+  // the same person again
+  const again = fine(g.post({ action: 'register', ...form() })); assert.match(row(g, 'Registrations', again.regId).duplicate, /BHLS-OR-D-002 \(same Aadhaar\)/); bad(ask(g, 'approveRegistration', { recordId: row(g, 'Registrations', again.regId).recordId, worker: { category: 'Daily' } }), /already registered/);
+  no(change(g, 'hr', 'Registrations', again.regId, { status: 'Rejected' }), /reason/); no(change(g, 'hr', 'Registrations', again.regId, { status: 'Approved' }), /review window/); saved(change(g, 'hr', 'Registrations', again.regId, { status: 'Rejected', reason: 'Already here' })); assert.equal(row(g, 'Registrations', again.regId).decidedBy, 'Test hr');
+  let last; for (let i = 0; i < 4; i++) last = g.post({ action: 'register', ...form() }); assert.equal(last.code, 'BUSY', 'one number cannot fill the list');
+});
+
+test('PUB-07 the card check needs the code of the card and shows four facts', () => {
+  const g = readyGoogle(), w = row(g, 'Employees', FITTER), v = (id, check) => g.post({ action: 'verify', id, check }); assert.deepEqual({ ...v(FITTER, w.cardCode), time: 0 }, { ok: true, found: true, name: 'Sample Fitter', empId: FITTER, dept: 'Mechanical', status: 'Valid', time: 0 });
+  for (const x of [v(FITTER, ''), v(FITTER, 'AAAAAA'), v('BHLS-OR-D-009', w.cardCode), v('', '')]) assert.deepEqual({ ...x, time: 0 }, { ok: true, found: false, time: 0 }); let r; for (let i = 0; i < 70; i++) r = v(FITTER, 'AAAAAA'); assert.equal(r.code, 'BUSY');
+});
+
+test('R-HR-03 HR sees how many tools a worker still has', () => {
+  const g = readyGoogle(); saved(one(g, 'store', 'Loans', 'create', { itemId: 'SAMPLE-001', empId: FITTER, qty: 1, due: day(3) })); const r = g.as('hr', 'changes'); assert.deepEqual(r.openTools, { [FITTER]: 1 }); assert.equal(g.as('hr', 'changes', { toolsRev: r.toolsRev }).openTools, undefined); assert.equal(g.as('gate', 'changes').openTools, undefined);
+});
+
+test('HR-06 backup file, Clear All with PIN and words, and import', () => {
+  const g = readyGoogle(), pin = g.pins.hr; mark(g, month(ENGINEER, MONTH)); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); fine(decide(g, 'Pay_Runs', MONTH + '|Monthly', 'approve')); saved(one(g, 'hr', 'Requisitions', 'create', { role: 'Welder' }));
+  bad(ask(g, 'hrExport', { pin: '000111' }), /PIN is not correct/); assert.equal(audit(g, 'PIN_WRONG').length, 1); const file = fine(ask(g, 'hrExport', { pin })).file; assert.equal(file.tables.Employees.length, 4); assert.ok(file.tables.Attendance.length > 27);
+  bad(ask(g, 'clearHr', { pin, confirm: 'yes' }), /CLEAR ALL/); const files = Object.keys(g.files).length, c = fine(ask(g, 'clearHr', { pin, confirm: 'CLEAR ALL' })); assert.ok(c.cleared > 30); assert.equal(Object.keys(g.files).length, files + 4, 'a backup first'); assert.ok(g.table('Employees').every(e => e.status === 'Cancelled')); assert.equal(row(g, 'Pay_Runs', MONTH + '|Monthly').status, 'Approved'); assert.equal(g.table('Pay_Lines')[0].status, 'Active');
+  bad(ask(g, 'hrImport', { pin, confirm: 'IMPORT', file: { ...file, environment: 'LIVE' } }), /made in LIVE/); const i = fine(ask(g, 'hrImport', { pin, confirm: 'IMPORT', file })); assert.equal(i.imported, c.cleared); assert.equal(row(g, 'Employees', FITTER).status, 'Active'); assert.equal(row(g, 'Requisitions', 'REQ-001').status, 'Open'); assert.equal(fine(ask(g, 'hrImport', { pin, confirm: 'IMPORT', file })).imported, 0);
+  // into an empty database
+  const h = readyGoogle(); h.sheet('hr', 'Employees').cells.splice(1); assert.ok(fine(ask(h, 'hrImport', { pin, confirm: 'IMPORT', file })).imported >= 4); assert.equal(row(h, 'Employees', FITTER).name, 'Sample Fitter');
+});
+
+test('An interrupted approval, leave and bill are finished by the same request', () => {
+  for (const stop of [1, 3, 5, 7, 9, 12, 15, 18, 22]) {
+    const g = readyGoogle(), r = fine(g.post({ action: 'register', ...form() })), c = { code: code(), recordId: row(g, 'Registrations', r.regId).recordId, worker: { category: 'Monthly', basic: 10000 } }; g.writes = 0; g.failAfterWrites = stop; ask(g, 'approveRegistration', c); g.failAfterWrites = Infinity; const id = fine(ask(g, 'approveRegistration', c)).empId;
+    assert.equal(g.table('Employees').filter(e => e.name === 'Rakesh Example').length, 1, 'stopped after ' + stop); assert.equal(g.table('Compliance').filter(e => e.empId === id).length, 3); assert.equal(g.table('Vault_Documents').length, 5); assert.equal(g.table('Registrations')[0].status, 'Approved');
+  }
+});
+});

@@ -347,7 +347,7 @@
     open: el => { el.innerHTML = card('Rates and limits', '<div class="bp-note">Payroll uses only confirmed rates. A past month keeps the rate that applied then. Ask your accountant to confirm each one before the first payroll.</div><div class="bp-row">' + button('rt-add', 'Add a rate', '') + '</div><div id="rt-list"></div>'); $('rt-add').onclick = () => rate(); },
     draw: () => W.grid($('rt-list'), { table: 'Rate_Table', rows: live('Rate_Table').sort((a, b) => a.name.localeCompare(b.name) || b.startDate.localeCompare(a.startDate)), empty: 'No rate is entered yet.', cols: [{ name: 'name' }, { name: 'value', num: true }, { name: 'startDate' }, { name: 'source' }, { name: 'confirmedBy' }, { name: 'status', html: r => tag(r.status === 'Confirmed' ? 'ok' : 'warn', r.status) }], actions: r => (r.status === 'Draft' ? [['Edit', rate]] : []).concat([['Cancel', x => W.cancel('Rate_Table', x)]]) })
   };
-  const RATES = ['Provident fund, worker %', 'Provident fund, employer pension %', 'Provident fund, wage limit', 'EDLI, employer %', 'ESIC, worker %', 'ESIC, employer %', 'ESIC, wage limit', 'Professional tax, monthly', 'GST on contractor bills %', 'Tax deducted on contractor bills %'];
+  const RATES = Object.values(D.RATES);
   const rate = r => W.record({ table: 'Rate_Table', rec: r && r.recordId ? r : null, title: r && r.recordId ? 'Edit rate' : 'Add a rate', what: 'The rate', options: { name: { list: RATES }, source: { label: 'Source, for example the notification' } }, groups: [['Rate', ['name', 'value', 'startDate', 'source', 'confirmedBy', 'status']]] });
 
   // ---------------------------------------------------------------- Document vault

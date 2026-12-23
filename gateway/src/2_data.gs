@@ -156,7 +156,9 @@ function reservedNumberOk_(code, value, me) {
 // ---------------------------------------------------------------------------
 // Records. Every change gets a change number and a line in the history.
 // ---------------------------------------------------------------------------
-function nextRev_(db) { const n = Number(prop_('REV_' + db) || 0) + 1; setProp_('REV_' + db, n); return n; }
+function nextRev_(db) { return nextRevs_(db, 1); }
+/** Takes several change numbers at once and returns the first. */
+function nextRevs_(db, count) { const n = Number(prop_('REV_' + db) || 0) + 1; setProp_('REV_' + db, n + count - 1); return n; }
 
 function giveKey_(table, rec, me) {
   const t = D.TABLES[table], given = rec[t.key];
@@ -189,13 +191,70 @@ function store_(table, rec, changes, operation, code, me, reason, madeAt) {
   history_(table, rec, changes, operation, code, me, reason, madeAt);
   return rec;
 }
-function history_(table, rec, changes, operation, code, me, reason, madeAt) {
-  const db = D.TABLES[table].db, safe = {};
+function history_(table, rec, changes, operation, code, me, reason, madeAt) { append_(D.HISTORY(D.TABLES[table].db), [historyLine_(table, rec, changes, operation, code, me, reason, madeAt)]); }
+function historyLine_(table, rec, changes, operation, code, me, reason, madeAt) {
+  const safe = {};
   Object.keys(changes).forEach(function (k) {                    // identity and bank numbers are not repeated in the history
     const c = D.field(table, k);
-    safe[k] = c && (c.mask || c.secret) ? (operation === 'create' ? C.mask(rec[k]) : ['(changed)', C.mask(rec[k])]) : changes[k];
+    safe[k] = c && c.secret && c.type === 'j' ? '(private)' : c && (c.mask || c.secret) ? (operation === 'create' ? C.mask(rec[k]) : ['(changed)', C.mask(rec[k])]) : changes[k];
   });
-  append_(D.HISTORY(db), [{ entryCode: code, table: table, recordId: rec.recordId, version: rec.version, operation: operation, changes: safe, reason: text_(reason, 500), madeAt: C.clean({ type: 't' }, madeAt) || rec.updatedAt, savedAt: rec.updatedAt, seat: me.seat, operator: me.operator }]);
+  return { entryCode: code, table: table, recordId: rec.recordId, version: rec.version, operation: operation, changes: safe, reason: text_(reason, 500), madeAt: C.clean({ type: 't' }, madeAt) || rec.updatedAt, savedAt: rec.updatedAt, seat: me.seat, operator: me.operator };
+}
+
+// ---- Many records in one step, for example a whole pay run. The rules are checked by the caller.
+/** list: [{ data, code }]. Returns the stored records. Every record gets its own number, version, change number and history line, as with single entries. */
+function insertMany_(table, list, me, reason, madeAt) {
+  if (!list.length) return [];
+  const t = D.TABLES[table], time = now_(), used = {}, recs = list.map(function (x) {
+    const rec = {};
+    t.fields.forEach(function (c) { rec[c.name] = c.start !== undefined && (x.data[c.name] === undefined || x.data[c.name] === '') ? c.start : C.clean(c, x.data[c.name]); });
+    refuseBad_(C.validate(table, rec));
+    return rec;
+  });
+  column_(table, t.key).forEach(function (k) { used[k] = true; });
+  if (!t.natural) { const n = takeNumbers_(t.series, recs[0], recs.length); recs.forEach(function (r, i) { r[t.key] = numberText_(n.prefix, n.from + i, D.SERIES[t.series].digits); }); }
+  const rev = nextRevs_(t.db, recs.length);
+  recs.forEach(function (r, i) {
+    if (t.natural) r[t.key] = t.natural.map(function (n) { return r[n]; }).join('|');
+    if (used[r[t.key]]) throw fail_('IN_USE', D.field(table, t.key).heading + ' ' + text_(r[t.key], 80) + ' is already in use.');
+    used[r[t.key]] = true;
+    Object.assign(r, { recordId: list[i].code, version: 1, rev: rev + i, entryCode: list[i].code, createdAt: time, updatedAt: time, seat: me.seat, operator: me.operator });
+  });
+  const first = sheet_(table).getLastRow() + 1;
+  append_(table, recs);
+  recs.forEach(function (r, i) { r._row = first + i; });
+  append_(D.HISTORY(t.db), recs.map(function (r, i) { return historyLine_(table, r, Object.assign({}, list[i].data), 'create', r.entryCode, me, reason, madeAt); }));
+  return recs;
+}
+/** list: [{ rec, data }]. Records without a real change are left alone. Returns the changed records. */
+function storeMany_(table, list, code, me, reason, operation) {
+  const db = D.TABLES[table].db, time = now_(), todo = [];
+  list.forEach(function (x) {
+    const changes = {};
+    Object.keys(x.data).forEach(function (k) { if (JSON.stringify(x.rec[k]) === JSON.stringify(x.data[k])) return; changes[k] = [x.rec[k], x.data[k]]; x.rec[k] = x.data[k]; });
+    if (!Object.keys(changes).length) return;
+    refuseBad_(C.validate(table, x.rec, Object.keys(changes)));
+    todo.push({ rec: x.rec, changes: changes });
+  });
+  if (!todo.length) return [];
+  const rev = nextRevs_(db, todo.length);
+  todo.forEach(function (x, i) { Object.assign(x.rec, { version: x.rec.version + 1, rev: rev + i, entryCode: code + '~' + x.rec.recordId, updatedAt: time, seat: me.seat, operator: me.operator }); });
+  updateRows_(table, todo.map(function (x) { return x.rec; }));
+  append_(D.HISTORY(db), todo.map(function (x) { return historyLine_(table, x.rec, x.changes, operation || 'update', x.rec.entryCode, me, reason, ''); }));
+  return todo.map(function (x) { return x.rec; });
+}
+/** Writes many rows with few calls: rows that stand near each other are written as one block, together with the unchanged rows between them. */
+function updateRows_(table, recs) {
+  const cols = D.columns(table), sh = sheet_(table), list = recs.slice().sort(function (a, b) { return a._row - b._row; });
+  for (let i = 0; i < list.length;) {
+    let k = i;
+    while (k + 1 < list.length && list[k + 1]._row - list[k]._row <= 40) k++;
+    const first = list[i]._row, last = list[k]._row, block = last - first + 1 === k - i + 1 ? null : sh.getRange(first, 1, last - first + 1, cols.length).getValues().map(function (l) { return toObject_(cols, l, 0); });
+    const lines = block || [];
+    for (let n = i; n <= k; n++) lines[list[n]._row - first] = list[n];
+    writeRange_(sh, first, cols, lines.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
+    i = k + 1;
+  }
 }
 function refuseBad_(bad) {
   const keys = Object.keys(bad);
