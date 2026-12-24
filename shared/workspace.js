@@ -181,5 +181,16 @@
   const csvCols = (table, names) => names.map(n => [D.field(table, n).heading, r => r[n]]);
   const matches = (text, ...values) => { const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean), all = values.join(' ').toLowerCase(); return words.every(w => all.includes(w)); };
 
-  B.work = { input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime };
+  // ---------------------------------------------------------------- Loans
+  /** All loans, with the returns that still wait to be sent taken off, so that nothing is taken back twice. The stock itself moves only on the gateway. */
+  function loans() {
+    const back = {}, thousandth = n => Math.round(n * 1000) / 1000;
+    R.list('Loan_Returns').filter(r => r._waiting && !r._refused && r.status !== 'Cancelled').forEach(r => { back[r.loanId] = (back[r.loanId] || 0) + r.qty; });
+    return R.list('Loans').filter(l => l.status !== 'Cancelled' && !l._refused).map(l => {
+      if (l.status !== 'Open' || !back[l.loanId]) return l;
+      const n = thousandth((l.back || 0) + back[l.loanId]); return Object.assign({}, l, { back: n, status: n >= l.qty ? 'Returned' : 'Open', _waiting: true });
+    });
+  }
+
+  B.work = { loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime };
 })(self);

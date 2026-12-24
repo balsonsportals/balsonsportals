@@ -70,7 +70,7 @@
     const now = menu.map(m => Array.isArray(m[1]) ? [m[0], m[1].filter(mine)] : m).filter(mine), flat = now.flatMap(m => Array.isArray(m[1]) ? m[1] : [m]);
     let n = 0;
     $('nav').innerHTML = '<div class="ad-menu">' + now.map((m, i) => Array.isArray(m[1]) ? '<div class="ad-drop"><button type="button" aria-expanded="false" aria-haspopup="true" data-m="' + i + '">' + esc(m[0]) + '<i class="hr-badge" data-badge="' + esc(m[0]) + '" hidden></i> <span aria-hidden="true">\u25be</span></button><div class="ad-sub" hidden>' + m[1].map((x, k) => '<button type="button" data-m="' + i + '" data-s="' + k + '">' + esc(x[0]) + '</button>').join('') + '</div></div>' : '<button type="button" data-m="' + i + '">' + esc(m[0]) + '<i class="hr-badge" data-badge="' + (typeof m[1] === 'string' ? m[1] : '') + '" hidden></i></button>').join('') + '</div>' +
-      '<label class="ad-jump"><span class="bp-hide">Menu</span><select id="jump">' + now.map(m => { const one = x => '<option value="' + n++ + '">' + esc(x[0]) + '</option>'; return Array.isArray(m[1]) ? '<optgroup label="' + esc(m[0]) + '">' + m[1].map(one).join('') + '</optgroup>' : one(m); }).join('') + '</select></label>' +
+      '<label class="ad-jump"><span class="bp-hide">Menu</span><select id="jump"><option value="-1" hidden></option>' + now.map(m => { const one = x => '<option value="' + n++ + '">' + esc(x[0]) + '</option>'; return Array.isArray(m[1]) ? '<optgroup label="' + esc(m[0]) + '">' + m[1].map(one).join('') + '</optgroup>' : one(m); }).join('') + '</select></label>' +
       '<div class="ad-find"><label class="bp-hide" for="find">Search</label><input id="find" type="search" placeholder="' + esc(find.text) + '" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><div id="hits" hidden></div></div>';
     const close = () => $('nav').querySelectorAll('.ad-sub').forEach(s => { s.hidden = true; s.previousElementSibling.setAttribute('aria-expanded', 'false'); });
     const hide = () => { $('hits').hidden = true; $('find').setAttribute('aria-expanded', 'false'); };
@@ -98,7 +98,7 @@
     drawMenu.mark = () => {
       $('nav').querySelectorAll('.ad-menu > button, .ad-drop > button').forEach(b => { const m = now[b.dataset.m]; b.classList.toggle('on', Array.isArray(m[1]) ? m[1].some(x => x[1] === view) : m[1] === view); });
       $('nav').querySelectorAll('.ad-sub button').forEach(b => { if (now[b.dataset.m][1][b.dataset.s][1] === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-      $('jump').value = at(); $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+      $('jump').options[0].textContent = HEADS[view]; $('jump').value = at(); $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
     };
   }
   /** The red number beside a menu entry. name: its screen, or the title of a group. */

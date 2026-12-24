@@ -14,8 +14,8 @@
   /** items by code, what is out, the open quote and the running hire of each item */
   function now() {
     if (memo) return memo;
-    const by = (list, key) => { const m = {}; list.forEach(x => { m[x[key]] = x; }); return m; }, tools = live('Tools').sort((a, b) => String(a.itemId || '~').localeCompare(String(b.itemId || '~'))), loans = live('Loans'), passes = live('Tool_Passes');
-    memo = { tools: tools, item: by(tools.filter(t => t.itemId), 'itemId'), loans: loans, passes: passes, out: K.outside(loans, passes), quote: by(live('Quotes').filter(q => q.status === 'Open'), 'itemId'), hire: by(live('Rentals').filter(r => r.status === 'Active'), 'itemId'), person: by(live('Employees'), 'empId') };
+    const by = (list, key) => { const m = {}; list.forEach(x => { m[x[key]] = x; }); return m; }, tools = live('Tools').sort((a, b) => String(a.itemId || '~').localeCompare(String(b.itemId || '~'))), loans = W.loans(), passes = live('Tool_Passes');
+    memo = { tools: tools, item: by(tools.filter(t => t.itemId), 'itemId'), loans: loans, passes: passes, out: K.outside(live('Loans'), passes), quote: by(live('Quotes').filter(q => q.status === 'Open'), 'itemId'), hire: by(live('Rentals').filter(r => r.status === 'Active'), 'itemId'), person: by(live('Employees'), 'empId') };
     return memo;
   }
   const item = id => now().item[id], person = id => now().person[id], nameOf = id => (person(id) || {}).name || id, active = () => now().tools.filter(t => t.status === 'Active');

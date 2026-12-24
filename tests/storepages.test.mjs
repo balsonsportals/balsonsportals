@@ -179,6 +179,19 @@ test('R-ST-07 the last unit on two devices, and an issue that is made offline', 
   await d.net(true); await p.evaluate(() => window.BALSONS.records.sync()); assert.equal(g.table('Loans').length, 1); assert.equal(qty(g, 'PT-001'), 0); await p.waitForFunction(() => window.BALSONS.records.status().refused || /not accepted|refused/i.test(document.body.innerText)); await a.end();
 });
 
+test('ST-14 a return that waits to be sent lowers what is still out, and the same tool cannot come back twice', async () => {
+  const a = await store({ at: '#loans', prepare: g => save(g, 'store', loan('HF-001', 3)) }), { p, g, d } = a, out = () => a.row('#l-list', 'HF-001').innerText(), back = async n => { await a.row('#l-list', 'HF-001').locator('text="Return"').click(); await p.fill('#r-qty', n); await a.save(/device|waiting|sent when/i); };
+  await d.net(false); await back('2'); assert.match(await out(), /1 of 3[^]*Partly returned/); assert.match(await out(), /Waiting to send/); await a.row('#l-list', 'HF-001').locator('text="Return"').click(); assert.equal(await p.inputValue('#r-qty'), '1'); await a.close();
+  await back('1'); assert.equal(await p.locator('#l-list tr[data-i]').count(), 0); assert.equal(qty(g, 'HF-001'), 7); await d.net(true); await p.evaluate(() => window.BALSONS.records.sync()); await p.waitForFunction(() => !window.BALSONS.records.status().waiting); assert.equal(qty(g, 'HF-001'), 10); assert.equal(row(g, 'Loans', 'itemId', 'HF-001').status, 'Returned'); await a.end();
+});
+
+test('ST-10 while an issue with a signature is saved, the form does not call its own item locked, and the menu box names the open screen', async () => {
+  const a = await store({ at: '#issue' }), { p, g } = a; await a.issue('PT-001', FITTER); await a.sign();
+  await p.evaluate(() => { window.seen = []; const box = document.querySelector('#is-lock'); new MutationObserver(() => window.seen.push(box.textContent)).observe(box, { childList: true, subtree: true, characterData: true }); });
+  await a.says(() => p.click('#is-go'), /issue was saved/); assert.equal(qty(g, 'PT-001'), 0); assert.deepEqual((await p.evaluate(() => window.seen)).filter(Boolean), []); assert.equal(await p.inputValue('#is-item'), '');
+  const box = () => p.evaluate(() => { const j = document.querySelector('#jump'); return j.options[j.selectedIndex].textContent; }); assert.match(await box(), /Issue/); await a.go('item:HF-001'); assert.match(await box(), /item/i); await a.end();
+});
+
 test('Search opens an item, a loan and a quote, and every screen fits a phone', async () => {
   const a = await store({ device: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }, prepare: g => save(g, 'store', loan('HF-001', 2), ['Tool_Passes', { itemId: 'HF-001', qty: 1, issuedTo: 'Sample Works', due: day(3) }], ['Quotes', { itemId: 'HF-001', vendorRates: [{ name: 'Alpha Sample', rate: 12 }] }]) }), { p, g } = a;
   for (const v of SCREENS) { await a.go(v); await p.waitForTimeout(60); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), v + ' fits'); assert.doesNotMatch(await p.innerText('main'), /undefined|NaN|\[object/, v); }

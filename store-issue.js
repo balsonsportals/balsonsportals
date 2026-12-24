@@ -18,7 +18,7 @@
   }
 
   // ---------------------------------------------------------------- Issue one tool
-  let last = null;
+  let last = null, sending = false;                                    // sending: the stock may already be lower because of this very issue
   S.add('issue', 'Issue and return', {
     open: (el, id) => {
       el.innerHTML = S.tabs(TABS, 'issue');
@@ -32,10 +32,13 @@
         W.mark(f);
         const t = T.needItem('is-item'), w = T.needPerson('is-emp'), v = W.read(f, 'Loans', ['qty', 'due', 'site', 'zone']), bad = C.issueProblem(t, w, v.qty); if (bad) throw X.fail('BAD_INPUT', bad);
         if (v.due && v.due < T.today()) throw X.fail('BAD_INPUT', 'The return date cannot be in the past.');
-        const code = X.uid(), sign = pad.signed() ? X.uid() : '';
-        let a; try { a = (await W.send([['Loans', 'create', Object.assign(v, { itemId: t.itemId, empId: w.empId, issued: new Date(X.now()).toISOString(), signature: sign }), { code: code }]]))[0]; } catch (e) { W.mark(f, e.fields); throw e; }
-        if (sign) await keepSign(sign, code, w, num(v.qty) + ' ' + t.uom + ' of ' + t.itemId + ' ' + t.name);
-        last = code; U.clean(); $('is-item').value = ''; $('is-qty').value = 1; pad.wipe(); check(); U.toast(U.outcome(a, 'The issue')); $('qs-in').focus(); S.draw();
+        const code = X.uid(), sign = pad.signed() ? X.uid() : ''; let a; sending = true;
+        try {
+          a = (await W.send([['Loans', 'create', Object.assign(v, { itemId: t.itemId, empId: w.empId, issued: new Date(X.now()).toISOString(), signature: sign }), { code: code }]]))[0];
+          if (sign) await keepSign(sign, code, w, num(v.qty) + ' ' + t.uom + ' of ' + t.itemId + ' ' + t.name);
+        } catch (e) { sending = false; if (f.isConnected) { W.mark(f, e.fields); check(); } throw e; }
+        sending = false; last = code; U.clean(); U.toast(U.outcome(a, 'The issue'));
+        if (f.isConnected) { $('is-item').value = ''; $('is-qty').value = 1; pad.wipe(); check(); $('qs-in').focus(); } S.draw();
       });
     },
     draw: () => {
@@ -46,6 +49,7 @@
   });
   /** Says at once why this tool cannot go out. */
   function check() {
+    if (sending) return;
     const t = T.typedItem('is-item'), w = T.typedPerson('is-emp'), box = $('is-lock'), lock = t && C.lockedWhy(t), qty = Number($('is-qty').value);
     $('is-item-i').innerHTML = t ? '<b>' + esc(t.name) + '</b>, in store ' + (t.qty === C.TBD ? 'TBD' : esc(num(t.qty) + ' ' + t.uom)) : ''; $('is-emp-i').innerHTML = w ? '<b>' + esc(w.name) + '</b>' + (w.dept ? ', ' + esc(w.dept) : '') + (w.status !== 'Active' ? ' ' + tag('bad', w.status) : '') : '';
     const more = t && !lock ? C.issueProblem(t, w || null, qty) : lock;
