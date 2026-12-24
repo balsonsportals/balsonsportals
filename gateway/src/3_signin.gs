@@ -238,6 +238,8 @@ function endSeat_(b, me) {
 
 function config_(seat) {
   const c = { environment: ENVIRONMENT, gateway: D.VERSION, idleMinutes: idleMinutes_(), offlineHours: OFFLINE_HOURS[seat], letterhead: LETTERHEAD };
+  if (seat === 'admin' || seat === 'store') c.rentPercent = setting_('rentPercent');
+  if (seat === 'store') c.baseline = baseline_();
   if (seat === 'admin') {
     const ids = json_('FOLDERS', {}), link = function (k) { return ids[k] ? 'https://drive.google.com/drive/folders/' + ids[k] : ''; };
     c.vaultLink = link('root'); c.vaults = {};

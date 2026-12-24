@@ -19,13 +19,13 @@
     const add = (table, rec, id, title, sub, state, flags, search) => out.push({ table: table, rec: rec, recordId: rec.recordId, id: id || '', title: title, sub: sub, state: state, flags: flags, level: flags.reduce((n, f) => Math.max(n, RANK[f[0]]), 0), type: TYPES[table][0], tbd: table === 'Tools' && rec.qty === C.TBD, text: [id, title, sub, state[1], search].concat(flags.map(f => f[1])).join(' ') });
     live('Employees').forEach(e => {
       const mine = held(e.empId), gone = e.status === 'Exited', flags = [];
-      if (mine.length) flags.push(['bad', mine.reduce((n, l) => n + l.qty, 0) + ' tools not returned: hold the exit']);
+      if (mine.length) flags.push(['bad', mine.reduce((n, l) => n + C.held(l), 0) + ' tools not returned: hold the exit']);
       if (!gone) { certs(e.empId).forEach(c => { flags.push(...dateFlag(c.type, c.expiry)); if (c.status === 'Rejected') flags.push(['bad', c.type + ' rejected']); }); ['Police', 'Medical'].forEach(t => { const c = certs(e.empId).find(x => x.type === t); if (!c || c.status === 'Pending') flags.push(['warn', t + (c ? ' pending' : ' has no record')]); }); }
       add('Employees', e, e.empId, e.name, [P.CATEGORY[e.category], e.trade, e.dept].filter(Boolean).join(', '), [e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status], flags, e.contractorId);
     });
     live('Contractors').forEach(c => { const wo = orders(c.contractorId), on = c.status !== 'Ended'; add('Contractors', c, c.contractorId, c.agency, wo.map(w => w.number).join(', ') || 'No work order', [c.status === 'Active' ? 'ok' : 'warn', c.status], on ? [...dateFlag('Labour licence', c.licenceExpiry), ...dateFlag('Insurance', c.insuranceExpiry), ...wo.filter(w => w.status === 'Active').flatMap(w => dateFlag('Work order ' + w.number, w.end))] : [], c.contact); });
     live('Tools').forEach(t => {
-      const tbd = t.qty === C.TBD, state = C.certState(t), flags = tbd ? [['warn', 'TBD: count not confirmed']] : t.qty === 0 ? [['bad', 'No stock']] : t.minPar > 0 && t.qty <= t.minPar ? [['warn', 'At or below the reorder level']] : [];
+      const tbd = t.qty === C.TBD, state = C.certState(t), flags = tbd ? [['warn', 'TBD: count not confirmed']] : t.qty === 0 ? [['bad', 'No stock']] : C.lowStock(t) ? [['warn', 'At or below the reorder level']] : [];
       if (state === 'missing') flags.push(['warn', 'Certificate has no date']); flags.push(...dateFlag('Certificate', t.certRequired ? t.certDueDate : ''), ...lent(t.itemId).filter(l => l.due && days(l.due) < 0).slice(0, 1).map(() => ['warn', 'A loan is overdue']));
       add('Tools', t, t.itemId, t.name, t.category + ', ' + (tbd ? 'quantity TBD' : num(t.qty) + ' ' + t.uom), tbd ? ['warn', 'TBD'] : t.qty === 0 ? ['bad', 'No stock'] : t.status !== 'Active' ? ['warn', t.status] : ['ok', 'In stock'], flags, [t.bin, t.spec].join(' '));
     });
@@ -51,10 +51,10 @@
     let figures = [];
     if (x.table === 'Employees') {
       const loans = all('Loans', 'empId', r.empId), open = loans.filter(l => l.status === 'Open'), certs = all('Compliance', 'empId', r.empId), con = r.contractorId && R.find('Contractors', 'contractorId', r.contractorId), last = type => { const c = certs.find(q => q.type === type); return c ? c.status + (c.expiry ? ', until ' + P.dmy(c.expiry) : '') : 'No record'; };
-      figures = [['Status', r.status], ['Police', last('Police')], ['Medical', last('Medical')], ['Tools held', open.length ? open.reduce((n, l) => n + l.qty, 0) + ': hold the exit' : 'None']];
+      figures = [['Status', r.status], ['Police', last('Police')], ['Medical', last('Medical')], ['Tools held', open.length ? open.reduce((n, l) => n + C.held(l), 0) + ': hold the exit' : 'None']];
       S.push(['Profile', pairs('Employees', r, ['empId', 'name', 'trade', 'dept', 'site', 'joinDate', 'exitDate']).concat([['Category', P.CATEGORY[r.category]]], r.contractorId ? [['Contractor', con ? con.agency : r.contractorId]] : [])]);
       S.push(['Certificates', { heads: ['Type', 'Status', 'Reference', 'Issued', 'Valid until'], rows: certs.map(c => [c.type, c.status, c.reference, P.dmy(c.issue), P.dmy(c.expiry)]), none: 'No certificate is recorded.' }]);
-      S.push(['Tools held', { heads: ['Loan', 'Item', 'Quantity', 'Issued', 'Due'], rows: open.map(l => [l.loanId, item(l.itemId), l.qty, when(l.issued), P.dmy(l.due)]), none: 'No tool is held.' }]);
+      S.push(['Tools held', { heads: ['Loan', 'Item', 'Quantity', 'Issued', 'Due'], rows: open.map(l => [l.loanId, item(l.itemId), C.held(l), when(l.issued), P.dmy(l.due)]), none: 'No tool is held.' }]);
     } else if (x.table === 'Contractors') {
       const wo = all('Work_Orders', 'contractorId', r.contractorId), staff = all('Employees', 'contractorId', r.contractorId).filter(e => e.status === 'Active');
       figures = [['Status', r.status], ['Active workers', num(staff.length) + (r.headcountLimit ? ' of ' + r.headcountLimit : '')], ['Labour licence', P.dmy(r.licenceExpiry) || 'No date'], ['Insurance', P.dmy(r.insuranceExpiry) || 'No date']];
@@ -63,9 +63,9 @@
       S.push(['Active workers', { heads: ['ID', 'Name', 'Trade'], rows: staff.map(e => [e.empId, e.name, e.trade]), none: 'No active worker.' }]);
     } else if (x.table === 'Tools') {
       const loans = all('Loans', 'itemId', r.itemId), open = loans.filter(l => l.status === 'Open'), passes = all('Tool_Passes', 'itemId', r.itemId).filter(p => p.status !== 'Accepted'), gate = all('Gate_Acceptance', 'itemId', r.itemId);
-      figures = [['In Store now', r.qty === C.TBD ? 'TBD: count not confirmed' : num(r.qty) + ' ' + r.uom], ['On loan', num(open.reduce((n, l) => n + l.qty, 0))], ['Tool passes out', num(passes.length)], ['Certificate', !r.certRequired ? 'Not needed' : r.certDueDate ? P.dmy(r.certDueDate) : 'No date']];
+      figures = [['In Store now', r.qty === C.TBD ? 'TBD: count not confirmed' : num(r.qty) + ' ' + r.uom], ['On loan', num(open.reduce((n, l) => n + C.held(l), 0))], ['Tool passes out', num(passes.length)], ['Certificate', !r.certRequired ? 'Not needed' : r.certDueDate ? P.dmy(r.certDueDate) : 'No date']];
       S.push(['Store item', pairs('Tools', r, ['itemId', 'name', 'category', 'spec', 'uom', 'bin', 'minPar', 'hsn', 'unitPrice', 'buyOrRent', 'qtyConfirmedBy', 'qtyConfirmedAt', 'certNo', 'agency', 'certDueDate', 'notes'])]);
-      S.push(['Held by', { heads: ['Loan', 'Worker', 'Quantity', 'Issued', 'Due'], rows: open.map(l => [l.loanId, person(l.empId), l.qty, when(l.issued), P.dmy(l.due)]), none: 'Nobody holds this item.' }]);
+      S.push(['Held by', { heads: ['Loan', 'Worker', 'Quantity', 'Issued', 'Due'], rows: open.map(l => [l.loanId, person(l.empId), C.held(l), when(l.issued), P.dmy(l.due)]), none: 'Nobody holds this item.' }]);
       S.push(['Tool passes', { heads: ['Pass', 'Quantity', 'Issued to', 'Status', 'Challan'], rows: passes.map(p => [p.passId, p.qty, p.issuedTo, p.status, p.challanNo]), none: 'No tool pass is open.' }]);
       S.push(['Accepted from the Gate', { heads: ['Gate entry', 'Quantity', 'Status', 'Time'], rows: gate.map(a => [a.gateRef, a.qty, a.status, a.createdAt ? when(a.createdAt) : '']), none: 'No Gate entry was accepted for this item.' }]);
     } else if (x.table === 'Challans') {

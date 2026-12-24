@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#003B47">
+<title>BALSONS Store Portal</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="balsons-ent-suite.css">
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="hr.css">
+<link rel="stylesheet" href="store.css">
+</head>
+<body>
+<a class="ad-skip" href="#main">Go to the content</a>
+<header class="ad-top">
+  <img src="icons/logo.png" alt="BALSONS" width="98" height="42">
+  <div class="ad-title"><h1>Store Portal</h1><p>Tools, loans, certificates and buying</p></div>
+  <span class="bp-tag warn" id="env" hidden></span>
+  <div class="ad-who"><span class="bp-tag" id="seat">Store</span> <button type="button" class="bp-link" id="who" title="Change operator"></button><button type="button" class="bp-btn soft" id="lock">Lock</button></div>
+</header>
+<nav class="ad-nav" id="nav" aria-label="Main menu"></nav>
+<div class="ad-old" id="old" role="status" hidden></div>
+<main id="main" tabindex="-1"></main>
+<nav class="ad-tabs" id="tabs" aria-label="Quick menu"></nav>
+<script src="config.js"></script>
+<script src="shared/dictionary.js"></script>
+<script src="shared/checks.js"></script>
+<script src="shared/stock.js"></script>
+<script src="shared/storage.js"></script>
+<script src="shared/session.js"></script>
+<script src="shared/queue.js"></script>
+<script src="libs/qrcode-1.0.0.js"></script>
+<script src="shared/qr.js"></script>
+<script src="shared/print.js"></script>
+<script src="balsons-ent-suite.js"></script>
+<script src="shared/workspace.js"></script>
+<script src="shared/documents.js"></script>
+<script src="shared/shell.js"></script>
+<script src="store.js"></script>
+<script src="store-papers.js"></script>
+<script src="store-issue.js"></script>
+<script src="store-track.js"></script>
+<script src="store-buy.js"></script>
+<script src="store-help.js"></script>
+<script src="store-main.js"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-/* Joins the dictionary, the checks, the payroll sums and the gateway sources into three files that are pasted into Apps Script.
- * They are three because a phone and some file viewers copy no more than 100,000 characters at a time.
+/* Joins the dictionary, the checks, the sums and the gateway sources into four files that are pasted into Apps Script.
+ * They are four because a phone and some file viewers copy no more than 100,000 characters at a time.
  * Use: node tools/build-gateway.mjs TEST|LIVE owner@example.com outputFolder letterheadFile
  * The owner's address and the company letterhead are given here and are not written in the public repository. */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -8,9 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const home = join(dirname(fileURLToPath(import.meta.url)), '..');
 /* What a line at the top of a file uses must stand in the same file or in an earlier one. 4_web comes last, because its list of actions names functions of all the others. */
-const PARTS = [['Code', ['shared/dictionary.js', 'shared/checks.js', 'shared/payroll.js', 'gateway/src/1_setup.gs']], ['Part2', ['gateway/src/5_rules.gs', 'gateway/src/6_hr.gs']], ['Part3', ['gateway/src/2_data.gs', 'gateway/src/3_signin.gs', 'gateway/src/4_web.gs']]];
+const PARTS = [['Code', ['shared/dictionary.js', 'shared/checks.js', 'shared/payroll.js', 'shared/stock.js']], ['Part2', ['gateway/src/1_setup.gs', 'gateway/src/2_data.gs', 'gateway/src/3_signin.gs', 'gateway/src/5_rules.gs']],
+  ['Part3', ['gateway/src/6_hr.gs']], ['Part4', ['gateway/src/7_store.gs', 'gateway/src/4_web.gs']]];
 const COPY_LIMIT = 95000;
-/** The three files in their order: [{ name, text }]. */
+/** The four files in their order: [{ name, text }]. */
 export function buildGateway(environment, owner, letterhead = null) {
   if (!['TEST', 'LIVE'].includes(environment)) throw new Error('Say TEST or LIVE.');
   if (!/^[\w.+-]+@[\w.-]+$/.test(owner || '')) throw new Error('Give the Google address that will own this environment.');
@@ -22,11 +23,11 @@ export function buildGateway(environment, owner, letterhead = null) {
  *
  * FOUR STEPS, signed in to Google as ${owner}
  *  1. script.google.com > New project. Name it "BALSONS Gateway ${environment}".
- *  2. Delete what is in Code.gs and paste this file, Part 1. Press + beside Files, choose Script, name it Part2, and paste Part 2 there. Do the same for Part3. Press Save.
- *  3. Choose setupFreshEnvironment beside the Run button, press Run, and allow access. The Execution log shows the setup report and the one-time code.
+ *  2. Delete what is in Code.gs and paste this file, Part 1. Press + beside Files, choose Script, name it Part2, and paste Part 2 there. Do the same for Part3 and Part4. Press Save.
+ *  3. Open Part2, choose setupFreshEnvironment beside the Run button, press Run, and allow access. The Execution log shows the setup report and the one-time code.
  *  4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Press Deploy and copy the address that ends in /exec.
  *
- * To update later: paste the new parts into the same three files, then Deploy > Manage deployments > Edit > New version. Do not make another "New deployment".
+ * To update later: paste the new parts into the same four files, then Deploy > Manage deployments > Edit > New version. Do not make another "New deployment".
  * New columns are added to the databases by the script itself at its first use.
  * Other functions to run by hand: resetAdminPin (lost Admin PIN), dailyBackup${environment === 'TEST' ? ', restoreOneBackup (TEST only)' : ''}.
  * No PIN, key, database address or folder ID is written in this file.

@@ -17,7 +17,7 @@ const VIEWS = ['home', 'dossier', 'hr', 'gate', 'challan', 'store', 'approvals',
 async function admin(options, prepare) {
   const g = readyGoogle(); if (prepare) prepare(g);
   const d = await W.device(browser, g, main.base, options), p = await d.page(); p.setDefaultTimeout(8000);
-  await signIn(p, g, 'admin'); await open(p); await p.waitForFunction(() => window.BALSONS.records.status().lastSync && !window.BALSONS.records.status().busy);
+  await signIn(p, g, 'admin'); await open(p); await W.settled(p);
   const a = {
     g, d, p, go: async v => { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v); },
     fill: async (box, values) => { for (const [n, v] of Object.entries(values)) { const el = p.locator(`${box} [name="${n}"]`); if (await el.evaluate(e => e.tagName) === 'SELECT') await el.selectOption(v); else await el.fill(v); } },
@@ -51,7 +51,7 @@ test('R-AC-02, R-AC-05 first run opens the Seats screen, and each new seat signs
   for (const seat of ['hr', 'gate', 'store']) {
     const e = await W.device(browser, g, main.base), q = await e.page(); await signIn(q, g, seat, first[seat]); await q.waitForSelector('#in-old');
     await q.fill('#in-old', first[seat]); await q.fill('#in-pin', own[seat]); await q.fill('#in-pin2', own[seat]); await q.click('#bp-gate [type=submit]'); await open(q);
-    assert.match(q.url(), seat === 'hr' ? /hr\.html$/ : /check\.html$/, 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
+    assert.match(q.url(), { hr: /hr\.html$/, gate: /check\.html$/, store: /store\.html$/ }[seat], 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
   }
   await d.ctx.close();
 });
@@ -183,9 +183,16 @@ test('ADM-16 to ADM-18, R-AC-13 audit log: filters, check, CSV and Admin backup 
   const sh = g.sheet('admin', 'Audit_Log'); sh.cells[4][6] = 'changed by hand'; await p.click('#au-check'); await said(/broken at row/); await a.end();
 });
 
+test('NEW-29, ST-14 a tool pass of Store leaves on a challan that Admin makes, and a loan comes back in parts', async () => {
+  const a = await admin({}, g => seed(g, 'store', HELMET, ['Tool_Passes', { itemId: 'SP-001', qty: 4, issuedTo: 'Sample Works', due: day(9) }], ['Loans', { itemId: 'SP-001', qty: 3, empId: 'BHLS-OR-D-001' }])), { p, g } = a, id = last(g, 'Tool_Passes').passId; await a.go('challan'); await p.selectOption('#ch-pass', id); assert.equal(await p.inputValue('#ch-receiver-name'), 'Sample Works'); assert.equal(await p.inputValue('[name=expectedBack]'), day(9));
+  await p.fill('#ch-sender-name', 'Sample Sender'); await a.says(() => p.click('#ch-form [type=submit]'), /challan was saved/); assert.deepEqual([last(g, 'Challans').passId, last(g, 'Challan_Items').itemCode, last(g, 'Challan_Items').qty], [id, 'SP-001', 4]); assert.deepEqual([last(g, 'Tool_Passes').status, last(g, 'Tool_Passes').challanNo], ['Out', last(g, 'Challans').ref]); await p.waitForFunction(() => document.querySelector('#ch-pass-box').hidden);
+  seed(g, 'gate', ['Material_Inward', { date: day(0), party: 'Sample Works', itemCode: 'SP-001', description: 'SP-001 Test helmet', qty: 4, unit: 'NOS', challan: last(g, 'Challans').ref }]); await p.evaluate(() => window.BALSONS.records.sync()); await a.go('store'); assert.match(await p.innerText('#ga-list'), /[Nn]o|Nothing/); assert.equal(last(g, 'Tool_Passes').status, 'Returned');
+  await a.row('#st-moves', 'On loan').locator('text="Return"').click(); await p.fill('#w-qty', '1'); await p.selectOption('#w-condition', 'Good'); await a.save(/return was saved/); assert.deepEqual([last(g, 'Loans').back, last(g, 'Loans').status, stock(g, 'SP-001')], [1, 'Open', 14]); await a.go('dossier'); await p.fill('#do-find', 'BHLS-OR-D-001'); assert.match(await p.innerText('#do-list'), /2 tools not returned/); await a.end();
+});
+
 test('ADM-03, ADM-09, ADM-12, ADM-13, NEW-36 system: idle time, backup, connection, sync and reload', async () => {
   const a = await admin(), { p, g } = a, said = re => p.waitForFunction(r => new RegExp(r).test(document.querySelector('#sy-msg').textContent), re.source); await a.go('system'); await p.waitForSelector('#sy-health table');
-  await p.fill('#sy-min', '1'); await p.click('#sy-idle [type=submit]'); await p.waitForFunction(() => /2 to 120/.test(document.querySelector('#sy-idle .bp-msg').textContent)); await p.fill('#sy-min', '30'); await a.says(() => p.click('#sy-idle [type=submit]'), /idle time was saved/); await p.waitForFunction(() => /^(29|30):/.test(document.querySelector('#bp-idle').textContent));
+  await p.fill('#sy-min', '1'); await p.click('#sy-idle [type=submit]'); await p.waitForFunction(() => /2 to 120/.test(document.querySelector('#sy-idle .bp-msg').textContent)); await p.fill('#sy-min', '30'); await a.says(() => p.click('#sy-idle [type=submit]'), /idle time was saved/); await p.waitForFunction(() => /^(29|30):/.test(document.querySelector('#bp-idle').textContent)); assert.equal(await p.inputValue('#sy-pct'), '70'); await p.fill('#sy-pct', '60'); await a.says(() => p.click('#sy-rent [type=submit]'), /level was saved/); assert.equal(String(g.table('Settings').find(x => x.name === 'rentPercent').value), '60');
   await p.click('#sy-backup'); await said(/4 databases copied/); await p.waitForFunction(() => /Last backup\s*Done/.test(document.querySelector('#sy-health').textContent)); await p.click('#sy-test'); await said(/TEST gateway answered/);
   seed(g, 'store', HELMET); await a.says(() => p.click('#sy-sync'), /Up to date/); assert.equal(await p.evaluate(() => window.BALSONS.records.list('Tools').length), 3); await a.says(() => p.click('#sy-reload'), /loaded again/); assert.equal(await p.evaluate(() => window.BALSONS.records.list('Tools').length), 3); await a.end();
 });

@@ -1,8 +1,8 @@
 /* BALSONS v2027 HR Portal: Manual & Help/FAQ in English and Hindi. */
 (function (root) {
   'use strict';
-  const B = root.BALSONS, U = B.ui, W = B.work, S = B.shell, esc = B.paper.esc, $ = U.$;
-  // Each topic: English title and steps, Hindi title and steps. The question mark on a card opens its topic.
+  const S = root.BALSONS.shell;
+  // Each topic: English title and steps, Hindi title and steps. See help() in shared/shell.js.
   const TOPICS = {
     registrations: ['Register and approve a new worker', ['On the Dashboard choose the language and send the registration link by WhatsApp.', 'The worker fills the form on a phone and sends it. A number appears on Registrations.', 'Open Registrations and press Review. Check the photo, the documents and the bank details.', 'Choose Monthly, Daily or Contract, enter the pay or the contractor, and press Approve.', 'The employee ID is made and the files move to the folder of the worker.', 'If something is wrong, press Reject and write the reason.', 'The details of a rejected form are erased after 90 days. To erase them at once, open the rejected form and press Erase the details.'],
       'नए कर्मचारी का पंजीकरण और स्वीकृति', ['Dashboard पर भाषा चुनें और पंजीकरण लिंक WhatsApp से भेजें।', 'कर्मचारी फ़ोन पर फ़ॉर्म भरकर भेजता है। Registrations पर संख्या दिखती है।', 'Registrations खोलें और Review दबाएँ। फ़ोटो, दस्तावेज़ और बैंक विवरण जाँचें।', 'Monthly, Daily या Contract चुनें, वेतन या ठेकेदार भरें और Approve दबाएँ।', 'कर्मचारी ID बन जाती है और फ़ाइलें उसके फ़ोल्डर में चली जाती हैं।', 'कुछ गलत हो तो Reject दबाएँ और कारण लिखें।', 'अस्वीकृत फ़ॉर्म का विवरण 90 दिन बाद मिट जाता है। तुरंत मिटाने के लिए उसे खोलें और Erase the details दबाएँ।']],
@@ -52,23 +52,5 @@
     ['Why can I not mark next week as present?', 'A day that has not come yet can only get a weekly off, a holiday or leave.', 'अगले हफ़्ते को उपस्थित क्यों नहीं कर सकते?', 'आने वाले दिन पर केवल साप्ताहिक अवकाश, छुट्टी या Leave का निशान लग सकता है।'],
     ['I forgot my PIN.', 'Ask Admin for a new setup code. Admin never sees your PIN. Do not send a PIN by message.', 'PIN भूल गए।', 'Admin से नया सेटअप कोड लें। Admin आपका PIN नहीं देखता। PIN संदेश में न भेजें।']
   ];
-  let lang = 'en', find = '';
-  const T = { en: ['Search the help', 'Step by step', 'Questions and answers', 'Nothing in the help matches. Try another word, or ask Admin.', 'Marks: P is present, A absent, HD half day, WO weekly off, PH paid holiday, L leave. TBD means that a value is not known yet. It is never counted as 0.'], hi: ['सहायता में खोजें', 'एक-एक कदम', 'सवाल और जवाब', 'सहायता में कुछ नहीं मिला। दूसरा शब्द लिखें, या Admin से पूछें।', 'निशान: P उपस्थित, A अनुपस्थित, HD आधा दिन, WO साप्ताहिक अवकाश, PH सवेतन छुट्टी, L छुट्टी। TBD का मतलब है कि मान अभी पता नहीं। इसे कभी 0 नहीं गिना जाता।'] };
-  const show = open => {
-    const h = lang === 'hi', t = T[lang], topics = Object.entries(TOPICS).filter(([, x]) => W.matches(find, x[0], x[1].join(' '), x[2], x[3].join(' '))), faq = FAQ.filter(x => W.matches(find, ...x));
-    $('hp').lang = lang;
-    $('hp').innerHTML = '<div class="bp-note">' + esc(t[4]) + '</div>' + (topics.length ? '<h3>' + t[1] + '</h3>' + topics.map(([k, x]) => '<details data-t="' + k + '"' + (k === open || find ? ' open' : '') + '><summary>' + esc(x[h ? 2 : 0]) + '</summary><ol>' + x[h ? 3 : 1].map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>').join('') : '') + (faq.length ? '<h3>' + t[2] + '</h3>' + faq.map(x => '<details' + (find ? ' open' : '') + '><summary>' + esc(x[h ? 2 : 0]) + '</summary><p>' + esc(x[h ? 3 : 1]) + '</p></details>').join('') : '') + (topics.length + faq.length ? '' : '<p class="bp-empty">' + t[3] + '</p>');
-    $('hp-lab').textContent = t[0];
-    document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
-  };
-  S.add('help', 'Manual & Help/FAQ', {
-    open: (el, topic) => {
-      find = '';
-      el.innerHTML = S.card('HR Portal help', '<div class="ad-filter"><div class="bp-field"><label for="hp-find" id="hp-lab"></label><input type="search" id="hp-find" autocomplete="off"></div><div class="bp-row" style="margin-bottom:14px" role="group" aria-label="Language"><button type="button" class="bp-btn soft" data-lang="en">English</button><button type="button" class="bp-btn soft" data-lang="hi" lang="hi">हिन्दी</button></div></div><div id="hp" class="hr-help"></div>');
-      $('hp-find').oninput = () => { find = $('hp-find').value; show(); };
-      el.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { lang = b.dataset.lang; show(topic); }; });
-      show(topic); const t = el.querySelector('details[data-t="' + topic + '"]'); if (t) setTimeout(() => { t.scrollIntoView({ block: 'center' }); t.querySelector('summary').focus(); });
-    },
-    draw: () => {}
-  });
+  S.help('HR Portal help', TOPICS, FAQ, ['Marks: P is present, A absent, HD half day, WO weekly off, PH paid holiday, L leave. TBD means that a value is not known yet. It is never counted as 0.', 'निशान: P उपस्थित, A अनुपस्थित, HD आधा दिन, WO साप्ताहिक अवकाश, PH सवेतन छुट्टी, L छुट्टी। TBD का मतलब है कि मान अभी पता नहीं। इसे कभी 0 नहीं गिना जाता।']);
 })(self);

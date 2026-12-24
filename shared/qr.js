@@ -38,7 +38,8 @@
     if ((m = raw.match(/BHLS-GP-\d\d-\d\d-\d+/i))) return hit('pass', m[0]);
     if ((m = raw.match(/BHLS-OR-[MDC]-\d+/i))) return hit('worker', m[0]);
     if ((m = raw.match(/^(?:IN|OUT)-\d+$/i))) return hit('material', m[0]);
-    if ((m = raw.match(/^[A-Z]{2,6}-\d{3,}$/i)) && !/^(VIS|CON|VEH|MOV)-/i.test(raw)) return hit('tool', m[0]);
+    if ((m = raw.match(/^LN-\d+$/i))) return hit('pass', m[0]);                        // the pass of a tool on loan
+    if ((m = raw.match(/^[A-Z]{2,6}-\d{3,}$/i)) && !/^(VIS|CON|VEH|MOV|RTN|CNT|QTN|RNT|KIT|GAP|ACC)-/i.test(raw)) return hit('tool', m[0]);
     return { type: '', id: raw.slice(0, 80), name: '', raw: raw };
   }
 
