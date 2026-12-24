@@ -127,7 +127,7 @@
   async function dailyReport(day) {
     const m = now(); let g = { inward: m.inward, outward: m.outward, vehicles: m.vehicles, visitors: m.visitors };
     if (days(day) < -25) { const r = (await S.direct('gateDay', { date: day })).day; g = { inward: r.Material_Inward, outward: r.Material_Outward, vehicles: r.Vehicles, visitors: r.Visitors }; }
-    P.show(P.dailyReport(day, Object.assign(g, { challans: m.challans, items: m.challans.flatMap(c => c.items.map(i => Object.assign({}, i, { ref: c.ref }))), workers: days(day) < -25 ? null : workerRows(day) })));
+    P.show(P.dailyReport(day, Object.assign(g, { challans: m.challans, items: m.challans.flatMap(c => c.items.map(i => Object.assign({}, i, { ref: c.ref }))), workers: days(day) < -25 ? null : workerRows(day), made: days(day) < -25 ? null : m.challans.filter(c => c.date === day && c.status !== 'Cancelled') })));
   }
   S.add('reports', 'Reports', {
     open: el => {
