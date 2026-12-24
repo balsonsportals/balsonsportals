@@ -65,7 +65,7 @@
 
   // ---------------------------------------------------------------- Menu
   const mine = x => !x[2] || x[2] === (X.me() || {}).seat;               // an entry can belong to one seat only
-  const run = x => { if (typeof x === 'function') x(); else if (x === '!links') U.links(); else if (/\.html/.test(x)) location.href = x; else location.hash = x; };
+  const run = x => { if (typeof x === 'function') x(); else if (x === '!links') U.links(); else if (x === '!scan') U.scan(true); else if (x === '!mode') U.mode(); else if (/\.html/.test(x)) location.href = x; else location.hash = x; };
   function drawMenu(quick, find) {
     const now = menu.map(m => Array.isArray(m[1]) ? [m[0], m[1].filter(mine)] : m).filter(mine), flat = now.flatMap(m => Array.isArray(m[1]) ? m[1] : [m]);
     let n = 0;
@@ -141,10 +141,10 @@
       draw: () => {}
     });
   }
-  /** o: portal, menu, quick (buttons on a phone), find: { text, run }, scan(code), everyDraw() */
+  /** o: portal, menu, quick (buttons on a phone), find: { text, run }, scan(code), scanDirect(code): true when a scanned code opens at once, everyDraw() */
   function start(o) {
     portal = o.portal; menu = o.menu; drawing = o.everyDraw;
-    B.start({ portal: portal, scan: o.scan, ready: () => {
+    B.start({ portal: portal, scan: o.scan, scanDirect: o.scanDirect, ready: () => {
       $('env').hidden = cfg.environment !== 'TEST'; $('env').textContent = cfg.environment;
       const who = () => { const me = X.me(); if (me) { $('who').textContent = me.operator + ' on duty'; $('seat').textContent = D.LABEL[me.seat] + (me.mode && me.mode !== D.MODES[me.seat][0] ? ', ' + me.mode : ''); } };
       const old = () => { const g = X.me() && X.me().config.gateway; $('old').hidden = !g || g === D.VERSION; $('old').textContent = 'The Google script is another version (' + g + ') than this page (' + D.VERSION + '). Please tell Admin. Until then some buttons will not work.'; };

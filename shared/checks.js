@@ -6,6 +6,11 @@
   const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
 
   function todayIndia() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
+  /** April to March, for example 26-27. day: YYYY-MM-DD, or empty for today. */
+  function financialYear(day) {
+    const d = (day || todayIndia()).split('-').map(Number), y = d[1] >= 4 ? d[0] : d[0] - 1;
+    return ('' + y).slice(-2) + '-' + ('' + (y + 1)).slice(-2);
+  }
   function isDate(s) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     const t = new Date(s + 'T00:00:00Z');
@@ -46,6 +51,7 @@
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
     webLink: [function (s) { return /^https:\/\/[^\s"'<>]+$/.test(s); }, 'must be a link that starts with https://'],
+    last4: [function (s) { return /^[A-Za-z0-9]{1,4}$/.test(s); }, 'takes the last 4 characters only. The full number is not kept'],
     vehicle: [function () { return true; }, '']              // an unusual number is allowed after a warning, see vehicleWarning
   };
   const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle'];
@@ -157,6 +163,29 @@
   /** What is still to come back on one line of a challan. */
   function pending(line) { return Math.round(((line.qty || 0) - (line.receivedBack || 0)) * 1000) / 1000; }
 
+  /** One piece is written EA, NOS or PCS. */
+  function sameUnit(a, b) { const one = ['EA', 'NOS', 'PCS']; return a === b || (one.indexOf(a) !== -1 && one.indexOf(b) !== -1); }
+
+  /** What is wrong with a contractor today: ended, on hold, or a licence, insurance or work order that has run out. orders: all its work orders. */
+  function contractorWarnings(con, orders) {
+    const today = todayIndia(), out = [], open = orders.filter(function (o) { return o.status === 'Active'; });
+    if (con.status === 'Ended' || con.status === 'Hold') out.push(con.agency + ' is marked as ' + (con.status === 'Ended' ? 'ended' : 'on hold') + '.');
+    if (con.licenceExpiry && con.licenceExpiry < today) out.push('The labour licence of ' + con.agency + ' has expired.');
+    if (con.insuranceExpiry && con.insuranceExpiry < today) out.push('The insurance of ' + con.agency + ' has expired.');
+    if (orders.length && !open.some(function (o) { return !o.end || o.end >= today; })) out.push('No work order of ' + con.agency + ' is valid today.');
+    return out;
+  }
+  /** Why the guard should stop this worker, as a list of sentences. con: the contractor or null. inside: how many of its workers are inside now. */
+  function entryWarnings(worker, con, orders, inside) {
+    const out = [];
+    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + String(worker.status).toLowerCase() + ' by HR.');
+    if (!worker.contractorId) return out;
+    if (!con) return out.concat('The contractor of this worker is not in the list.');
+    contractorWarnings(con, orders).forEach(function (x) { out.push(x); });
+    if (typeof con.headcountLimit === 'number' && inside >= con.headcountLimit) out.push('The headcount of ' + con.agency + ' is full: ' + inside + ' of ' + con.headcountLimit + ' are inside.');
+    return out;
+  }
+
   function mask(value) {
     const s = String(value || '');
     return s ? '\u2022\u2022\u2022\u2022' + (s.length > 4 ? s.slice(-4) : '') : '';
@@ -168,7 +197,7 @@
     return '';
   }
 
-  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending };
+  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

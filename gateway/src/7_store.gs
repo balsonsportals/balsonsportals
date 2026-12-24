@@ -151,8 +151,8 @@ function checkAcceptance_(c) {
   if (c.operation === 'cancel') { if (!/^OUT-/.test(c.rec.gateRef) && effectOf_('store', c.rec.recordId, 0)) enough_(c.rec.itemId, c.rec.qty, 'This decision can no longer be taken back.'); return; }
   const g = gateEntry_(c.data.gateRef), status = c.data.status || 'Accepted';
   if (!g || g.status === 'Cancelled') refuse_('The Gate entry ' + text_(c.data.gateRef, 40) + ' was not found.', 'BAD_INPUT');
-  const ch = g.challan ? findRow_('Challans', 'ref', g.challan) : null;
-  if (ch && ch.passId) refuse_(g.ref + ' belongs to tool pass ' + ch.passId + '. Accept the item on the pass, so that it is counted once.');
+  const ch = g.challan ? findRow_('Challans', 'ref', g.challan) : null, pass = g.passId || (ch && ch.passId);
+  if (pass) refuse_(g.ref + ' belongs to tool pass ' + pass + '. Accept the item on the pass, so that it is counted once.');
   if (live_('Gate_Acceptance', 'gateRef', g.ref).length) refuse_('The Gate entry ' + g.ref + ' was already decided.', 'IN_USE');
   if (status !== 'Accepted' && text_(c.data.reason, 500).length < 3) refuse_('Give a reason.', 'BAD_INPUT');
   if (status === 'Rejected') return;
@@ -164,7 +164,7 @@ function checkAcceptance_(c) {
   const tool = known_('Tools', c.data.itemId, 'Item');
   if (!(c.data.qty > 0)) refuse_('Quantity must be more than 0.', 'BAD_INPUT');
   fullUnits_(tool, c.data.qty);
-  if (status === 'Accepted' && g.unit !== tool.uom && !(['EA', 'NOS'].indexOf(g.unit) !== -1 && ['EA', 'NOS'].indexOf(tool.uom) !== -1)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
+  if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
   if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
 }
 function afterAcceptance_(c) {

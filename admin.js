@@ -10,7 +10,7 @@
   const mb = n => n > 1e9 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(1) + ' MB';
   const expiry = d => !d ? '' : days(d) < 0 ? tag('bad', 'Expired ' + P.dmy(d)) : days(d) <= 30 ? tag('warn', 'Due ' + P.dmy(d)) : tag('ok', P.dmy(d));
   const qty = t => t.qty === C.TBD || t.qty === '' || t.qty === undefined ? tag('warn', 'TBD') : num(t.qty);
-  const CATS = Object.keys(D.SERIES.ITEM.letters), GATE_CATS = ['Tools', 'Equipment', 'Returnable', 'Consumables'];
+  const CATS = Object.keys(D.SERIES.ITEM.letters), GATE_CATS = D.GATE_CATEGORIES;
   const DEPTS = ['Site Engineering', 'Mechanical', 'Rigging', 'Electrical', 'Safety', 'Store', 'Administration'];
   const names = (t, f) => Array.from(new Set(live(t).map(r => r[f]).filter(Boolean))).sort();
   const employee = id => R.find('Employees', 'empId', id);
@@ -284,8 +284,8 @@
   const typedItems = () => Array.from($('ch-rows').children).map(r => { const i = itemOf(r.querySelector('[data-d]').value); return { itemCode: i.itemCode, description: i.description, qty: C.clean({ type: 'n' }, r.querySelector('[data-q]').value), unit: r.querySelector('[data-u]').value }; }).filter(i => i.description);
 
   // ---------------------------------------------------------------- Store quick screen
-  const waitingGate = () => { const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref)); return live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))); };
-  const tool = id => id && live('Tools').find(t => t.itemId === id), same = (a, b) => a === b || (['EA', 'NOS'].includes(a) && ['EA', 'NOS'].includes(b));
+  const waitingGate = () => { const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref)); return live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !m.passId && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))); };
+  const tool = id => id && live('Tools').find(t => t.itemId === id), same = C.sameUnit;
   const fits = m => { const t = tool(m.itemCode); return !!t && same(m.unit, t.uom) && (m.way === 'In' || t.qty === C.TBD || t.qty >= m.qty); };
   const labels = new Set();
   VIEWS.store = {

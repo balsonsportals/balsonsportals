@@ -5,8 +5,8 @@
   const B = root.BALSONS, S = B.storage, X = B.session, R = B.records, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, cfg = root.BALSONS_CONFIG;
   const esc = B.paper.esc, when = B.paper.when;
   const doc = document, $ = id => doc.getElementById(id);
-  /* Page of each seat. A portal is added here in the phase that builds it. Until then the seat opens the device check. */
-  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'check.html', store: 'store.html' };
+  /* Page of each seat. */
+  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html' };
   const ICON = {
     qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
@@ -17,6 +17,8 @@
     home: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
     tools: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     move: '<path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/>',
+    paper: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h8"/>',
+    truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
     person: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     money: '<path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>'
@@ -272,17 +274,18 @@
   }
 
   // ---------------------------------------------------------------- Scanner
+  /** start: a code to look up, or true to open the camera at once. */
   function scanWindow(start) {
     openWindow('Scan a QR code', '<form>' + field('q-text', 'Or type the number', { plain: true, max: 400, placeholder: 'BHLS-OR-M-001, HF-010 or BHLS-CHL-26-27-0001' }) + '<div class="bp-row"><button class="bp-btn" type="submit">Look up</button><button type="button" class="bp-btn soft" id="q-cam">Start camera</button><label class="bp-btn soft">Use a photo<input type="file" id="q-file" accept="image/*" hidden></label></div><div class="bp-msg" role="alert"></div></form><div class="bp-camera" id="q-live"></div><div id="q-out" aria-live="polite"></div>', box => {
       let stop = null;
       const msg = box.querySelector('.bp-msg');
-      const found = t => { $('q-text').value = t; dirty = false; if (stop) { stop(); stop = null; } $('q-out').innerHTML = answer(t); wire(t); };
+      const found = t => { $('q-text').value = t; dirty = false; if (stop) { stop(); stop = null; } const c = B.qr.read(t); if (page.scanDirect && page.scanDirect(c)) { closeWindow(true); page.scan(c); return; } $('q-out').innerHTML = answer(t); wire(t); };
       const wire = t => box.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { closeWindow(true); page.scan(B.qr.read(t)); }; });
       onClose.push(() => { if (stop) stop(); });
       onSubmit(box.querySelector('form'), msg, async () => { found(val('q-text')); });
       $('q-cam').onclick = async () => { msg.textContent = ''; try { stop = await B.qr.camera($('q-live'), found); if (!box.isConnected) stop(); } catch (e) { msg.className = 'bp-msg'; msg.textContent = 'The camera could not be opened. Allow camera use for this site, or type the number.'; } };
       $('q-file').onchange = async e => { if (!e.target.files[0]) return; msg.className = 'bp-msg'; msg.textContent = ''; const t = await B.qr.fromImage(e.target.files[0]).catch(() => ''); if (t) found(t); else msg.textContent = 'No QR code was found in that photo.'; };
-      if (start) found(start);
+      if (start === true) $('q-cam').click(); else if (start) found(start);
     });
   }
   /** What this device knows about the code. A department sees only the fields that are shared with it. */
@@ -303,6 +306,9 @@
     } else if (c.type === 'pass' && /^LN-/.test(c.id)) {
       const l = R.find('Loans', 'loanId', c.id), t = l && R.find('Tools', 'itemId', l.itemId), w = l && R.find('Employees', 'empId', l.empId);
       body = !l ? tag('warn', 'Not on this device') : '<b>' + esc(t ? t.name : l.itemId) + '</b>, ' + esc(l.qty) + ' ' + esc(t ? t.uom : '') + '<br>Issued to ' + esc(w ? w.name : l.empId) + (l.site ? ', ' + esc(l.site) : '') + '<br>' + (l.status !== 'Open' ? tag('bad', l.status) : l.due && l.due < C.todayIndia() ? tag('bad', 'Overdue since ' + l.due) : tag('ok', 'On loan' + (l.due ? ' until ' + l.due : '')));
+    } else if (c.type === 'pass' && /^VIS-/.test(c.id)) {
+      const v = R.find('Visitors', 'passNo', c.id);
+      body = v ? '<b>' + esc(v.name) + '</b>, to see ' + esc(v.host) + '<br>' + tag(v.status === 'Inside' ? 'ok' : 'warn', v.status) : tag('warn', 'Not on this device');
     } else {
       const r = c.type === 'challan' ? R.find('Challans', 'ref', c.id) : R.find('Tool_Passes', 'passId', c.id);
       body = r ? (r.issuedTo ? '<b>' + esc((R.find('Tools', 'itemId', r.itemId) || {}).name || r.itemId) + '</b>, ' + esc(r.qty) + '<br>For ' + esc(r.issuedTo) + '<br>' : '') + tag(/Returned|Closed|Accepted/.test(r.status) ? 'ok' : 'warn', r.status) : tag('warn', 'Not on this device');

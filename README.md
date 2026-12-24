@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** Phase 4, the Store Portal (gateway 2027.6). The Main Gate signs in to a device check page until its portal is built in Phase 5.
+**State:** Phase 5, the Main Gate Portal (gateway 2027.7). All four seats have their own portal.
 
 | Path | Contents |
 |---|---|
@@ -12,11 +12,13 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `hr-muster.js`, `hr-pay.js`, `hr-contract.js`, `hr-help.js` | Attendance and man-days, payroll, contractors with work orders and bills, and the help in English and Hindi |
 | `store.html`, `store.css`, `store.js`, `store-main.js` | The Store Portal: dashboard, catalogue and the page of one item |
 | `store-issue.js`, `store-track.js`, `store-buy.js`, `store-papers.js`, `store-help.js` | Issue, returns, crew kits, tool passes and Gate entries; certificates, sites, counts, safety items, log and backup; quotes, hire and reorder; the printed papers; the help in English and Hindi |
+| `gate.html`, `gate.css`, `gate.js`, `gate-main.js` | The Main Gate Portal: dashboard, reports, backup and reserved numbers |
+| `gate-material.js`, `gate-challan.js`, `gate-people.js`, `gate-papers.js`, `gate-help.js` | Inward and outward; Challan v4 with returns in parts; workers, visitors, vehicles, contractors and who is inside; the printed papers; the help in English and Hindi |
 | `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, toolbar, windows and design used by every portal |
 | `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `shell.js` (menu and screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
-| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs` and `7_store.gs` hold the rules of each table. `tools/build-gateway.mjs` joins them into four files |
+| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs` and `8_gate.gs` hold the rules of each table. `tools/build-gateway.mjs` joins them into four files |
 | `config/` | The published gateway address for TEST and for LIVE |
 | `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |

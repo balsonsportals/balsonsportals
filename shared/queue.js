@@ -250,15 +250,35 @@
   const unsent = () => waiting.map(q => Object.assign({}, q));
 
   // ---- Reserved numbers, so that a document printed offline already has its final number
+  const pile = series => 'numbers:' + seat() + ':' + series, old = () => 'numbers-old:' + seat();
+  /** What a number of this kind starts with today. The financial year changes on 1 April, India time. */
+  const starts = series => D.SERIES[series].text.replace('{FY}', C.financialYear(new Date(X.now() + 19800000).toISOString().slice(0, 10)));
+  const inOrder = list => Array.from(new Set(list)).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  /** Changes the pile in one step, so that two tabs never take the same number. Numbers of a past year are put aside. change(list) may take from the list or add to it. */
+  const inPile = (series, change) => S.tx('kv', 'readwrite', s => new Promise((ok, no) => {
+    const a = s.get(pile(series)), b = s.get(old());
+    b.onsuccess = () => { try { const all = a.result || [], good = all.filter(n => n.startsWith(starts(series))), past = all.filter(n => !good.includes(n)), out = change(good); s.put(good, pile(series)); if (past.length) s.put((b.result || []).concat(past), old()); ok(out); } catch (e) { no(e); } };
+  }));
+  const takeNumber = series => inPile(series, l => l.shift() || '');
+  /** A number whose entry was not accepted is used for the next one. */
+  const giveBack = (series, n) => inPile(series, l => { if (n.startsWith(starts(series))) l.splice(0, l.length, ...inOrder(l.concat(n))); });
+  const numbersLeft = series => inPile(series, l => l.slice());
+  /** Keeps at least so many numbers on this device, and tells the gateway about those of a past year that were never used. */
   async function topUp(series, least) {
-    const key = 'numbers:' + seat() + ':' + series, have = await S.get(key) || [];
-    if (have.length < least && X.connected()) { const r = await X.call('reserveNumbers', { series: series, count: Math.max(least, 20) }); have.push(...r.numbers); await S.set(key, have); }
-    return have.length;
+    const have = await numbersLeft(series), past = await S.get(old()) || [];
+    if (!X.connected()) return have.length;
+    if (past.length) { await X.call('returnNumbers', { numbers: past.slice(0, 100) }); await S.set(old(), past.slice(100)); }
+    if (have.length >= least) return have.length;
+    const r = await X.call('reserveNumbers', { series: series, count: Math.max(least, 20) });
+    return inPile(series, l => { l.push(...r.numbers); return l.length; });
   }
-  async function takeNumber(series) {
-    const key = 'numbers:' + seat() + ':' + series;
-    return S.tx('kv', 'readwrite', s => new Promise(ok => { s.get(key).onsuccess = ev => { const l = ev.target.result || [], n = l.shift() || ''; s.put(l, key); ok(n); }; }));
+  /** Hands back every unused number of these kinds, for example before the device is given away. */
+  async function returnNumbers(list) {
+    if (!X.connected()) throw X.fail('OFFLINE', 'There is no connection. The numbers stay on this device.');
+    let n = 0;
+    for (const series of list) { const have = await numbersLeft(series); for (let i = 0; i < have.length; i += 100) n += (await X.call('returnNumbers', { numbers: have.slice(i, i + 100) })).noted; await inPile(series, l => { l.length = 0; }); }
+    return n;
   }
 
-  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, clashCount: 0, openTools: {} };
+  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, giveBack: giveBack, numbersLeft: numbersLeft, returnNumbers: returnNumbers, clashCount: 0, openTools: {} };
 })(self);

@@ -5,10 +5,23 @@
   const esc = B.paper.esc, $ = id => document.getElementById(id);
   const mb = n => (n / 1048576).toFixed(n > 1e8 ? 0 : 1) + ' MB';
 
+  /** Why this browser does not keep the page files: what it says itself, or the file that could not be loaded. */
+  async function whyNotStored() {
+    let reg; try { reg = await navigator.serviceWorker.register('sw.js'); } catch (e) { return 'This browser refused to store them (' + e.name + ': ' + e.message + '). Use Chrome or Edge.'; }
+    const w = reg.installing || reg.waiting || reg.active;
+    if (!w) return 'The browser gave no reason. Use Chrome or Edge.';
+    if (w.state === 'installing') await new Promise(ok => { w.addEventListener('statechange', ok, { once: true }); setTimeout(ok, 15000); });
+    if (w.state !== 'redundant') return w.state === 'installing' ? 'They are still being loaded. Stay online for a minute and check again.' : 'They were loaded just now. Press Check again.';
+    const list = JSON.parse((await (await fetch('sw.js')).text()).match(/const FILES = (\[[^]*?\]);/)[1]);
+    for (const f of list) { try { const r = await fetch(f, { cache: 'reload' }); if (!r.ok) return f + ' could not be loaded (' + r.status + ').'; } catch (e) { return f + ' could not be loaded (' + e.message + ').'; } }
+    return 'The browser did not accept them, although every file can be loaded. Use Chrome or Edge.';
+  }
+
   const TESTS = [
     ['Page files kept for offline use', async () => {
       if (!('serviceWorker' in navigator)) throw new Error('This browser cannot open the portal without internet. Use Chrome or Edge.');
-      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('The files are not stored yet. Stay online for a minute and check again.')), 15000))]);
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(ok => setTimeout(ok, 15000))]);
+      if (!reg) throw new Error('The files are not stored. ' + await whyNotStored());
       const names = (await caches.keys()).filter(k => k.includes(reg.scope));
       const n = (await (await caches.open(names[names.length - 1])).keys()).length;
       return n + ' files stored, version ' + cfg.version;

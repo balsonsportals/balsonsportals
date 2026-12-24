@@ -56,12 +56,12 @@
     for (const a of answers.filter(a => a.state === 'refused' || (a.state === 'waiting' && answers[0].state === 'refused'))) await R.remove(a.code, true);
     throw X.fail('BAD_INPUT', bad.error + (answers.some(a => a.state === 'saved') ? ' The entries before it were saved.' : ''));
   }
-  /** Connects a form: checks, saves, empties it and says where the entry is now. o: box, build() returns the entries, what, done(answers) */
+  /** Connects a form: checks, saves, empties it and says where the entry is now. o: box, build() returns the entries, what, done(answers), send(entries) when they are not simply sent */
   function form(el, o) {
     U.onSubmit(el, el.querySelector('.bp-msg'), async () => {
       mark(el);
       try {
-        const a = await send(await o.build());
+        const a = await (o.send || send)(await o.build());
         U.clean(); if (!o.keep) { el.reset(); if (o.after) o.after(); }
         U.toast(U.outcome(a[0], o.what)); if (o.done) o.done(a);
       } catch (e) { mark(el, e.fields); throw e; }

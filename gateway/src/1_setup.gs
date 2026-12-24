@@ -305,6 +305,7 @@ function upgrade_() {
     SpreadsheetApp.flush();
     startingSettings_([]);
     const samples = IS_TEST ? sampleRecords_([]) : '', cards = cardCodes_();
+    D.DEPARTMENTS.forEach(function (db) { setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1)); });      // a seat may now read other fields: every device loads its records once more
     setProp_('SCHEMA', D.VERSION);
     audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (samples ? ', ' + samples : ''));
   });

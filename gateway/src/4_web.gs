@@ -6,7 +6,7 @@
  * so that no rule can be passed by before it exists. */
 const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
   'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
-  'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Agency_Drafts',
+  'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
   'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits', 'HSE_Gaps'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 400, MAX_FILE = 10 * 1024 * 1024;
 
@@ -24,6 +24,7 @@ const ACTIONS = {
   openRegistration: ['hr', openRegistration_, true], openRegistrationFile: ['hr', openRegistrationFile_, true], approveRegistration: ['hr', approveRegistration_, true], eraseRegistration: ['hr', eraseRegistration_, true],
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
   storeLog: ['store', storeLog_, false], storeExport: ['store', storeExport_, true], storeImport: ['store', storeImport_, false],
+  gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
   decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], adminExport: ['admin', adminExport_, true],
@@ -400,10 +401,11 @@ function upload_(b, me) {
   const dep = me.seat === 'admin' && Object.prototype.hasOwnProperty.call(D.VAULTS, b.department) ? b.department : me.seat;
   const folderKey = sign ? { gate: 'challans', store: 'slips', hr: 'compliance', admin: 'executive' }[dep] : String(b.folder || '');
   if (!Object.prototype.hasOwnProperty.call(D.VAULTS[dep].folders, folderKey)) throw fail_('BAD_INPUT', 'Choose a vault folder.');
-  if (sign && String(b.reference || '')[0] === '@') {                 // signed for an issue that got its number only now
-    const loan = findRow_('Loans', 'recordId', String(b.reference).slice(1));
-    if (!loan) throw fail_('BAD_INPUT', 'The issue that this signature belongs to was not saved.');
-    b.reference = loan.loanId;
+  if (String(b.reference || '')[0] === '@') {                         // a signature or a photo for an entry that got its number only now
+    const owner = (sign ? ['Loans'] : ['Material_Inward', 'Material_Outward', 'Visitors']).filter(function (t) { return D.TABLES[t].db === me.seat || me.seat === 'admin'; })
+      .map(function (t) { const r = findRow_(t, 'recordId', String(b.reference).slice(1)); return r && r[D.TABLES[t].key]; }).filter(Boolean)[0];
+    if (!owner) throw fail_('BAD_INPUT', 'The entry that this ' + (sign ? 'signature' : 'photo') + ' belongs to was not saved.');
+    b.reference = owner;
   }
   const ref = text_(b.reference, 80), title = text_(b.title, 120) || ref || 'Document';
   const data = sign
