@@ -1,5 +1,5 @@
 /* BALSONS v2027 printed documents. One layout for each document, used by every portal.
- * The layouts of the ID card (62 x 96 mm), the slips and Challan v4 are locked. The company details come from the gateway, not from this file.
+ * The layouts of the ID card (2.3 x 3.5 inches, changed by the owner on 25 Dec 2026), the slips and Challan v4 are locked. The company details come from the gateway, not from this file.
  * Each function returns { html, reference, title, page, margin, css, plain } for B.paper.print and B.paper.preview. */
 (function (root) {
   'use strict';
@@ -29,99 +29,108 @@
   /** What the QR code of the card holds: the public check page with the ID and the check code of the card. */
   const cardLink = e => e.cardCode ? new URL('hr-verify.html?c=' + e.empId + '.' + e.cardCode, location.href).href : B.qr.text('worker', e.empId);
 
-  // ---------------------------------------------------------------- ID card, 62 x 96 mm, front and back with fold line and crop marks
-  /** e: the worker. certs: the Compliance records of this worker. photo: a picture, or nothing. */
-  function idCard(e, certs, photo) {
-    const L = letterhead(), pillBg = { Daily: '#D97706', Contract: '#6D4AA8' }[e.category] || '#0396AF', qr = B.qr.image(cardLink(e), 200);
+  // ---------------------------------------------------------------- ID card, 2.3 x 3.5 inches upright (58.4 x 88.9 mm), front and back with fold line and crop marks
+  // Two cards: BALSONS EMPLOYEE for monthly and daily workers, whose ID tells them apart, and BALSONS CONTRACT EMPLOYEE with the name of the contractor.
+  /** Only the telephone numbers of an emergency contact, two at the most. The name of the relative stays in the record. */
+  const numbersOnly = text => (String(text || '').match(/\+?\d[\d -]{6,}\d/g) || []).slice(0, 2).map(n => n.replace(/[ -]/g, '').replace(/^(\+91|0)(?=\d{10}$)/, '')).join(' / ');
+  /** e: the worker. certs: the Compliance records of this worker. photo: a picture, or nothing. contractor: the name of the contractor of a contract worker. */
+  function idCard(e, certs, photo, contractor) {
+    const L = letterhead(), own = e.category !== 'Contract', tint = own ? '#003B47' : '#6D4AA8', kind = own ? 'BALSONS EMPLOYEE' : 'BALSONS CONTRACT EMPLOYEE', qr = B.qr.image(cardLink(e), 200);
+    const contact = Object.assign({ place: L.address.join(' '), website: L.website, email: L.email }, L.card), HEADER = 'linear-gradient(135deg,#003B47 0%,#016d80 58%,#0396AF 100%)';
     const issueDt = dmy(C.todayIndia()), validDt = '31 Dec ' + (Number(C.todayIndia().slice(0, 4)) + 1);
     const photoHtml = photo ? '<img src="' + esc(photo) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">' : '<svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.5" style="width:34px;height:34px;opacity:0.65;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg><div style="font-size:5.5pt;font-weight:700;color:#64748b;margin-top:1mm;">PHOTO</div>';
-const front = `<div style="width:62mm;height:96mm;background:#fff;border:0.35mm solid #94a3b8;border-radius:3mm;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden;">
-<div style="position:relative;background:linear-gradient(135deg,#003B47 0%,#016d80 58%,#0396AF 100%);padding:3.2mm 3mm 2.8mm;text-align:center;color:#fff;border-radius:2.6mm 2.6mm 0 0;border-bottom:1.2mm solid #E74445;">
-<div style="width:11mm;height:2mm;border-radius:99px;background:rgba(255,255,255,0.94);margin:0 auto 2mm;border:0.25mm solid rgba(0,59,71,0.22);"></div>
-<div style="display:inline-block;background:#fff;padding:1.1mm 3mm;border-radius:1.6mm;">
-<img src="icons/logo.png" style="height:6.8mm;width:auto;display:block;" alt="BALSONS" />
+    const SHEET = 'width:58.4mm;height:88.9mm;background:#fff;border:0.35mm solid #94a3b8;border-radius:3mm;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden;';
+    const CLAMP = 'display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;';                // a long name never pushes the QR code off the card
+    const band = `<div style="background:${tint};color:#fff;text-align:center;font-size:6.6pt;font-weight:900;letter-spacing:0.05em;line-height:1;padding:1.25mm 1mm;">${kind}</div>`;
+    const fact = (sign, name, value, red) => `<div style="display:flex;align-items:baseline;gap:1.3mm;"><span style="color:${red ? '#E74445' : '#0396AF'};font-weight:900;width:3mm;text-align:center;flex-shrink:0;">${sign}</span><strong style="width:17.5mm;color:#003B47;font-size:5.2pt;flex-shrink:0;">${name}</strong><span>:</span><span style="font-weight:${red ? 900 : 700};${red ? 'color:#b91c1c;' : ''}min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(value || '—')}</span></div>`;
+const front = `<div style="${SHEET}">
+<div><div style="background:${HEADER};padding:2.4mm 3mm 1.7mm;text-align:center;color:#fff;border-radius:2.6mm 2.6mm 0 0;border-bottom:1mm solid #E74445;">
+<div style="width:11mm;height:2mm;border-radius:99px;background:rgba(255,255,255,0.94);margin:0 auto 1.5mm;border:0.25mm solid rgba(0,59,71,0.22);box-sizing:border-box;"></div>
+<div style="display:inline-block;background:#fff;padding:0.9mm 2.8mm;border-radius:1.6mm;">
+<img src="icons/logo.png" style="height:6.4mm;width:auto;display:block;" alt="BALSONS" />
 </div>
-<div style="font-size:5.2pt;font-style:italic;font-weight:700;margin-top:1.4mm;color:#f0fbfe;line-height:1.15;">${esc(L.motto)}</div>
+<div style="font-size:5pt;font-style:italic;font-weight:700;margin-top:1mm;color:#f0fbfe;line-height:1.15;">${esc(L.motto)}</div>
 </div>
-
-<div style="display:flex;align-items:center;gap:2.6mm;padding:3mm 3.4mm 2.4mm;background:#ffffff;">
-<div style="width:19.5mm;height:23mm;border-radius:2mm;border:0.65mm solid #0396AF;overflow:hidden;flex-shrink:0;background:#e2e8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;">${photoHtml}</div>
-<div style="width:0.35mm;height:20mm;background:#003B47;opacity:0.35;flex-shrink:0;"></div>
+${band}</div>
+<div style="display:flex;align-items:center;gap:2.4mm;padding:${own ? 1.5 : 1.1}mm 3mm;background:#ffffff;height:22.4mm;">
+<div style="width:19mm;height:22.4mm;border-radius:2mm;border:0.65mm solid #0396AF;box-sizing:border-box;overflow:hidden;flex-shrink:0;background:#e2e8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;">${photoHtml}</div>
+<div style="width:0.35mm;height:18mm;background:#003B47;opacity:0.35;flex-shrink:0;"></div>
 <div style="min-width:0;flex:1;">
-<div style="font-size:8.6pt;font-weight:900;color:#003B47;line-height:1.12;text-transform:uppercase;word-break:break-word;">${esc(e.name)}</div>
-<div style="font-size:6.4pt;font-weight:700;color:#0f172a;margin-top:1.2mm;line-height:1.18;">${esc(e.trade || 'Employee')}</div>
-<div style="display:inline-block;margin-top:1.8mm;padding:0.9mm 2.2mm;border-radius:1.2mm;background:${pillBg};color:#fff;font-family:'JetBrains Mono',monospace;font-size:6.4pt;font-weight:800;letter-spacing:0.02em;">${esc(e.empId)}</div>
+<div style="font-size:${String(e.name || '').length > 30 ? 6.2 : String(e.name || '').length > 20 ? 7.2 : 8.4}pt;font-weight:900;color:#003B47;line-height:1.12;text-transform:uppercase;overflow-wrap:anywhere;${CLAMP}-webkit-line-clamp:4;">${esc(e.name)}</div>
+<div style="font-size:6.2pt;font-weight:700;color:#0f172a;margin-top:0.9mm;line-height:1.18;${CLAMP}-webkit-line-clamp:2;">${esc(e.trade || 'Employee')}</div>
+<div style="display:inline-block;margin-top:1.5mm;padding:0.9mm 1.8mm;border-radius:1.2mm;background:${tint};color:#fff;font-family:'JetBrains Mono',monospace;font-size:6.3pt;font-weight:800;letter-spacing:0.01em;white-space:nowrap;">${esc(e.empId)}</div>
 </div>
 </div>
 
-<div style="padding:1.3mm 3.5mm;font-size:5.8pt;line-height:1.48;color:#0f172a;border-top:0.25mm solid #e2e8f0;border-bottom:0.25mm solid #e2e8f0;background:#f8fcfe;">
-<div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#9635;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">DEPARTMENT</strong><span>:</span><span style="font-weight:700;">${esc(e.dept || '—')}</span></div>
-<div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#9873;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">SITE / PROJECT</strong><span>:</span><span style="font-weight:700;">${esc(e.site || L.site)}</span></div>
-<div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#0396AF;font-weight:900;width:3mm;text-align:center;">&#128197;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">DATE OF JOINING</strong><span>:</span><span style="font-weight:700;">${dmy(e.joinDate)}</span></div>
-<div style="display:flex;align-items:center;gap:1.6mm;"><span style="color:#E74445;font-weight:900;width:3mm;text-align:center;">&#128167;</span><strong style="width:18.5mm;color:#003B47;font-size:5.3pt;">BLOOD GROUP</strong><span>:</span><span style="font-weight:900;color:#b91c1c;">${esc(e.blood || '—')}</span></div>
+<div style="padding:0.9mm 3mm;font-size:5.7pt;line-height:${own ? 1.4 : 1.28};color:#0f172a;border-top:0.25mm solid #e2e8f0;border-bottom:0.25mm solid #e2e8f0;background:#f8fcfe;">
+${own ? '' : fact('&#9874;', 'CONTRACTOR', contractor)}
+${fact('&#9635;', 'DEPARTMENT', e.dept)}
+${fact('&#9873;', 'SITE / PROJECT', e.site || L.site)}
+${fact('&#128197;', 'DATE OF JOINING', dmy(e.joinDate))}
+${fact('&#128167;', 'BLOOD GROUP', e.blood, true)}
 </div>
 
-<div style="padding:1.4mm 3.2mm;display:flex;align-items:center;gap:2.5mm;background:#fff;">
-<div style="width:20mm;height:20mm;flex-shrink:0;border:0.25mm solid #e2e8f0;padding:1mm;box-sizing:border-box;background:#fff;overflow:hidden;"><img src="${qr}" alt="" style="width:100%;height:100%;display:block;"></div>
-<div style="width:0.3mm;height:12mm;background:#003B47;opacity:0.4;"></div>
+<div style="padding:0.8mm 3mm;display:flex;align-items:center;gap:2.4mm;background:#fff;">
+<div style="width:18.6mm;height:18.6mm;flex-shrink:0;border:0.25mm solid #e2e8f0;padding:0.8mm;box-sizing:border-box;background:#fff;overflow:hidden;"><img src="${qr}" alt="" style="width:100%;height:100%;display:block;"></div>
+<div style="width:0.3mm;height:11mm;background:#003B47;opacity:0.4;"></div>
 <div style="font-size:5.8pt;color:#003B47;line-height:1.32;">
 <div style="font-weight:800;">Scan QR for</div>
-<div style="font-weight:700;">Attendance / Other Services</div>
-<div style="font-size:5pt;color:#64748b;margin-top:0.6mm;">${esc(CATEGORY[e.category] || e.category)}</div>
+<div style="font-weight:700;">Attendance /<br>Other Services</div>
 </div>
 </div>
 
-<div style="height:4.2mm;background:linear-gradient(135deg,#003B47 0%,#0396AF 100%);border-top:1.1mm solid #E74445;border-radius:0 0 2.6mm 2.6mm;"></div>
+<div style="height:2.6mm;flex-shrink:0;background:${HEADER};border-top:0.9mm solid #E74445;border-radius:0 0 2.6mm 2.6mm;"></div>
 </div>`;
 const pill = (txt, ok) => `<span style="display:inline-block;padding:0.35mm 1.7mm;border-radius:99px;font-size:4.8pt;font-weight:800;border:0.25mm solid ${ok ? '#4ade80' : '#fbbf24'};background:${ok ? '#dcfce7' : '#fef3c7'};color:${ok ? '#166534' : '#92400e'};white-space:nowrap;">${ok ? '&#10004; ' : ''}${esc(txt)}</span>`;
     const cert = type => {
       const c = certs.find(x => x.type === type && x.status !== 'Cancelled'), late = c && c.expiry && c.expiry < C.todayIndia(), good = !!c && c.status === 'Verified' && !late;
       return pill((late ? 'EXPIRED' : good ? { Police: 'VERIFIED', Medical: 'FIT', Safety: 'VALID' }[type] : c && c.status === 'Rejected' ? 'REJECTED' : 'PENDING') + (c && c.expiry ? ' · ' + dmy(c.expiry) : ''), good);
     };
-const back = `<div style="width:62mm;height:96mm;background:#fff;border:0.35mm solid #94a3b8;border-radius:3mm;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden;">
-<div style="background:#003B47;padding:2.8mm 2.6mm 2.2mm;text-align:center;color:#fff;border-bottom:1.1mm solid #E74445;border-radius:2.6mm 2.6mm 0 0;">
-<div style="width:11mm;height:1.9mm;border-radius:99px;background:rgba(255,255,255,0.92);margin:0 auto 1.6mm;"></div>
-<div style="font-size:6.8pt;font-weight:900;letter-spacing:0.015em;line-height:1.15;">${esc(L.company)}</div>
-<div style="font-size:4.7pt;color:#cfeaf0;margin-top:0.4mm;">${esc(L.tagline)}</div>
+    const line = (name, html) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:2mm;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.6mm;"><strong style="color:#003B47;font-size:5pt;flex-shrink:0;">${name}</strong>${html}</div>`;
+    const plain = v => `<span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(v)}</span>`;
+const back = `<div style="${SHEET}">
+<div><div style="background:${HEADER};padding:2.4mm 2.4mm 1.7mm;text-align:center;color:#fff;border-bottom:1mm solid #E74445;border-radius:2.6mm 2.6mm 0 0;">
+<div style="width:11mm;height:2mm;border-radius:99px;background:rgba(255,255,255,0.94);margin:0 auto 1.5mm;border:0.25mm solid rgba(0,59,71,0.22);box-sizing:border-box;"></div>
+<div style="font-size:7.6pt;font-weight:900;letter-spacing:0.015em;line-height:1.15;">${esc(L.shortName)}</div>
+<div style="font-size:4.6pt;color:#e6f7fa;margin-top:0.4mm;">${esc(L.tagline)}</div>
+</div>
+${band}</div>
+<div style="padding:1.3mm 3mm 0.6mm;font-size:5.4pt;display:flex;flex-direction:column;gap:${own ? 0.8 : 0.5}mm;">
+${own ? '' : line('CONTRACTOR', '<span style="font-weight:800;text-align:right;line-height:1.15;overflow-wrap:anywhere;' + CLAMP + '-webkit-line-clamp:2;">' + esc(contractor || '—') + '</span>')}
+${line('MOBILE NO.', plain(e.phone || '—'))}
+${line('EMERGENCY CONTACT', plain(numbersOnly(e.emergency) || 'Not recorded'))}
+${line('AADHAAR (MASKED)', plain(e.aadhaar ? 'XXXX XXXX ' + String(e.aadhaar).slice(-4) : '—'))}
+${line('POLICE VERIFICATION', cert('Police'))}
+${line('MEDICAL FITNESS', cert('Medical'))}
+${line('SAFETY INDUCTION', cert('Safety'))}
+
+<div style="margin-top:0.5mm;background:#eff8fb;border:0.3mm solid #9ad3df;border-radius:1.6mm;padding:1.1mm 1.8mm;font-size:4.6pt;line-height:1.32;color:#0f3e4a;">
+<div style="font-weight:900;color:#003B47;font-size:5pt;margin-bottom:0.3mm;">&#9432; TERMS &amp; RETURN NOTICE</div>
+This card is non-transferable and remains the property of ${esc(L.shortName)}. Must be surrendered upon exit or transfer. If found, please return to the ${esc(L.site)} Site Office or write to the e-mail below.
 </div>
 
-<div style="padding:2.2mm 3.2mm 1.4mm;font-size:5.4pt;display:flex;flex-direction:column;gap:1.15mm;">
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">MOBILE NO.</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.phone || '—')}</span></div>
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">EMERGENCY CONTACT</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.emergency || 'Not recorded')}</span></div>
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">AADHAAR (MASKED)</strong><span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${esc(e.aadhaar ? 'XXXX XXXX ' + String(e.aadhaar).slice(-4) : '—')}</span></div>
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">POLICE VERIFICATION</strong>${cert('Police')}</div>
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">MEDICAL FITNESS</strong>${cert('Medical')}</div>
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:0.2mm solid #e2e8f0;padding-bottom:0.8mm;"><strong style="color:#003B47;font-size:5pt;">SAFETY INDUCTION</strong>${cert('Safety')}</div>
-
-<div style="margin-top:1.2mm;background:#eff8fb;border:0.3mm solid #9ad3df;border-radius:1.6mm;padding:1.6mm 2mm;font-size:4.7pt;line-height:1.34;color:#0f3e4a;">
-<div style="font-weight:900;color:#003B47;font-size:5pt;margin-bottom:0.4mm;">&#9432; TERMS &amp; RETURN NOTICE</div>
-This card is non-transferable and remains the property of ${esc(L.shortName)}. Must be surrendered upon exit or transfer. If found, please return to the ${esc(L.site)} Site Office or contact the numbers below.
-</div>
-
-<div style="margin-top:1.8mm;display:flex;align-items:flex-end;justify-content:space-between;gap:2mm;padding:0 0.4mm;">
+<div style="margin-top:0.6mm;display:flex;align-items:flex-end;justify-content:space-between;gap:2mm;padding:0 0.4mm;">
 <div style="font-size:5pt;line-height:1.35;color:#0f172a;">
 <div><strong>Issue Date:</strong> ${issueDt}</div>
-<div style="margin-top:0.8mm;"><strong>Valid Till:</strong> ${validDt}</div>
+<div style="margin-top:0.5mm;"><strong>Valid Till:</strong> ${validDt}</div>
 </div>
-<div style="width:0.3mm;height:10mm;background:#0396AF;opacity:0.65;"></div>
-<div style="text-align:center;min-width:22mm;">
-<div style="font-size:7pt;font-weight:900;color:#003B47;border-bottom:0.4mm solid #003B47;padding-bottom:0.5mm;letter-spacing:0.03em;">HR MANAGER</div>
-<div style="font-size:4.4pt;font-weight:700;color:#475569;margin-top:0.5mm;letter-spacing:0.04em;">AUTHORISED SIGNATORY</div>
+<div style="width:0.3mm;height:8mm;background:#0396AF;opacity:0.65;"></div>
+<div style="text-align:center;min-width:21mm;">
+<div style="font-size:6.8pt;font-weight:900;color:#003B47;border-bottom:0.4mm solid #003B47;padding-bottom:0.4mm;letter-spacing:0.03em;">HR MANAGER</div>
+<div style="font-size:4.4pt;font-weight:700;color:#475569;margin-top:0.4mm;letter-spacing:0.04em;">AUTHORISED SIGNATORY</div>
+${contact.hrPhone ? `<div style="font-size:5.4pt;font-weight:800;color:#0f172a;margin-top:0.5mm;white-space:nowrap;">HR: ${esc(contact.hrPhone)}</div>` : ''}
 </div>
 </div>
 </div>
 
-<div>
-<div style="background:#003B47;color:#fff;text-align:center;padding:1.6mm 2mm;font-size:4.3pt;line-height:1.34;">
-<div style="font-size:5.1pt;font-weight:900;letter-spacing:0.02em;">${esc(L.shortName)}</div>
-<div style="color:#dbeff3;">Reg. Off: ${esc(L.address.join(' '))}</div>
-<div style="color:#fff;font-weight:700;margin-top:0.35mm;">${esc(L.phones)} &nbsp;|&nbsp; ${esc(L.email)}</div>
-</div>
-<div style="border-top:0.9mm solid #E74445;background:#026B7D;color:#e8f8fb;font-size:4.6pt;font-style:italic;font-weight:700;text-align:center;padding:1mm 1.5mm;border-radius:0 0 2.6mm 2.6mm;">${esc(L.motto)}</div>
+<div style="background:${HEADER};border-top:0.9mm solid #E74445;color:#fff;text-align:center;padding:1.2mm 1.5mm 1.1mm;font-size:4.7pt;line-height:1.4;border-radius:0 0 2.6mm 2.6mm;">
+<div style="font-size:5.4pt;font-weight:900;letter-spacing:0.02em;">${esc(contact.place)}</div>
+<div style="font-weight:700;white-space:nowrap;letter-spacing:-0.005em;">${esc(contact.website)} &nbsp;|&nbsp; ${esc(contact.email)}</div>
+<div style="font-size:4.5pt;font-style:italic;font-weight:700;color:#e8f8fb;margin-top:0.2mm;">${esc(L.motto)}</div>
 </div>
 </div>`;
 const crop = (pos) => `<span style="position:absolute;${pos};width:4mm;height:4mm;pointer-events:none;"></span>`;
-const html = `<div style="width:138mm;margin:5mm auto 7mm;page-break-inside:avoid;break-inside:avoid;font-family:Inter,Arial,sans-serif;">
+const html = `<div style="width:130.8mm;margin:5mm auto 7mm;page-break-inside:avoid;break-inside:avoid;font-family:Inter,Arial,sans-serif;">
 <div style="display:flex;justify-content:space-between;align-items:center;font-size:6pt;font-weight:700;color:#475569;margin-bottom:3mm;padding:0 2mm;">
 <span>&#9986; CUT ALONG OUTER DASHED LINE (LAMINATION POUCH SIZE)</span>
 <span>ID: <strong style="color:#003B47;font-family:'JetBrains Mono',monospace;">${esc(e.empId)}</strong>, printed ${esc(when(B.session.now()))}</span>

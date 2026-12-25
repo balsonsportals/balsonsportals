@@ -98,7 +98,7 @@
     $('env').textContent = cfg.environment; if (cfg.environment === 'TEST') $('env').classList.add('warn');
     drawWho(); X.on('changed', drawWho); X.on('entered', drawWho);
     $('run').onclick = runTests; $('install').onclick = U.install;
-    $('paper').onclick = () => B.paper.print('<h1>BALSONS test print</h1><p>This page proves that printing works on this device: ₹ 1,234.50, हिन्दी, 62 × 96 mm.</p><div style="width:62mm;height:96mm;border:1px solid #003B47;padding:4mm">This box is 62 mm wide and 96 mm high. Measure it with a ruler. If it is smaller, set the scale to 100% in the print window.</div>', { reference: 'TEST-' + X.uid().slice(0, 8).toUpperCase(), title: 'Test page' });
+    $('paper').onclick = () => B.paper.print('<h1>BALSONS test print</h1><p>This page proves that printing works on this device: ₹ 1,234.50, हिन्दी, 58.4 × 88.9 mm (the ID card).</p><div style="box-sizing:border-box;width:58.4mm;height:88.9mm;border:1px solid #003B47;padding:4mm">This box is 58.4 mm wide and 88.9 mm high (2.3 x 3.5 inches). Measure it with a ruler. If it is smaller, set the scale to 100% in the print window.</div>', { reference: 'TEST-' + X.uid().slice(0, 8).toUpperCase(), title: 'Test page' });
     if (me.seat === 'admin') { $('cloud').hidden = false; health(); cloudButton('audit', verifyAudit); cloudButton('backup', async () => { const r = await X.call('runBackup', {}, 360000); return 'Backup finished: ' + r.files.length + ' databases copied.'; }); }
     if (cfg.environment === 'TEST' && (me.seat === 'admin' || me.seat === 'gate')) {
       $('practice').hidden = false;
