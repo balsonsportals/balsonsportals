@@ -377,7 +377,8 @@
   }
   const CATEGORIES = ['Challan v4', 'E-way bill', 'Gate photo', 'TPI certificate', 'Calibration', 'Item photo', 'ID card', 'Salary or wage slip', 'Aadhaar or identity', 'Police or medical', 'Audit or backup', 'Other'];
   /** One sentence that tells the truth about where the entry is now. */
-  const outcome = (r, what) => r.state === 'saved' ? what + ' was saved' + (r.key ? ': ' + r.key : '') + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : r.sending ? what + ' is safe on this device and is being sent' + (r.key ? ': ' + r.key : '') + '.' : what + ' is waiting to send. It is safe on this device.';
+  const number = r => r.key && !/\|/.test(r.key) ? ': ' + r.key : '';                 // a day or a month in the muster has a key of its parts, and that is no number for a person
+  const outcome = (r, what) => r.state === 'saved' ? what + ' was saved' + number(r) + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : r.sending ? what + ' is safe on this device and is being sent' + number(r) + '.' : what + ' is waiting to send. It is safe on this device.';
   function cameraWindow(start) {
     const seat = X.me().seat, own = (start && start.department) || seat, folders = d => Object.entries(D.VAULTS[d].folders).map(e => [e[0], e[1].slice(3).replace(/_/g, ' ')]);
     openWindow('Save a photo or PDF', '<form><div class="bp-field"><label for="u-file">Photo or PDF</label><input type="file" id="u-file" accept="image/*,application/pdf"' + (seat === 'admin' ? '' : ' required') + '></div>' + (seat === 'admin' ? field('u-link', 'Or the link of a file in Google Drive', { required: false, max: 300, plain: true, hint: 'For a file that is already in Drive and is not shared by link.' }) : '') +
