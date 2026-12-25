@@ -1,5 +1,5 @@
 /* BALSONS v2027 printed documents. One layout for each document, used by every portal.
- * The layouts of the ID card (2.3 x 3.5 inches, changed by the owner on 25 Dec 2026), the slips and Challan v4 are locked. The company details come from the gateway, not from this file.
+ * The layouts of the ID card (2.3 x 3.5 inches) and of Challan v4 were changed by the owner on 25 Dec 2026. They and the slips are locked. The company details come from the gateway, not from this file.
  * Each function returns { html, reference, title, page, margin, css, plain } for B.paper.print and B.paper.preview. */
 (function (root) {
   'use strict';
@@ -159,18 +159,19 @@ ${back}
   }
 
   // ---------------------------------------------------------------- Challan v4
-  const CHALLAN_CSS = '.chl-qr{position:absolute;left:50%;transform:translate(-50%,0);width:12mm;height:12mm;margin-top:-1mm}.chl-sheet{width:190mm;min-height:272mm;margin:0 auto;background:#fff;color:#111827;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;position:relative}.chl-stamp{border:2px solid #dc2626;color:#dc2626;font-weight:800;font-size:11px;padding:5px 14px;border-radius:5px;transform:rotate(-3deg);display:inline-block;background:rgba(254,242,242,.35);letter-spacing:.01em}' +
+  const CHALLAN_CSS = '.chl-qr{position:absolute;left:50%;transform:translate(-50%,0);width:12mm;height:12mm;margin-top:-1mm}.chl-sheet{width:189mm;min-height:272mm;margin:0 auto;background:#fff;color:#111827;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;position:relative}.chl-stamp{border:2px solid #dc2626;color:#dc2626;font-weight:800;font-size:11px;padding:5px 14px;border-radius:5px;transform:rotate(-3deg);display:inline-block;background:rgba(254,242,242,.35);letter-spacing:.01em}' +
+    '.chl-end{margin-top:auto;padding-top:14mm;break-inside:avoid}.chl-signs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12mm;margin-bottom:10px;font-size:9px;color:#111827}.chl-signs>div{height:25mm;display:flex;flex-direction:column;justify-content:space-between}.chl-signs b{font-weight:800;display:block}.chl-signs span{border-top:1.2px solid #111827;padding-top:3px;min-height:9mm}.chl-signs i{color:#334155}' +
     '.chl-table{width:100%;border-collapse:collapse;font-size:10.5px}.chl-table th{border:0;border-top:2px solid #111827;border-bottom:2px solid #111827;padding:5px 6px;font-weight:800;text-transform:uppercase;font-size:9.5px;letter-spacing:.03em}.chl-table td{border:0;border-bottom:1px solid #111827;padding:5.5px 6px;height:25px;vertical-align:middle}.chl-table tr.chl-total td{border-top:2px solid #111827;border-bottom:2px solid #111827;font-weight:800;background:#f8fafc}';
   function challan(c, items) {
     const L = letterhead(), isRet = c.type !== 'Non-Returnable', sender = c.sender || L.from, receiver = c.receiver || L.to;
     const lines = items.filter(i => i.status !== 'Cancelled').sort((a, b) => (a.line || 99) - (b.line || 99)), lineCount = lines.length, totals = unitTotals(lines);
-    const rows = Array.from({ length: 12 }, (_, i) => { const it = lines[i]; return `<tr>
+    const rows = lines.map((it, i) => `<tr>
 <td style="text-align:center;font-weight:700;width:12mm;">${String(i + 1).padStart(2, '0')}</td>
-<td>${it ? esc(it.description) : ''}</td>
-<td style="text-align:center;width:18mm;font-weight:600;">${it ? esc(it.unit) : ''}</td>
-<td style="text-align:center;width:18mm;font-weight:700;">${it ? esc(it.qty) : ''}</td>
-<td style="text-align:center;width:28mm;">${it && it.receivedBack ? esc(it.receivedBack) : ''}</td>
-</tr>`; });
+<td>${esc(it.description)}</td>
+<td style="text-align:center;width:18mm;font-weight:600;">${esc(it.unit)}</td>
+<td style="text-align:center;width:18mm;font-weight:700;">${esc(it.qty)}</td>
+<td style="text-align:center;width:28mm;">${it.receivedBack ? esc(it.receivedBack) : ''}</td>
+</tr>`);
     return { html: `<div class="chl-sheet">
 <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:6px;border-bottom:3px solid #0396AF;">
 <div style="padding-top:4px;">
@@ -185,13 +186,7 @@ ${back}
 </div>
 <div style="height:2px;background:#E74445;margin-top:2px;"></div>
 
-<div style="display:flex;gap:10px;padding:6px 0;font-size:8.2px;color:#334155;border-bottom:1.5px solid #cbd5e1;">
-<div style="font-weight:800;color:#0396AF;white-space:nowrap;">Specialized in….</div>
-${L.special.map(s => '<div style="flex:1;line-height:1.45;">' + s.map(x => '▪ ' + esc(x)).join('<br/>') + '</div>').join('')}
-</div>
-<div style="font-size:8px;font-weight:700;color:#0f172a;padding:3px 0 8px;">${esc(L.sectors)}</div>
-
-<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px;">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 10px;">
 <div>
 <div style="font-size:21px;font-weight:900;color:#0396AF;letter-spacing:0.01em;line-height:1.05;">MATERIAL CHALLAN</div>
 <div style="font-size:9.5px;color:#334155;margin-top:2px;">${isRet ? 'Returnable material · for job work' : 'Non-returnable material'}</div>
@@ -246,19 +241,11 @@ ${rows.join('')}
 
 <div style="margin-top:10px;border-left:3.5px solid #111827;padding:4px 10px;font-size:9.5px;font-style:italic;font-weight:700;line-height:1.45;white-space:pre-line;">Note : ${esc(c.note || L.note)}</div>
 
-<div style="margin-top:auto;padding-top:12px;">
-<div style="display:grid;grid-template-columns:1.15fr 1fr 1.15fr;gap:8px;margin-bottom:10px;">
-<div style="border:1px solid #111827;border-radius:4px;padding:7px 9px;height:82px;display:flex;flex-direction:column;justify-content:space-between;font-size:9px;">
-<div style="font-weight:800;">For (${esc(L.shortName)})</div>
-<div style="border-top:1.2px solid #111827;padding-top:3px;"><div style="font-weight:800;">AUTHORISED SIGNATORY</div><div style="font-style:italic;color:#334155;">${esc(L.signatory)}</div></div>
-</div>
-<div style="border:1px solid #111827;border-radius:4px;padding:7px 9px;height:82px;display:flex;flex-direction:column;justify-content:space-between;font-size:9px;">
-<div style="font-weight:800;">Checked By</div>
-<div style="border-top:1.2px solid #111827;padding-top:3px;font-weight:800;">Name &amp; signature</div>
-</div>
-<div style="border:1px dashed #64748b;border-radius:4px;padding:7px 9px;height:82px;font-size:9px;color:#334155;font-weight:700;">
-Client seal
-</div>
+<div class="chl-end">
+<div class="chl-signs">
+<div><b>For (${esc(L.shortName)})</b><span><b>AUTHORISED SIGNATORY</b><i>${esc(L.signatory)}</i></span></div>
+<div><b>Checked By</b><span><b>Name &amp; signature</b></span></div>
+<div><b>Client seal</b></div>
 </div>
 
 <div style="border-top:1.2px solid #111827;padding-top:4px;display:flex;justify-content:space-between;align-items:center;font-size:8.5px;">
