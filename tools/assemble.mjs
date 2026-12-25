@@ -26,7 +26,7 @@ export function assemble(environment, out, gateway) {
   const mark = f => createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 10);
   const hash = createHash('sha256').update(environment + address);
   files().filter(f => f !== 'config.js').concat('sw.js').forEach(f => hash.update(f).update(readFileSync(join(out, f))));
-  const version = '2027.9.' + hash.digest('hex').slice(0, 8);
+  const version = '2027.12.' + hash.digest('hex').slice(0, 8);
   writeFileSync(join(out, 'config.js'), `self.BALSONS_CONFIG = ${JSON.stringify({ environment, gateway: address, version })};\n`);
   const sw = readFileSync(join(out, 'sw.js'), 'utf8').replace('__VERSION__', version).replace("['__FILES__']", JSON.stringify(stored(), null, 1)).replace("{ '__HELP__': '' }", JSON.stringify(Object.fromEntries(files().filter(isHelp).map(f => [f, mark(f)])), null, 1));
   writeFileSync(join(out, 'sw.js'), sw);

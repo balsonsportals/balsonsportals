@@ -25,6 +25,7 @@ export async function device(browser, g, address, options = {}) {
     if (d.hold && /"action":"save"/.test(r.request().postData())) { const wait = d.hold; d.hold = null; await wait; return r.abort(); }
     if (!d.online) return r.abort();
     d.sent++;
+    if (d.slow) for (const [what, ms] of Object.entries(d.slow)) if (r.request().postData().includes('"action":"' + what + '"')) await new Promise(ok => setTimeout(ok, ms));   // Google needs seconds, the stand-in none
     const reply = g.post(r.request().postData());
     if (d.dropNumbers && r.request().postData().includes('"series":"' + d.dropNumbers + '"')) { d.dropNumbers = ''; return r.abort(); }
     if (d.dropReplies > 0 && /"action":"save"/.test(r.request().postData())) { d.dropReplies--; return r.abort(); }

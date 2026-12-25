@@ -110,7 +110,7 @@
     Contract_Muster: { db: 'hr', key: 'musterId', natural: ['date', 'empId'], days: 120, fields: [
       f('musterId', 's', 'Muster Key'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('workOrderId', 's', 'Work Order ID', and(REQ, { link: 'Work_Orders' })), f('trade', 's', 'Trade'), f('mark', 's', 'Mark', { one: ['P', 'HD', 'A'] }), f('manDay', 'n', 'Man-day'), f('otHours', 'n', 'Overtime Hours', { check: 'overtime' }), f('period', 's', 'Period'), f('closed', 'b', 'Closed'), status(['Active', 'Cancelled'])] },
     Contract_Bills: { db: 'hr', key: 'billId', series: 'BILL', fields: [
-      f('billId', 's', 'Bill No'), f('workOrderId', 's', 'Work Order ID', REQ), f('contractorId', 's', 'Contractor'), f('period', 's', 'Period', REQ), f('manDays', 'n', 'Man-days'), f('amount', 'm', 'Amount'), f('gst', 'm', 'GST'), f('tds', 'm', 'Tax Deducted'), f('retention', 'm', 'Retention'), f('recovery', 'm', 'Advance Recovery'), f('otherDeductions', 'm', 'Other Deductions'), f('net', 'm', 'Net'),
+      f('billId', 's', 'Bill No'), f('workOrderId', 's', 'Work Order ID', REQ), f('contractorId', 's', 'Contractor'), f('period', 's', 'Period', REQ), f('manDays', 'n', 'Man-days'), f('amount', 'm', 'Amount'), f('gst', 'm', 'GST'), f('tds', 'm', 'Tax Deducted'), f('retention', 'm', 'Retention'), f('recovery', 'm', 'Advance Recovery'), f('otherDeductions', 'm', 'Other Deductions'), f('net', 'm', 'Net', { signed: true }),
       status(['Draft', 'Checked', 'Approved', 'Part paid', 'Paid', 'Returned', 'Cancelled']), f('payments', 'j', 'Payments'),
       late('gstPercent', 'n', 'GST %', { check: 'percent' }), late('tdsPercent', 'n', 'Tax Deducted %', { check: 'percent' }), late('retentionPercent', 'n', 'Retention %', { check: 'percent' }), late('note', 'l', 'Note')] },
     Bill_Lines: { db: 'hr', key: 'billLineId', series: 'BLN', fields: [
@@ -249,7 +249,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.9', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.12', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

@@ -38,9 +38,17 @@
     draw: () => {
       const l = H.contractDates().filter(x => x.days <= 30), m = limits();
       $('k-alerts').innerHTML = l.length || m.length ? '<div class="bp-note warn"><b>Needs attention:</b><ul class="bp-list">' + l.slice(0, 8).map(x => '<li>' + tag(x.days < 0 ? 'bad' : 'warn', word(x.days)) + ' ' + esc(x.what) + (x.what.startsWith('Work order') ? ' (' : ' of ') + esc(x.title) + (x.what.startsWith('Work order') ? ')' : '') + ', ' + esc(P.dmy(x.date)) + '</li>').join('') + m.map(x => '<li>' + tag(x[0], x[0] === 'bad' ? 'Above the limit' : 'Nearly used') + ' ' + esc(x[1]) + '</li>').join('') + '</ul></div>' : '';
-      PART[part].draw();
+      refill(); PART[part].draw();
     }
   });
+  /** A screen can be opened before the records of a new device have arrived. Its lists of contractors and work orders are then filled here. What is chosen stays chosen. */
+  function refill() {
+    const cons = live('Contractors').filter(c => c.contractorId).map(c => [c.contractorId, c.agency]), orders_ = live('Work_Orders').filter(o => o.workOrderId && o.status === 'Active').map(o => [o.workOrderId, o.number + ' (' + H.agency(o.contractorId) + ')']);
+    const fill = (el, l) => { if (!el || el === document.activeElement || el.options.length !== 1 || !l.length) return false; el.insertAdjacentHTML('beforeend', l.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join('')); return true; };
+    ['ko-con', 'kb-con', 'ka-con'].forEach(id => fill($(id), cons)); if ($('ka')) fill($('ka').querySelector('[name=contractorId]'), H.contractors().slice(1));
+    if (fill($('ks-con'), cons)) $('ks-con').value = sel.con = sel.con || cons[0][0];
+    if (fill($('cm-wo'), orders_)) $('cm-wo').value = sel.wo = sel.wo || orders_[0][0];
+  }
 
   // ---------------------------------------------------------------- Contractors
   const conGroups = [['Agency', ['agency', 'contact', 'phone', 'address', 'headcountLimit', 'status']], ['Tax and registration', ['gstin', 'pan', 'pfCode', 'esicCode']], ['Licence and insurance', ['licenceNo', 'licenceExpiry', 'insuranceExpiry']]];
@@ -164,7 +172,7 @@
         const over = o.value > 0 && billed(o.workOrderId) > o.value;
         const again = S.keepTyped($('kb'), b.status);
         $('kb').innerHTML = '<p>' + tag(BILL_TAG[b.status], BILL_WORD[b.status] || b.status) + W.state(b) + ' <b>' + esc(H.agency(b.contractorId)) + '</b>, work order ' + esc(o.number || b.workOrderId) + ', ' + esc(b.period) + '</p>' + (b.status === 'Returned' ? '<div class="bp-note bad">Returned by Admin: ' + esc(b.note || 'no reason') + '</div>' : '') + (over ? '<div class="bp-note warn">With this bill the work order is above its value of ' + rs(o.value) + '. Admin decides about it.</div>' : '') + '<div id="kb-lines"></div>' +
-          (open ? '<details><summary class="bp-link">Add a line for lump-sum or measured work</summary><form id="kb-add"><div class="ad-fields">' + W.input('Bill_Lines', 'trade', { label: 'Work', required: true }) + W.input('Bill_Lines', 'amount', { required: true }) + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn soft" type="submit">Add the line</button></form></details><form id="kb-f"><h3 class="bp-group">Tax and deductions</h3><div class="ad-fields">' + ['gstPercent', 'tdsPercent', 'retentionPercent', 'recovery', 'otherDeductions'].map(n => W.input('Contract_Bills', n, { id: 'kb-' + n, value: b[n] })).join('') + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn soft" type="submit">Work the bill out again</button></form>' : '') +
+          (open ? '<details><summary class="bp-link">Add a line for lump-sum or measured work</summary><form id="kb-add"><div class="ad-fields">' + W.input('Bill_Lines', 'trade', { label: 'Work', required: true }) + W.input('Bill_Lines', 'amount', { required: true }) + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn soft" type="submit">Add the line</button></form></details><form id="kb-f"><h3 class="bp-group">Tax and deductions</h3><div class="ad-fields">' + ['gstPercent', 'tdsPercent', 'retentionPercent', 'recovery', 'otherDeductions'].map(n => W.input('Contract_Bills', n, { id: 'kb-' + n, value: b[n] })).join('') + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn soft" type="submit">Work the bill out again</button></form><div id="kb-old" class="bp-note warn" hidden></div>' : '') +
           '<table class="bp-grid hr-sum" style="margin-top:14px"><tbody>' + parts(b).map(x => '<tr><td>' + esc(x[0]) + '</td><td class="num">' + (x[2] < 0 && x[1] ? '\u2212 ' : '') + rs(x[1] === null ? undefined : x[1]) + '</td></tr>').join('') + '<tr><td><b>To be paid</b></td><td class="num"><b>' + rs(typeof b.gstPercent === 'number' && typeof b.tdsPercent === 'number' ? b.net : undefined) + '</b></td></tr>' + (agreed ? '<tr><td>Paid so far</td><td class="num">' + rs(paidOf(b)) + '</td></tr><tr><td><b>Still to pay</b></td><td class="num"><b>' + rs(Y.paise(b.net - paidOf(b))) + '</b></td></tr>' : '') + '</tbody></table>' +
           ((b.payments || []).length ? '<h3>Payments</h3><ul class="bp-list">' + b.payments.map(p => '<li>' + esc(P.dmy(p.date)) + ': <b>\u20b9 ' + num(p.amount) + '</b> ' + esc(p.method || '') + ', reference ' + esc(p.reference) + '</li>').join('') + '</ul>' : '') +
           '<div class="bp-row hr-gap">' + (open ? button('kb-go', 'Checked, send to Admin', '') : '') + (b.status === 'Checked' ? button('kb-back', 'Take back') : '') + (agreed && b.status !== 'Paid' ? button('kb-pay', 'Note a payment', '') : '') + button('kb-print', 'Print') + (agreed ? '' : button('kb-no', 'Cancel the bill', 'danger')) + '</div>';
@@ -174,7 +182,8 @@
           W.form($('kb-add'), { what: 'The line', build: () => [['Bill_Lines', 'create', Object.assign(W.read($('kb-add'), 'Bill_Lines', ['trade', 'amount']), { billId: b.billId })]] });
           const names = ['gstPercent', 'tdsPercent', 'retentionPercent', 'recovery', 'otherDeductions'];
           W.form($('kb-f'), { what: 'The bill', keep: true, build: () => { document.activeElement.blur(); return [['Contract_Bills', 'update', W.read($('kb-f'), 'Contract_Bills', names), { recordId: id }]]; }, done: () => { S.typedDone($('kb-f')); draw(); } });
-          S.act('kb-go', async () => { const v = W.read($('kb-f'), 'Contract_Bills', names); if (v.gstPercent === '') throw X.fail('BAD_INPUT', (o.taxTreatment ? '' : 'The work order does not say how GST is handled. ') + 'Enter the GST %, or 0 if there is none.'); const t = await change(Object.assign(v, { status: 'Checked' }), 'The check'); U.clean(); return /saved/.test(t) ? 'The bill is with Admin for approval.' : t; });
+          const old = () => { const same = names.every(n => $('kb-' + n).value.trim() === String(b[n] === undefined ? '' : b[n])); $('kb-old').hidden = same && !b._waiting; $('kb-old').textContent = same ? 'The bill is being worked out again. The amounts below are still the old ones.' : 'You changed a value above. Press "Work the bill out again" to see the new amounts.'; }; $('kb-f').oninput = old; old();      // the amounts below are not those of the new values yet
+          S.act('kb-go', async () => { const v = W.read($('kb-f'), 'Contract_Bills', names); if (v.gstPercent === '') throw X.fail('BAD_INPUT', (o.taxTreatment ? '' : 'The work order does not say how GST is handled. ') + 'Enter the GST %, or 0 if there is none.'); const t = await change(Object.assign(v, { status: 'Checked' }), 'The check'); U.clean(); return /saved/.test(t) ? 'The bill is with Admin for approval. To be paid: ' + rs(get().net) + '.' : t; });
         }
         S.act('kb-back', () => change({ status: 'Draft' }, 'The change'));
         if ($('kb-no')) $('kb-no').onclick = () => W.cancel('Contract_Bills', b, 'The man-days of this period can then be billed again.');
@@ -228,7 +237,8 @@
     const all = [];
     live('Contract_Bills').forEach(b => { if (b.contractorId !== con || !AGREED.includes(b.status)) return; const d = day(b.createdAt); all.push({ date: d, doc: b.billId, text: 'Bill ' + b.period, bill: b.net, paid: 0, given: 0, back: b.recovery || 0, held: b.retention || 0 }); (b.payments || []).forEach(p => all.push({ date: p.date, doc: b.billId, text: 'Payment ' + (p.method || '') + ' ' + p.reference, bill: 0, paid: p.amount, given: 0, back: 0, held: 0 })); });
     live('Contract_Advances').forEach(a => { if (a.contractorId === con) all.push({ date: a.date, doc: a.advanceId, text: 'Advance ' + [a.method, a.reference, a.purpose].filter(Boolean).join(', '), bill: 0, paid: 0, given: a.amount, back: 0, held: 0 }); });
-    all.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    // On one day: first the advances, then the bills that take them back, then the payments of these bills.
+    const turn = x => x.given ? 0 : x.paid ? 2 : 1; all.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : turn(a) - turn(b));
     let due = 0, adv = 0, held = 0; const rows = [];
     const start = { due: 0, adv: 0 };
     all.forEach(x => { if (x.date > to) return; due = Y.paise(due + x.bill - x.paid); adv = Y.paise(adv + x.given - x.back); held = Y.paise(held + x.held); if (x.date < from) { start.due = due; start.adv = adv; } else rows.push(Object.assign({}, x, { due: due, adv: adv })); });

@@ -64,6 +64,14 @@ test('A heading changed by hand is reported and nothing is overwritten', () => {
   assert.match(g.run('setupFreshEnvironment()'), /FAIL \| 4. HR database.*Something else/);
 });
 
+test('An older version of the script goes on working after a newer one has added a column, and leaves that column alone', () => {
+  const g = readyGoogle(), sh = g.sheet('hr', 'Employees'), width = sh.cells[0].length, old = g.table('Employees').length;
+  sh.maxCols++; sh.cells[0].push('Column of a newer version'); sh.cells[1][width] = 'its value'; g.run("setProp_('SCHEMA', '2099.1')");      // as a newer version leaves the database
+  assert.equal(g.post({ action: 'ping' }).ok, true); assert.equal(g.run("prop_('SCHEMA')"), g.run('D.VERSION')); assert.equal(g.table('Employees').length, old);
+  const r = g.as('hr', 'save', { entries: [{ code: code(), table: 'Employees', operation: 'create', data: { category: 'Daily', name: 'After the return', trade: 'Rigger' }, at: new Date().toISOString() }] }); assert.equal(r.results[0].state, 'saved', r.results[0].error);
+  assert.equal(sh.cells[0][width], 'Column of a newer version'); assert.equal(sh.cells[1][width], 'its value'); assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
+});
+
 test('R-AC-02 the first run needs the one-time code and then closes', () => {
   const g = createGoogle();
   g.run('setupFreshEnvironment()');
@@ -306,6 +314,16 @@ test('R-LK-03 a clash keeps both versions, and the owner chooses', () => {
   assert.equal(g.as('gate', 'settleClash', { code: two.code, keep: 'other' }).ok, true);
   assert.equal(g.table('Visitors').find(v => v.recordId === made.recordId).company, 'Company B');
   assert.equal(g.as('gate', 'clashes').clashes.length, 0);
+});
+
+test('R-LK-04 a new record is saved without reading the long history, and an older change behind it in the same request is still known', () => {
+  const g = readyGoogle(), made = entry('Visitors', 'create', visitor()), first = entry('Visitors', 'update', { company: 'A' }, { recordId: made.code, base: 1 }), second = entry('Visitors', 'update', { company: 'B' }, { recordId: made.code, base: 2 });
+  for (const e of [made, first, second]) assert.equal(saveOne(g, 'gate', e).state, 'saved');
+  g.run(`READ_ = []; const real = column_; column_ = function (t, n) { READ_.push(t); return real(t, n); };`);
+  const lone = saveOne(g, 'gate', entry('Visitors', 'create', visitor())); assert.equal(lone.state, 'saved'); assert.ok(!g.run('READ_.join()').includes('Change_History'), g.run('READ_.join()'));
+  const next = entry('Visitors', 'create', visitor()), r = g.as('gate', 'save', { entries: [next, first, next, second, made] }).results;
+  assert.deepEqual(r.map(x => x.state), ['saved', 'already', 'already', 'already', 'already']);
+  assert.equal(g.table('Visitors').find(v => v.recordId === made.code).company, 'B'); assert.equal(g.table('Change_History_GATE').filter(h => h.recordId === next.code).length, 1);
 });
 
 test('Several offline changes to one record follow each other without a clash, also after a lost reply', () => {

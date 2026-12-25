@@ -299,7 +299,10 @@ function upgrade_() {
 }
 /** Gives a check code to every worker who has none yet. */
 function cardCodes_() { return storeMany_('Employees', rows_('Employees').filter(function (e) { return !e.cardCode; }).map(function (e) { return { rec: e, data: { cardCode: cardCode_(e.recordId) } }; }), 'card-codes-' + D.VERSION, SYSTEM_, 'Check code for the ID card').length; }
-/** Adds a missing table or a missing new column at the end. A heading that was changed by hand is an error, because values would land in the wrong column. */
+/**
+ * Adds a missing table or a missing new column at the end. A heading that was changed by hand is an error, because values would land in the wrong column.
+ * Columns further to the right are left alone: after a return to an older version of this script they belong to the newer one, and no value of this version lands there.
+ */
 function ensureTable_(book, table) {
   const heads = D.columns(table).map(function (c) { return c.heading; });
   let sh = book.getSheetByName(table);
@@ -307,7 +310,7 @@ function ensureTable_(book, table) {
   if (sh.getMaxColumns() > heads.length && sh.getLastColumn() <= heads.length) sh.deleteColumns(heads.length + 1, sh.getMaxColumns() - heads.length);      // empty columns count against the 10 million cells of a Google Sheet
   if (sh.getMaxColumns() < heads.length) sh.insertColumnsAfter(sh.getMaxColumns(), heads.length - sh.getMaxColumns());
   const width = sh.getLastColumn();
-  const have = width ? sh.getRange(1, 1, 1, width).getValues()[0].map(String) : [];
+  const have = width ? sh.getRange(1, 1, 1, width).getValues()[0].map(String).slice(0, heads.length) : [];
   const wrong = have.filter(function (h, i) { return h !== heads[i]; })[0];
   if (wrong !== undefined) throw new Error('Table ' + table + ' has the heading "' + wrong + '", which is not in the dictionary at that place. Undo the change made by hand in the sheet.');
   if (have.length < heads.length) {
