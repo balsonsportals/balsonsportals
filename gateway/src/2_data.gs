@@ -27,6 +27,8 @@ function same_(a, b) {
 /** Plain text for the audit log and other server-side fields. */
 function text_(v, max) { return C.clean({ type: 's' }, v).slice(0, max || 300); }
 
+/** Leaves the step in Google's own list of executions while entries are saved, never any data. When Google stands still and ends a request after 6 minutes, the last step shows where. */
+function step_(name) { if (HELD_) console.log(name); }
 /**
  * One request at a time writes. saving: entries are being saved, and every call to Google that is not needed is left out, because each costs a tenth of a second:
  * the settings are written once at the end (HELD_), and the end of a table is asked for once, before the first writing (ENDS_). A question after a writing makes Google finish that writing first.
@@ -37,8 +39,9 @@ function withLock_(fn, saving) {
   try {
     PROPS_ = null;                                              // another request may have changed them while this one waited
     HELD_ = saving ? {} : null; ENDS_ = {};
+    step_('checking');
     try { return fn(); }
-    finally { SpreadsheetApp.flush(); writeHeld_(); }             // in this order: when Google cannot write the rows, the change numbers and the audit log do not go on without them
+    finally { step_('finishing the rows'); SpreadsheetApp.flush(); step_('writing the settings'); writeHeld_(); }             // in this order: when Google cannot write the rows, the change numbers and the audit log do not go on without them
   } finally { HELD_ = null; ENDS_ = {}; lock.releaseLock(); }
 }
 /** The change numbers and the head of the audit log belong to rows that are written already. A short fault of Google must not lose them. */
@@ -234,6 +237,7 @@ function store_(table, rec, changes, operation, code, me, reason, madeAt) {
   Object.assign(rec, { recordId: rec.recordId || code, version: (rec.version || 0) + 1, rev: nextRev_(db), entryCode: code, createdAt: rec.createdAt || t, updatedAt: t, seat: me.seat, operator: me.operator });
   if (HELD_) (rec._row ? [] : [table]).concat(D.HISTORY(db)).forEach(ready_);      // asked now, before the first writing
   if (HELD_ && json_('AUDIT_HEAD', { seq: 0 }).seq) auditEnd_();
+  step_('writing the entry');
   if (rec._row) updateRow_(table, rec); else rec._row = append_(table, [rec]);
   history_(table, rec, changes, operation, code, me, reason, madeAt);
   return rec;
