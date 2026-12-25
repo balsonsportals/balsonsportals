@@ -64,6 +64,14 @@ test('A heading changed by hand is reported and nothing is overwritten', () => {
   assert.match(g.run('setupFreshEnvironment()'), /FAIL \| 4. HR database.*Something else/);
 });
 
+test('An older version of the script goes on working after a newer one has added a column, and leaves that column alone', () => {
+  const g = readyGoogle(), sh = g.sheet('hr', 'Employees'), width = sh.cells[0].length, old = g.table('Employees').length;
+  sh.maxCols++; sh.cells[0].push('Column of a newer version'); sh.cells[1][width] = 'its value'; g.run("setProp_('SCHEMA', '2099.1')");      // as a newer version leaves the database
+  assert.equal(g.post({ action: 'ping' }).ok, true); assert.equal(g.run("prop_('SCHEMA')"), g.run('D.VERSION')); assert.equal(g.table('Employees').length, old);
+  const r = g.as('hr', 'save', { entries: [{ code: code(), table: 'Employees', operation: 'create', data: { category: 'Daily', name: 'After the return', trade: 'Rigger' }, at: new Date().toISOString() }] }); assert.equal(r.results[0].state, 'saved', r.results[0].error);
+  assert.equal(sh.cells[0][width], 'Column of a newer version'); assert.equal(sh.cells[1][width], 'its value'); assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
+});
+
 test('R-AC-02 the first run needs the one-time code and then closes', () => {
   const g = createGoogle();
   g.run('setupFreshEnvironment()');
