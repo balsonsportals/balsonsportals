@@ -56,7 +56,7 @@
   async function fillUp() {
     if (filling || !isGate() || !X.connected() || navigator.onLine === false) return;
     filling = true;
-    try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now() - 45000; setTimeout(fillUp, 15000); } finally { filling = false; readiness(); }      // an answer that was lost is asked for again soon
+    try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now() - 45000; setTimeout(fillUp, 15000); } finally { filling = false; readiness(); if ($('d-nums')) numbers(); }      // an answer that was lost is asked for again soon
   }
   const noNumbers = async () => (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length);
   U.offlineNeeds.push(async () => isGate() && await noNumbers() ? 'The numbers for papers have not arrived yet.' : '');
