@@ -26,6 +26,7 @@ export async function device(browser, g, address, options = {}) {
     if (!d.online) return r.abort();
     d.sent++;
     const reply = g.post(r.request().postData());
+    if (d.dropNumbers && r.request().postData().includes('"series":"' + d.dropNumbers + '"')) { d.dropNumbers = ''; return r.abort(); }
     if (d.dropReplies > 0 && /"action":"save"/.test(r.request().postData())) { d.dropReplies--; return r.abort(); }
     return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(reply) });
   });

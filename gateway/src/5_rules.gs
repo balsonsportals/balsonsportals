@@ -98,24 +98,48 @@ function checkCompliance_(c) {
 // ---- Main Gate
 function checkMaterial_(c) {
   if (c.rec) {
-    const what = ['qty', 'unit', 'itemCode', 'description', 'challan'], touched = c.operation === 'cancel' || what.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; });
+    const what = ['qty', 'unit', 'itemCode', 'description', 'challan', 'lineId', 'passId'], touched = c.operation === 'cancel' || what.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; });
     if (touched && live_('Gate_Acceptance', 'gateRef', c.rec.ref).length) refuse_('Store has already decided about ' + c.rec.ref + '. Store must cancel that decision first.');
+    if (c.table === 'Material_Outward' && c.rec.challan && touched) refuse_(c.rec.ref + ' stands on challan ' + c.rec.challan + '. Cancel that challan first.');
     if (c.operation === 'cancel') return;
+    if (c.rec.passId) fixed_(c, what, c.rec.ref + ' belongs to tool pass ' + c.rec.passId + '. Cancel this entry and enter it again.');
     if (c.rec.challan) fixed_(c, what, c.rec.ref + ' belongs to challan ' + c.rec.challan + '. Cancel this entry and enter it again.');
     else if (c.data.challan) refuse_('A challan is linked when the entry is made. Cancel this entry and enter it again.');
   }
   const m = next_(c);
-  if (c.data.gross !== undefined || c.data.tare !== undefined) c.data.net = typeof m.gross === 'number' && typeof m.tare === 'number' ? round_(m.gross - m.tare) : '';
-  if (c.operation === 'create' && c.data.challan) {
-    if (c.table === 'Material_Outward') refuse_('Only an inward entry can return material of a challan.', 'BAD_INPUT');
-    challanLine_(c.data);
+  if (c.data.gross !== undefined || c.data.tare !== undefined) c.data.net = typeof m.gross === 'number' && typeof m.tare === 'number' && m.gross >= m.tare ? round_(m.gross - m.tare) : '';
+  if (c.operation !== 'create') return;
+  if (c.table === 'Material_Outward') {
+    if (c.data.challan) refuse_('Only an inward entry can return material of a challan.', 'BAD_INPUT');
+    if (c.data.passId) {
+      const p = passAtGate_(c.data.passId), tool = known_('Tools', p.itemId, 'Item');
+      if (live_('Material_Outward', 'passId', p.passId).length) refuse_(p.passId + ' already stands on ' + live_('Material_Outward', 'passId', p.passId)[0].ref + '.', 'IN_USE');
+      Object.assign(c.data, { itemCode: p.itemId, description: tool.name, qty: p.qty, unit: tool.uom });      // what Store has written on the pass
+    }
+    return;
   }
+  if (c.data.lineId && !c.data.challan) refuse_('Choose the challan of this line.', 'BAD_INPUT');
+  if (c.data.challan) c.data.lineId = challanLine_(c.data).lineId;
 }
-/** The line of the challan that this material belongs to. */
+/** A tool pass that waits at the Gate. It leaves once, on one challan. */
+function passAtGate_(passId) {
+  const p = known_('Tool_Passes', passId, 'Tool pass');
+  if (p.status !== 'At gate') refuse_(p.passId + ' is ' + p.status.toLowerCase() + (p.challanNo ? ' on ' + p.challanNo : '') + '. A pass is used for one challan.');
+  return p;
+}
+/** The line of the challan that this material belongs to: the one that was chosen, or the one that fits. */
 function challanLine_(m) {
   const ch = known_('Challans', m.challan, 'Challan');
   if (ch.type !== 'Returnable') refuse_(ch.ref + ' is not returnable.', 'BAD_INPUT');
   if (ch.status !== 'Open' && ch.status !== 'Partially Returned') refuse_(ch.ref + ' is ' + ch.status.toLowerCase() + '. Nothing is pending on it.');
+  if (m.lineId) {
+    const own = live_('Challan_Items', 'lineId', m.lineId)[0];
+    if (!own || own.ref !== ch.ref) refuse_('That line is not on ' + ch.ref + '.', 'BAD_INPUT');
+    if (own.unit !== m.unit) refuse_('This line of ' + ch.ref + ' is counted in ' + own.unit + '.', 'BAD_INPUT');
+    if (C.pending(own) < m.qty) refuse_('Only ' + C.pending(own) + ' ' + own.unit + ' of this item is pending on ' + ch.ref + '.', 'BAD_INPUT');
+    Object.assign(m, { description: own.description, itemCode: own.itemCode });
+    return own;
+  }
   const norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
   const fits = live_('Challan_Items', 'ref', ch.ref).filter(function (l) { return l.unit === m.unit && (m.itemCode && l.itemCode ? l.itemCode === m.itemCode : norm(l.description) === norm(m.description)); });
   if (!fits.length) refuse_('This item is not on ' + ch.ref + ', or its unit is different.', 'BAD_INPUT');
@@ -144,17 +168,21 @@ function checkChallan_(c) {
     if (!c.data.type) refuse_('Choose Returnable or Non-Returnable.', 'BAD_INPUT');
     if (c.data.type === 'Returnable' && !c.data.expectedBack) refuse_('Enter the expected return date.', 'BAD_INPUT');
     if (c.data.passId) {
-      const p = known_('Tool_Passes', c.data.passId, 'Tool pass'), tool = known_('Tools', p.itemId, 'Item');
-      if (p.status !== 'At gate') refuse_(p.passId + ' is ' + p.status.toLowerCase() + (p.challanNo ? ' on ' + p.challanNo : '') + '. A pass is used for one challan.');
+      const p = passAtGate_(c.data.passId), tool = known_('Tools', p.itemId, 'Item');
       if (c.data.type !== 'Returnable') refuse_('A tool pass needs a returnable challan.', 'BAD_INPUT');
       if (C.certState(tool) === 'expired') refuse_(C.lockedWhy(Object.assign({}, tool, { status: 'Active', qty: 1 })));
+    }
+    if (c.data.outwardRef) {
+      const o = known_('Material_Outward', c.data.outwardRef, 'Outward entry');
+      if (o.challan) refuse_(o.ref + ' already stands on challan ' + o.challan + '.', 'IN_USE');
+      if ((o.passId || '') !== (c.data.passId || '')) refuse_(o.passId ? o.ref + ' belongs to tool pass ' + o.passId + '. Choose that pass on the challan.' : o.ref + ' has no tool pass.', 'BAD_INPUT');
     }
     return;
   }
   const lines = live_('Challan_Items', 'ref', c.rec.ref);
   if (c.operation === 'cancel') { if (lines.some(function (l) { return l.receivedBack > 0; })) refuse_('Material was already received back on ' + c.rec.ref + '. Close it with a reason instead.'); return; }
   if (c.rec.status === 'Closed') refuse_(c.rec.ref + ' is closed and cannot be changed.');
-  fixed_(c, ['date', 'type', 'passId']);
+  fixed_(c, ['date', 'type', 'passId', 'outwardRef']);
   if (c.data.status === undefined || c.data.status === c.rec.status) return;
   if (c.data.status !== 'Closed') refuse_('The status follows the material that comes back. You can only close the challan.', 'BAD_INPUT');
   const open = c.rec.type === 'Returnable' ? lines.filter(function (l) { return C.pending(l) > 0; }) : [];
@@ -169,6 +197,8 @@ function followPass_(c, n, passId, change) {
 function afterChallan_(c) {
   if (c.operation === 'create') followPass_(c, 0, c.rec.passId, function (p) { return p.status === 'At gate' ? { status: 'Out', challanNo: c.rec.ref } : null; });
   if (c.operation === 'cancel') followPass_(c, 0, c.rec.passId, function (p) { return p.status === 'Out' && p.challanNo === c.rec.ref ? { status: 'At gate', challanNo: '' } : null; });
+  const o = c.rec.outwardRef && c.operation !== 'update' ? findRow_('Material_Outward', 'ref', c.rec.outwardRef) : null;      // the entry and its challan name each other
+  if (o) effect_(c, 1, 'Material_Outward', o.recordId, function (x) { return c.operation === 'create' ? { challan: c.rec.ref } : x.challan === c.rec.ref ? { challan: '' } : {}; });
 }
 function checkChallanItem_(c) {
   serverOnly_(c, ['receivedBack', 'line']);

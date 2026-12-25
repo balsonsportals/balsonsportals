@@ -150,7 +150,7 @@ ${back}
   }
 
   // ---------------------------------------------------------------- Challan v4
-  const CHALLAN_CSS = '.chl-sheet{width:190mm;min-height:272mm;margin:0 auto;background:#fff;color:#111827;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;position:relative}.chl-stamp{border:2px solid #dc2626;color:#dc2626;font-weight:800;font-size:11px;padding:5px 14px;border-radius:5px;transform:rotate(-3deg);display:inline-block;background:rgba(254,242,242,.35);letter-spacing:.01em}' +
+  const CHALLAN_CSS = '.chl-qr{position:absolute;left:50%;transform:translate(-50%,0);width:12mm;height:12mm;margin-top:-1mm}.chl-sheet{width:190mm;min-height:272mm;margin:0 auto;background:#fff;color:#111827;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;position:relative}.chl-stamp{border:2px solid #dc2626;color:#dc2626;font-weight:800;font-size:11px;padding:5px 14px;border-radius:5px;transform:rotate(-3deg);display:inline-block;background:rgba(254,242,242,.35);letter-spacing:.01em}' +
     '.chl-table{width:100%;border-collapse:collapse;font-size:10.5px}.chl-table th{border:0;border-top:2px solid #111827;border-bottom:2px solid #111827;padding:5px 6px;font-weight:800;text-transform:uppercase;font-size:9.5px;letter-spacing:.03em}.chl-table td{border:0;border-bottom:1px solid #111827;padding:5.5px 6px;height:25px;vertical-align:middle}.chl-table tr.chl-total td{border-top:2px solid #111827;border-bottom:2px solid #111827;font-weight:800;background:#f8fafc}';
   function challan(c, items) {
     const L = letterhead(), isRet = c.type !== 'Non-Returnable', sender = c.sender || L.from, receiver = c.receiver || L.to;
@@ -187,6 +187,7 @@ ${L.special.map(s => '<div style="flex:1;line-height:1.45;">' + s.map(x => '▪ 
 <div style="font-size:21px;font-weight:900;color:#0396AF;letter-spacing:0.01em;line-height:1.05;">MATERIAL CHALLAN</div>
 <div style="font-size:9.5px;color:#334155;margin-top:2px;">${isRet ? 'Returnable material · for job work' : 'Non-returnable material'}</div>
 </div>
+${c.ref && root.QRCode ? '<img class="chl-qr" src="' + B.qr.image(B.qr.text('challan', c.ref), 160) + '" alt="QR code of the challan">' : ''}
 <div class="chl-stamp">${isRet ? 'Not for sale - Returnable Material' : 'Non-Returnable Material'}</div>
 </div>
 
@@ -227,7 +228,7 @@ ${L.special.map(s => '<div style="flex:1;line-height:1.45;">' + s.map(x => '▪ 
 ${rows.join('')}
 <tr class="chl-total">
 <td></td>
-<td>TOTAL (${lineCount} lines)</td>
+<td>TOTAL (${lineCount} ${lineCount === 1 ? 'line' : 'lines'})</td>
 <td></td>
 <td colspan="2" style="text-align:center;">${esc(totals)}</td>
 </tr>
@@ -319,15 +320,18 @@ Client seal
   const REPORT_CSS = '.rep-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid #003B47;padding-bottom:6px;margin-bottom:10px}.rep-head img{height:34px}.rep-head div{text-align:right}.rep-head b{display:block;font-size:14px;font-weight:900;color:#003B47;text-transform:uppercase}.rep-head span{font-size:10px;color:#475569}.rep-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;font-size:10px}.rep-tiles div{border:1px solid #cbd5e1;padding:6px;border-radius:4px}h4{font-size:11px;font-weight:800;margin:10px 0 4px}.rep{font-size:9px}.rep th{background:#f1f5f9}.rep td,.rep th{border:1px solid #cbd5e1;padding:3px}.rep tr{break-inside:avoid}thead{display:table-header-group}';
   const table = (heads, rows, none) => '<table class="rep"><thead><tr>' + heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + (rows.length ? rows.map(r => '<tr>' + r.map(x => '<td>' + esc(x) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + heads.length + '" style="text-align:center">' + esc(none) + '</td></tr>') + '</tbody></table>';
   /** g: inward, outward, vehicles, visitors, challans and items of the Gate, as they are on this device. */
-  function dailyReport(date, g) {
+  function dailyReport(date, g) {      // g.workers: rows of the workers who came in that day, already readable. g.made: the challans made that day
+    const linesOf = c => g.items.filter(i => i.ref === c.ref && i.status !== 'Cancelled');
     const L = letterhead(), on = list => list.filter(x => x.date === date && x.status !== 'Cancelled'), india = t => t ? new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10) : '';
-    const inn = on(g.inward), out = on(g.outward), open = g.challans.filter(c => c.type === 'Returnable' && (c.status === 'Open' || c.status === 'Partially Returned')), veh = g.vehicles.filter(v => india(v.timeIn) === date && v.status !== 'Cancelled'), vis = g.visitors.filter(v => india(v.timeIn) === date && v.status !== 'Cancelled');
+    const inn = on(g.inward), out = on(g.outward), open = g.challans.filter(c => c.type === 'Returnable' && c.date <= date && (c.status === 'Open' || c.status === 'Partially Returned')), veh = g.vehicles.filter(v => india(v.timeIn) === date && v.status !== 'Cancelled'), vis = g.visitors.filter(v => india(v.timeIn) === date && v.status !== 'Cancelled');
     const move = (list, to) => table(['Ref', 'Cat', to, 'Item', 'Qty', 'Vehicle'], list.map(m => [m.ref || 'Waiting', m.category, m.party, m.description, m.qty + ' ' + m.unit, m.vehicle]), 'No entry on this day.');
     return { css: REPORT_CSS, reference: 'GATE-' + date, title: 'Daily gate report', html: HEAD('Daily Main Gate Report', L.site + ' · Date: ' + dmy(date)) + '<div class="rep-tiles"><div><b>Inward:</b> ' + inn.length + '</div><div><b>Outward:</b> ' + out.length + '</div><div><b>Vehicles:</b> ' + veh.length + ' · <b>Visitors:</b> ' + vis.length + '</div><div><b>Open Returnables:</b> ' + open.length + '</div></div>' +
       '<h4>Material Inward (' + inn.length + ')</h4>' + move(inn, 'From') + '<h4>Material Outward (' + out.length + ')</h4>' + move(out, 'To') +
-      '<h4>Vehicles (' + veh.length + ')</h4>' + table(['No', 'Vehicle', 'Driver', 'Purpose', 'In', 'Out'], veh.map(v => [v.vehicleEntryId, v.vehicle, v.driver, v.purpose, when(v.timeIn), v.timeOut ? when(v.timeOut) : 'Inside']), 'No vehicle on this day.') +
-      '<h4>Visitors (' + vis.length + ')</h4>' + table(['Pass', 'Name', 'Host', 'Purpose', 'In', 'Out'], vis.map(v => [v.passNo, v.name, v.host, v.purpose, when(v.timeIn), v.timeOut ? when(v.timeOut) : 'Inside']), 'No visitor on this day.') +
-      '<h4>Pending Returnable Challans (' + open.length + ')</h4>' + table(['Ref', 'Vehicle', 'Expected Back', 'Totals', 'Pending', 'Status'], open.map(c => { const l = g.items.filter(i => i.ref === c.ref && i.status !== 'Cancelled'); return [c.ref, c.vehicle || '-', dmy(c.expectedBack), unitTotals(l), unitTotals(l.map(i => ({ qty: C.pending(i), unit: i.unit }))), c.status]; }), 'No pending returnable challan.') };
+      (g.made ? '<h4>Challans Made (' + g.made.length + ')</h4>' + table(['Ref', 'Type', 'To', 'Items', 'Vehicle', 'Status'], g.made.map(c => [c.ref || 'Waiting', c.type, (c.receiver || {}).name || '-', linesOf(c).map(i => i.description + ' ' + i.qty + ' ' + i.unit).join(', '), c.vehicle || '-', c.status]), 'No challan was made on this day.') : '') +
+      '<h4>Vehicles (' + veh.length + ')</h4>' + table(['No', 'Vehicle', 'Driver', 'Purpose', 'In', 'Out'], veh.map(v => [v.vehicleEntryId, v.vehicle, v.driver, v.purpose, when(v.timeIn), v.timeOut ? when(v.timeOut) : v.status === 'Left' ? 'Not marked out' : 'Inside']), 'No vehicle on this day.') +
+      '<h4>Visitors (' + vis.length + ')</h4>' + table(['Pass', 'Name', 'Host', 'Purpose', 'In', 'Out'], vis.map(v => [v.passNo, v.name, v.host, v.purpose, when(v.timeIn), v.timeOut ? when(v.timeOut) : v.status === 'Left' ? 'Not marked out' : 'Inside']), 'No visitor on this day.') +
+      (g.workers ? '<h4>Workers (' + g.workers.length + ')</h4>' + table(['No', 'ID', 'Name', 'Department', 'In', 'Out'], g.workers, 'No worker was checked in on this day.') : '') +
+      '<h4>Pending Returnable Challans (' + open.length + ')</h4>' + table(['Ref', 'Vehicle', 'Expected Back', 'Totals', 'Pending', 'Status'], open.map(c => { const l = linesOf(c); return [c.ref, c.vehicle || '-', dmy(c.expectedBack), unitTotals(l), unitTotals(l.map(i => ({ qty: C.pending(i), unit: i.unit }))), c.status]; }), 'No pending returnable challan.') };
   }
   /** Asset labels, 3 beside each other. The code holds the number only. */
   function toolLabels(tools) {

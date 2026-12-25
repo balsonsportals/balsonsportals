@@ -32,7 +32,11 @@
   /** A field that came after the first setup of the databases. */
   const late = (name, type, heading, extra) => f(name, type, heading, Object.assign({ late: true }, extra || {}));
   const SPEC_STATES = ['Complete', 'Partial - Verify', 'ACTION: Spec Needed'], CONDITIONS = ['Good', 'Needs repair', 'Damaged', 'Lost'];
-  const UNITS = ['EA', 'NOS', 'SET', 'PAIR', 'BOX', 'PKT', 'ROLL', 'KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
+  const UNITS = ['EA', 'NOS', 'SET', 'PAIR', 'BOX', 'PKT', 'ROLL', 'PCS', 'KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
+
+  const ID_PROOFS = ['Driving licence', 'Voter ID', 'Aadhaar card', 'PAN card', 'Passport', 'Company ID', 'Other'];
+  /* What stands on a Gate entry. */
+  const GATE_CATEGORIES = ['Tools', 'Equipment', 'Returnable', 'Consumables'], GATE_CONDITIONS = ['OK', 'Damaged', 'Short Qty'], VEHICLE_TYPES = ['Truck', 'Trailer', 'Pickup / Tempo', 'Crane / Hydra', 'Car / SUV', 'Two-Wheeler'];
 
   /* db: which database. key: the number people read. series: how that number is made.
    * share: fields another department may read. internal: never sent to a page by the normal sync.
@@ -68,7 +72,7 @@
       f('summary', 'l', 'What Was Signed'), f('signedAt', 't', 'Signed At'), f('fileId', 's', 'Drive File', { secret: true }), status(['Signed', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- HR database
-    Employees: { db: 'hr', key: 'empId', series: 'EMP', share: { gate: ['empId', 'name', 'dept', 'status'], store: ['empId', 'name', 'dept', 'status'] }, fields: [
+    Employees: { db: 'hr', key: 'empId', series: 'EMP', share: { gate: ['empId', 'name', 'dept', 'status', 'contractorId'], store: ['empId', 'name', 'dept', 'status'] }, fields: [
       f('empId', 's', 'Employee ID'), f('category', 's', 'Category', { one: ['Monthly', 'Daily', 'Contract'], req: true }), f('name', 's', 'Name', REQ), f('trade', 's', 'Trade'), f('dept', 's', 'Department'), f('site', 's', 'Site'),
       status(['Active', 'Hold', 'Exited', 'Cancelled']), f('joinDate', 'd', 'Join Date'), f('exitDate', 'd', 'Exit Date'), f('phone', 's', 'Mobile', and(P, { check: 'mobile' })), f('blood', 's', 'Blood Group', P), f('emergency', 's', 'Emergency Contact', P),
       f('aadhaar', 's', 'Aadhaar', and(M, { check: 'aadhaar' })), f('pan', 's', 'PAN', and(M, { check: 'pan' })), f('uan', 's', 'UAN', and(P, { check: 'uan' })), f('esic', 's', 'ESIC No', and(P, { check: 'esic' })),
@@ -119,20 +123,25 @@
       f('requisitionId', 's', 'Requisition No'), f('role', 's', 'Role', REQ), f('vacancies', 'n', 'Vacancies'), f('stage', 's', 'Stage'), status(['Open', 'Closed', 'Cancelled']), late('note', 'l', 'Note')] },
 
     // ---------------------------------------------------------------- Main Gate database
-    Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan'] }, fields: movement('party', 'From') },
-    Material_Outward: { db: 'gate', key: 'ref', series: 'OUT', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status'] }, fields: movement('party', 'To') },
+    Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan'] }, fields: movement('party', 'From').concat([late('lineId', 's', 'Challan Line', { link: 'Challan_Items' })]) },
+    Material_Outward: { db: 'gate', key: 'ref', series: 'OUT', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan', 'passId'] }, fields: movement('party', 'To').concat([late('expectedBack', 'd', 'Expected Back'), late('passId', 's', 'Tool Pass')]) },
     Challans: { db: 'gate', key: 'ref', series: 'CHL', days: 90, share: { store: ['ref', 'status', 'passId'], storeOnlyWith: 'passId' }, fields: [
-      f('ref', 's', 'Challan No'), f('date', 'd', 'Date', REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('expectedBack', 'd', 'Expected Back'), f('sender', 'j', 'Sender'), f('receiver', 'j', 'Receiver'), f('type', 's', 'Type', { one: ['Returnable', 'Non-Returnable'] }), f('passId', 's', 'Tool Pass'), f('note', 'l', 'Note'), status(['Open', 'Partially Returned', 'Returned', 'Closed', 'Cancelled'])] },
+      f('ref', 's', 'Challan No'), f('date', 'd', 'Date', REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('expectedBack', 'd', 'Expected Back'), f('sender', 'j', 'Sender'), f('receiver', 'j', 'Receiver'), f('type', 's', 'Type', { one: ['Returnable', 'Non-Returnable'] }), f('passId', 's', 'Tool Pass'), f('note', 'l', 'Note'), status(['Open', 'Partially Returned', 'Returned', 'Closed', 'Cancelled']), late('outwardRef', 's', 'Made From Outward Entry', { link: 'Material_Outward' })] },
     Challan_Items: { db: 'gate', key: 'lineId', series: 'CHI', days: 90, fields: [
       f('lineId', 's', 'Line No'), f('ref', 's', 'Challan No', and(REQ, { link: 'Challans' })), f('line', 'n', 'Line'), f('itemCode', 's', 'Item Code'), f('description', 's', 'Description', REQ), f('hsn', 's', 'HSN'), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: UNITS }), f('receivedBack', 'n', 'Received Back'), status(['Active', 'Cancelled'])] },
     Visitors: { db: 'gate', key: 'passNo', series: 'VIS', days: 30, guardMay: ['timeOut', 'status'], fields: [
-      f('passNo', 's', 'Pass No'), f('name', 's', 'Name', REQ), f('company', 's', 'Company'), f('phone', 's', 'Mobile', { check: 'mobile' }), f('host', 's', 'Host', REQ), f('purpose', 's', 'Purpose'), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), status(['Inside', 'Left', 'Cancelled'])] },
+      f('passNo', 's', 'Pass No'), f('name', 's', 'Name', REQ), f('company', 's', 'Company'), f('phone', 's', 'Mobile', { check: 'mobile' }), f('host', 's', 'Host', REQ), f('purpose', 's', 'Purpose'), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), status(['Inside', 'Left', 'Cancelled']),
+      late('idType', 's', 'ID Proof Shown', { one: ID_PROOFS }), late('idLast', 's', 'Last 4 Of The ID', { check: 'last4' }), late('photo', 's', 'Photo File')] },
     Vehicles: { db: 'gate', key: 'vehicleEntryId', series: 'VEH', days: 30, guardMay: ['timeOut', 'status'], fields: [
-      f('vehicleEntryId', 's', 'Vehicle Entry No'), f('vehicle', 's', 'Vehicle', and(REQ, { check: 'vehicle' })), f('vehicleType', 's', 'Vehicle Type'), f('driver', 's', 'Driver'), f('phone', 's', 'Driver Mobile', { check: 'mobile' }), f('purpose', 's', 'Purpose'), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), status(['Inside', 'Left', 'Cancelled'])] },
+      f('vehicleEntryId', 's', 'Vehicle Entry No'), f('vehicle', 's', 'Vehicle', and(REQ, { check: 'vehicle' })), f('vehicleType', 's', 'Vehicle Type'), f('driver', 's', 'Driver'), f('phone', 's', 'Driver Mobile', { check: 'mobile' }), f('purpose', 's', 'Purpose'), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), status(['Inside', 'Left', 'Cancelled']), late('licence', 's', 'Driving Licence No')] },
     Worker_Movements: { db: 'gate', key: 'movementId', series: 'MOV', days: 30, guardMay: ['timeOut', 'status'], share: { hr: ['movementId', 'empId', 'timeIn', 'timeOut', 'status'] }, fields: [
-      f('movementId', 's', 'Movement No'), f('empId', 's', 'Employee ID', REQ), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), f('warning', 's', 'Warning Shown'), status(['Inside', 'Left', 'Cancelled'])] },
+      f('movementId', 's', 'Movement No'), f('empId', 's', 'Employee ID', REQ), f('timeIn', 't', 'In', REQ), f('timeOut', 't', 'Out'), f('warning', 's', 'Warning Shown'), status(['Inside', 'Left', 'Cancelled']), late('note', 's', 'Why Let In')] },
     Agency_Drafts: { db: 'gate', key: 'agencyDraftId', series: 'AGD', share: { hr: '*' }, fields: [
-      f('agencyDraftId', 's', 'Agency Draft No'), f('agency', 's', 'Agency', REQ), f('contact', 's', 'Contact Person'), f('workOrder', 's', 'Work Order No'), status(['Sent to HR', 'Completed', 'Cancelled'])] },
+      f('agencyDraftId', 's', 'Agency Draft No'), f('agency', 's', 'Agency', REQ), f('contact', 's', 'Contact Person'), f('workOrder', 's', 'Work Order No'), status(['Sent to HR', 'Completed', 'Cancelled']),
+      late('phone', 's', 'Mobile', { check: 'mobile' }), late('scope', 'l', 'Scope'), late('headcountLimit', 'n', 'Headcount Limit'), late('validUntil', 'd', 'Valid Until')] },
+    /* Senders and receivers of challans that are kept for the next time. */
+    Parties: { db: 'gate', key: 'partyId', series: 'PTY', fields: [
+      f('partyId', 's', 'Party No'), f('name', 's', 'Name', REQ), f('address', 'l', 'Address'), f('gstin', 's', 'GSTIN', { check: 'gstin' }), status(['Active', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- Store database
     Tools: { db: 'store', key: 'itemId', series: 'ITEM', share: { gate: ['itemId', 'name', 'category', 'uom', 'qty', 'status'] }, fields: [
@@ -184,7 +193,7 @@
   const SERIES = {
     EMP: { text: 'BHLS-OR-{CAT}-', digits: 3, by: 'category', letters: { Monthly: 'M', Daily: 'D', Contract: 'C' } },
     CHL: { text: 'BHLS-CHL-{FY}-', digits: 4, reserve: ['gate'] }, PASS: { text: 'BHLS-GP-{FY}-', digits: 4 }, SIGN: { text: 'BHLS-SGN-{FY}-', digits: 4 }, BILL: { text: 'BHLS-CB-{FY}-', digits: 4 }, PAY: { text: 'BHLS-PAY-{FY}-', digits: 5 },
-    IN: { text: 'IN-', digits: 4, reserve: ['gate'] }, OUT: { text: 'OUT-', digits: 4, reserve: ['gate'] }, VIS: { text: 'VIS-', digits: 3, reserve: ['gate'] }, CON: { text: 'CON-', digits: 3 }, VEH: { text: 'VEH-', digits: 4 }, MOV: { text: 'MOV-', digits: 5 }, CHI: { text: 'CHI-', digits: 5 }, AGD: { text: 'AGD-', digits: 3 },
+    IN: { text: 'IN-', digits: 4, reserve: ['gate'] }, OUT: { text: 'OUT-', digits: 4, reserve: ['gate'] }, VIS: { text: 'VIS-', digits: 3, reserve: ['gate'] }, CON: { text: 'CON-', digits: 3 }, VEH: { text: 'VEH-', digits: 4 }, MOV: { text: 'MOV-', digits: 5 }, CHI: { text: 'CHI-', digits: 5 }, AGD: { text: 'AGD-', digits: 3 }, PTY: { text: 'PTY-', digits: 3 },
     REG: { text: 'REG-', digits: 4 }, CMP: { text: 'CMP-', digits: 4 }, LV: { text: 'LV-', digits: 4 }, WO: { text: 'WO-', digits: 3 }, WOR: { text: 'WOR-', digits: 4 }, BLN: { text: 'BLN-', digits: 5 }, ADV: { text: 'ADV-', digits: 4 }, TRF: { text: 'TRF-', digits: 4 }, REQ: { text: 'REQ-', digits: 3 },
     ITEM: { text: '{CAT}-', digits: 3, by: 'category', letters: { 'Hardware & Fasteners': 'HF', 'Lifting & Rigging Equipment': 'LR', 'Power Tools & Equipment': 'PT', 'Measuring & Testing Instruments': 'MT', 'Cables & Connectivity': 'CC', 'Consumables & Chemicals': 'CH', 'Safety & PPE': 'SP' } },
     LN: { text: 'LN-', digits: 5 }, RTN: { text: 'RTN-', digits: 5 }, RFQ: { text: 'BHLS-RFQ-{FY}-', digits: 4 }, ACC: { text: 'ACC-', digits: 5 }, CNT: { text: 'CNT-', digits: 4 }, QTN: { text: 'QTN-', digits: 4 }, RNT: { text: 'RNT-', digits: 4 }, KIT: { text: 'KIT-', digits: 3 }, GAP: { text: 'GAP-', digits: 3 },
@@ -227,7 +236,7 @@
   /* Working modes inside one seat. The first is the full mode. Going back to it needs the seat's PIN. */
   const MODES = { admin: ['Full access'], hr: ['Full access'], gate: ['Full access', 'Guard'], store: ['Full access', 'Storekeeper', 'Procurement'] };
   const MODE_TABLES = {
-    Guard: ['Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts'],
+    Guard: ['Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties'],
     Storekeeper: ['Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Kits'],
     Procurement: ['Tools', 'Quotes', 'Rfqs', 'Rentals', 'HSE_Gaps']
   };
@@ -239,7 +248,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.6', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.7', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

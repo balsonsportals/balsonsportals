@@ -120,13 +120,9 @@ function updateRow_(table, rec) {
 // ---------------------------------------------------------------------------
 // Numbers. Given out here only, and never used twice.
 // ---------------------------------------------------------------------------
-function financialYear_() {
-  const d = C.todayIndia().split('-').map(Number), y = d[1] >= 4 ? d[0] : d[0] - 1;
-  return String(y).slice(-2) + '-' + String(y + 1).slice(-2);
-}
 function seriesPrefix_(code, rec) {
   const s = D.SERIES[code];
-  let text = s.text.replace('{FY}', financialYear_());
+  let text = s.text.replace('{FY}', C.financialYear(C.todayIndia()));
   if (s.by) {
     const letter = s.letters[rec[s.by]];
     if (!letter) throw fail_('BAD_INPUT', 'No number series is set for the category "' + text_(rec[s.by], 60) + '".');

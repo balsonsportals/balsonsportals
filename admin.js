@@ -10,7 +10,7 @@
   const mb = n => n > 1e9 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(1) + ' MB';
   const expiry = d => !d ? '' : days(d) < 0 ? tag('bad', 'Expired ' + P.dmy(d)) : days(d) <= 30 ? tag('warn', 'Due ' + P.dmy(d)) : tag('ok', P.dmy(d));
   const qty = t => t.qty === C.TBD || t.qty === '' || t.qty === undefined ? tag('warn', 'TBD') : num(t.qty);
-  const CATS = Object.keys(D.SERIES.ITEM.letters), GATE_CATS = ['Tools', 'Equipment', 'Returnable', 'Consumables'];
+  const CATS = Object.keys(D.SERIES.ITEM.letters), GATE_CATS = D.GATE_CATEGORIES;
   const DEPTS = ['Site Engineering', 'Mechanical', 'Rigging', 'Electrical', 'Safety', 'Store', 'Administration'];
   const names = (t, f) => Array.from(new Set(live(t).map(r => r[f]).filter(Boolean))).sort();
   const employee = id => R.find('Employees', 'empId', id);
@@ -97,9 +97,9 @@
       $('k-tiles').innerHTML = tiles([['Active workforce', num(emp.length), 'Monthly ' + by('Monthly') + ', Daily ' + by('Daily') + ', Contract ' + by('Contract'), 'hr'], ['Open challans', num(ch.length), late ? tag('bad', late + ' overdue') : 'None overdue', 'challan'],
         ['Store stock, all units', num(Math.round(counted.reduce((n, t) => n + t.qty, 0) * 1000) / 1000), counted.length + ' items counted' + (tbd ? ', ' + tag('warn', tbd + ' TBD') : ''), 'store'], ['Vault documents', num(docs.length), due ? tag('warn', due + ' expired or due in 30 days') : 'None due in 30 days', 'vault']]);
       const gate = waitingGate().length, inside = live('Visitors').concat(live('Vehicles')).filter(v => v.status === 'Inside').length;
-      const L = [['hr', 'HR', 'Workforce of all three categories, police and medical status, ID cards and slips.', num(emp.length) + ' active workers', 'The HR Portal holds payroll, muster, leave and contract employees.'], ['gate', 'Main Gate', 'Material in and out, Challan v4, vehicles, visitors and contractors.', num(ch.length) + ' open challans, ' + inside + ' inside', 'The full Gate Portal comes in Phase 5.'], ['store', 'Store', 'Stock, issues to workers, certificates, and Gate entries to accept.', num(items.length) + ' items, ' + gate + ' Gate entries waiting', 'The Store Portal holds returns, crew kits, certificates, counts, quotes and hire.']];
+      const L = [['hr', 'HR', 'Workforce of all three categories, police and medical status, ID cards and slips.', num(emp.length) + ' active workers', 'The HR Portal holds payroll, muster, leave and contract employees.'], ['gate', 'Main Gate', 'Material in and out, Challan v4, vehicles, visitors and contractors.', num(ch.length) + ' open challans, ' + inside + ' inside', 'The Main Gate Portal holds the entries, challans with their returns, worker check-in, visitors, vehicles and reports.'], ['store', 'Store', 'Stock, issues to workers, certificates, and Gate entries to accept.', num(items.length) + ' items, ' + gate + ' Gate entries waiting', 'The Store Portal holds returns, crew kits, certificates, counts, quotes and hire.']];
       const vaults = X.me().config.vaults || {};
-      $('k-launch').innerHTML = L.map(l => '<section class="bp-card"><h2>' + l[1] + '</h2><p>' + l[2] + '</p><p><b>' + esc(l[3]) + '</b></p><div class="bp-row"><button type="button" class="bp-btn" data-go="' + l[0] + '">Open</button>' + (vaults[l[0]] ? '<a class="bp-btn soft" href="' + esc(vaults[l[0]]) + '" target="_blank" rel="noopener">Vault in Drive</a>' : '') + ({ hr: '<a class="bp-btn soft" href="hr.html">HR Portal</a>', store: '<a class="bp-btn soft" href="store.html">Store Portal</a>' }[l[0]] || '') + '</div><small class="bp-muted">' + l[4] + '</small></section>').join('');
+      $('k-launch').innerHTML = L.map(l => '<section class="bp-card"><h2>' + l[1] + '</h2><p>' + l[2] + '</p><p><b>' + esc(l[3]) + '</b></p><div class="bp-row"><button type="button" class="bp-btn" data-go="' + l[0] + '">Open</button>' + (vaults[l[0]] ? '<a class="bp-btn soft" href="' + esc(vaults[l[0]]) + '" target="_blank" rel="noopener">Vault in Drive</a>' : '') + ({ hr: '<a class="bp-btn soft" href="hr.html">HR Portal</a>', gate: '<a class="bp-btn soft" href="gate.html">Main Gate Portal</a>', store: '<a class="bp-btn soft" href="store.html">Store Portal</a>' }[l[0]] || '') + '</div><small class="bp-muted">' + l[4] + '</small></section>').join('');
       const todo = [], pay = live('Pay_Runs').filter(p => p.status === 'Submitted').length + live('Contract_Bills').filter(b => b.status === 'Checked').length, exp = expiries().filter(x => x.days < 0).length;
       const missing = health ? health.list.filter(s => s.status === 'Not created').length : 0, failed = health ? health.jobs.filter(j => j.result === 'FAILED').length : 0;
       if (missing) todo.push([missing + (missing === 1 ? ' seat is' : ' seats are') + ' not created yet', 'seats']); if (pay) todo.push([pay + ' waiting for your approval', 'approvals']); if (gate) todo.push([gate + (gate === 1 ? ' Gate entry' : ' Gate entries') + ' to accept', 'store']); if (exp) todo.push([exp === 1 ? '1 date has expired' : exp + ' dates have expired', 'radar']); if (failed) todo.push([failed + (failed === 1 ? ' job' : ' jobs') + ' failed', 'system']);
@@ -187,7 +187,7 @@
       wireSync('gt'); redraw('gt-find'); $('gt-scan').onclick = () => U.scan();
       el.querySelector('[role=tablist]').onclick = e => { const b = e.target.closest('button'); if (b) { gateTab = b.dataset.tab; $('gt-list').dataset.max = ''; gateForm(); draw(); } };
       $('gt-csv').onclick = () => { const t = GATE[gateTab][1]; W.csv(t, W.csvCols(t, D.TABLES[t].fields.filter(f => !f.private && !f.secret).map(f => f.name)), gateRows()); };
-      $('gt-report').onclick = () => P.show(P.dailyReport($('gt-day').value || today(), { inward: live('Material_Inward'), outward: live('Material_Outward'), vehicles: live('Vehicles'), visitors: live('Visitors'), challans: live('Challans'), items: live('Challan_Items') }));
+      $('gt-report').onclick = () => { const day = $('gt-day').value || today(); P.show(P.dailyReport(day, { inward: live('Material_Inward'), outward: live('Material_Outward'), vehicles: live('Vehicles'), visitors: live('Visitors'), challans: live('Challans'), items: live('Challan_Items'), made: live('Challans').filter(c => c.date === day && c.status !== 'Cancelled') })); };
       gateForm();
     },
     draw: () => {
@@ -284,8 +284,8 @@
   const typedItems = () => Array.from($('ch-rows').children).map(r => { const i = itemOf(r.querySelector('[data-d]').value); return { itemCode: i.itemCode, description: i.description, qty: C.clean({ type: 'n' }, r.querySelector('[data-q]').value), unit: r.querySelector('[data-u]').value }; }).filter(i => i.description);
 
   // ---------------------------------------------------------------- Store quick screen
-  const waitingGate = () => { const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref)); return live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))); };
-  const tool = id => id && live('Tools').find(t => t.itemId === id), same = (a, b) => a === b || (['EA', 'NOS'].includes(a) && ['EA', 'NOS'].includes(b));
+  const waitingGate = () => { const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref)); return live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !m.passId && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))); };
+  const tool = id => id && live('Tools').find(t => t.itemId === id), same = C.sameUnit;
   const fits = m => { const t = tool(m.itemCode); return !!t && same(m.unit, t.uom) && (m.way === 'In' || t.qty === C.TBD || t.qty >= m.qty); };
   const labels = new Set();
   VIEWS.store = {

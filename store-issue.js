@@ -165,11 +165,11 @@
   }
 
   // ---------------------------------------------------------------- What the Main Gate has entered. Stock changes only here.
-  const same = (a, b) => a === b || (['EA', 'NOS'].includes(a) && ['EA', 'NOS'].includes(b)), fits = m => { const t = m.itemCode && T.item(m.itemCode); return !!t && same(m.unit, t.uom) && (m.way === 'In' || t.qty === C.TBD || t.qty >= m.qty); };
+  const same = C.sameUnit, fits = m => { const t = m.itemCode && T.item(m.itemCode); return !!t && same(m.unit, t.uom) && (m.way === 'In' || t.qty === C.TBD || t.qty >= m.qty); };
   /** Entries without a decision. Material that comes back on a tool pass is accepted on the pass. */
   function waiting() {
     const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref));
-    return S.newest(live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))), 'updatedAt');
+    return S.newest(live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !m.passId && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))), 'updatedAt');
   }
   T.waiting = waiting;
   S.add('gate', 'Issue and return', {

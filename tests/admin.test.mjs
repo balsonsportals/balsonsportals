@@ -51,7 +51,7 @@ test('R-AC-02, R-AC-05 first run opens the Seats screen, and each new seat signs
   for (const seat of ['hr', 'gate', 'store']) {
     const e = await W.device(browser, g, main.base), q = await e.page(); await signIn(q, g, seat, first[seat]); await q.waitForSelector('#in-old');
     await q.fill('#in-old', first[seat]); await q.fill('#in-pin', own[seat]); await q.fill('#in-pin2', own[seat]); await q.click('#bp-gate [type=submit]'); await open(q);
-    assert.match(q.url(), { hr: /hr\.html$/, gate: /check\.html$/, store: /store\.html$/ }[seat], 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
+    assert.match(q.url(), { hr: /hr\.html$/, gate: /gate\.html$/, store: /store\.html$/ }[seat], 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
   }
   await d.ctx.close();
 });
