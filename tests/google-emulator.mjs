@@ -57,7 +57,7 @@ class Sheet {
   clone() { const s = new Sheet(this.name); Object.assign(s, { cells: this.cells.map(r => r && r.slice()), formats: this.formats.map(r => r && r.slice()), maxRows: this.maxRows, maxCols: this.maxCols }); return s; }
 }
 
-export function createGoogle({ environment = 'TEST', user = OWNER, openTables = null } = {}) {
+export function createGoogle({ environment = 'TEST', user = OWNER, openTables = null, firstNumbers = {} } = {}) {
   const g = { user, props: {}, cache: {}, files: {}, folders: {}, triggers: [], mails: [], logs: [], failAfterWrites: Infinity, writes: 0, clock: 0 };
   const makeFolder = (name, parent) => {
     const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
@@ -114,7 +114,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
   g.context = vm.createContext(sandbox);
-  buildGateway(environment, OWNER, LETTERHEAD).forEach(p => vm.runInContext(p.text, g.context, { filename: p.name + '.gs' }));   // one after the other, as Google does
+  buildGateway(environment, OWNER, LETTERHEAD, firstNumbers).forEach(p => vm.runInContext(p.text, g.context, { filename: p.name + '.gs' }));   // one after the other, as Google does
   if (openTables) vm.runInContext(`OPEN_TABLES.length = 0; OPEN_TABLES.push(...${JSON.stringify(openTables)});`, g.context);
   g.run = code => { vm.runInContext('PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};', g.context); try { return vm.runInContext(code, g.context); } finally { g.locked = false; } };
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };

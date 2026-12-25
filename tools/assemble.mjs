@@ -21,6 +21,8 @@ export function assemble(environment, out, gateway) {
   rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   readdirSync(HOME, { withFileTypes: true }).filter(e => e.isFile() && isPage(e.name)).forEach(e => cpSync(join(HOME, e.name), join(out, e.name)));
   FOLDERS.filter(f => existsSync(join(HOME, f))).forEach(f => cpSync(join(HOME, f), join(out, f), { recursive: true }));
+  // Both sites can be installed on one phone. The name under the icon must tell them apart.
+  if (environment === 'TEST') { const f = join(out, 'manifest.json'), m = JSON.parse(readFileSync(f, 'utf8')); writeFileSync(f, JSON.stringify({ ...m, name: 'TEST ' + m.name, short_name: 'TEST ' + m.short_name }, null, 2) + '\n'); }
   const files = () => walk(out).map(f => relative(out, f).replace(/\\/g, '/')).filter(f => !NOT_STORED.includes(f)).sort(), stored = () => files().filter(f => !isHelp(f));
   if (existsSync(join(HOME, 'help', 'pictures.js'))) writeFileSync(join(out, 'help', MANUAL), manualHtml());
   const mark = f => createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 10); const marks = list => JSON.stringify(Object.fromEntries(list.map(f => [f, mark(f)])), null, 1);
