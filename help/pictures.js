@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.9",
+ "version": "2027.12",
  "files": {
   "common": {
    "signin": [
@@ -14,7 +14,7 @@ self.BALSONS_PICTURES = {
     { "file": "common-menu-2.webp", "w": 1240, "h": 620 }
    ],
    "person": [
-    { "file": "common-person-1.webp", "w": 1068, "h": 81 },
+    { "file": "common-person-1.webp", "w": 1060, "h": 81 },
     { "file": "common-person-2.webp", "w": 636, "h": 363 },
     { "file": "common-person-3.webp", "w": 835, "h": 72 }
    ],
@@ -53,48 +53,48 @@ self.BALSONS_PICTURES = {
     { "file": "admin-dossier-2.webp", "w": 916, "h": 279 }
    ],
    "summary": [
-    { "file": "admin-summary-1.webp", "w": 1048, "h": 1391 }
+    { "file": "admin-summary-1.webp", "w": 1048, "h": 1395 }
    ],
    "hr": [
-    { "file": "admin-hr-1.webp", "w": 1048, "h": 569 },
+    { "file": "admin-hr-1.webp", "w": 1048, "h": 574 },
     { "file": "admin-hr-2.webp", "w": 1048, "h": 276 }
    ],
    "gate": [
-    { "file": "admin-gate-1.webp", "w": 1048, "h": 714 },
-    { "file": "admin-gate-2.webp", "w": 1048, "h": 518 }
+    { "file": "admin-gate-1.webp", "w": 1048, "h": 719 },
+    { "file": "admin-gate-2.webp", "w": 1048, "h": 523 }
    ],
    "challan": [
-    { "file": "admin-challan-1.webp", "w": 1048, "h": 1328 }
+    { "file": "admin-challan-1.webp", "w": 1048, "h": 1333 }
    ],
    "store": [
-    { "file": "admin-store-1.webp", "w": 1048, "h": 1330 },
+    { "file": "admin-store-1.webp", "w": 1048, "h": 1339 },
     { "file": "admin-store-2.webp", "w": 1048, "h": 551 }
    ],
    "approvals": [
-    { "file": "admin-approvals-1.webp", "w": 1048, "h": 506 },
+    { "file": "admin-approvals-1.webp", "w": 1048, "h": 516 },
     { "file": "admin-approvals-2.webp", "w": 636, "h": 285 }
    ],
    "rates": [
-    { "file": "admin-rates-1.webp", "w": 1048, "h": 382 },
+    { "file": "admin-rates-1.webp", "w": 1048, "h": 387 },
     { "file": "admin-rates-2.webp", "w": 636, "h": 518 }
    ],
    "vault": [
-    { "file": "admin-vault-1.webp", "w": 1048, "h": 402 }
+    { "file": "admin-vault-1.webp", "w": 1048, "h": 407 }
    ],
    "radar": [
-    { "file": "admin-radar-1.webp", "w": 1048, "h": 471 }
+    { "file": "admin-radar-1.webp", "w": 1048, "h": 476 }
    ],
    "seats": [
-    { "file": "admin-seats-1.webp", "w": 1048, "h": 866 }
+    { "file": "admin-seats-1.webp", "w": 1048, "h": 876 }
    ],
    "audit": [
-    { "file": "admin-audit-1.webp", "w": 1048, "h": 584 }
+    { "file": "admin-audit-1.webp", "w": 1048, "h": 589 }
    ],
    "person": [
-    { "file": "admin-person-1.webp", "w": 1048, "h": 607 }
+    { "file": "admin-person-1.webp", "w": 1048, "h": 612 }
    ],
    "system": [
-    { "file": "admin-system-1.webp", "w": 1048, "h": 1338 }
+    { "file": "admin-system-1.webp", "w": 1048, "h": 1348 }
    ]
   },
   "hr": {
@@ -134,7 +134,7 @@ self.BALSONS_PICTURES = {
     { "file": "hr-leaves-1.webp", "w": 1048, "h": 789 }
    ],
    "vacancies": [
-    { "file": "hr-vacancies-1.webp", "w": 1048, "h": 508 }
+    { "file": "hr-vacancies-1.webp", "w": 1048, "h": 513 }
    ],
    "contractors": [
     { "file": "hr-contractors-1.webp", "w": 1048, "h": 831 },
@@ -244,7 +244,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1048, "h": 678 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1048, "h": 256 }
+    { "file": "store-gate-1.webp", "w": 1048, "h": 319 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1048, "h": 647 }

@@ -16,6 +16,8 @@ const F = (...ids) => ids.map(id => `.bp-field:has(#${id})`), row = (list, text)
 const click = (...list) => async p => { for (const s of list) await p.locator(s).first().click(); }, fill = o => async p => { for (const [id, v] of Object.entries(o)) await p.fill('#' + id, String(v)); }, all = (...list) => async (p, g) => { for (const f of list) await f(p, g); };
 const line = (list, text, button) => p => p.locator(row(list, text)).first().locator('button', { hasText: button }).first().click();
 const paper = p => p.waitForFunction(() => { const f = document.querySelector('.bp-paper iframe'); return f && f.style.width && f.contentDocument.body.textContent.length > 50; });
+/** The screen shows its numbers and the state of the device only when it is drawn. A slow answer comes after that, so the screen is opened again until the words stand there. */
+const until = (screen, sel, good) => async p => { for (let i = 0; i < 25; i++) { if (await p.evaluate(([s, g]) => { const e = document.querySelector(s); return !!e && e.innerText.length > 5 && new RegExp(g).test(e.innerText); }, [sel, good])) return; await p.evaluate(() => { location.hash = 'reports'; }); await p.waitForTimeout(150); await p.evaluate(x => { location.hash = x; }, screen); await p.waitForTimeout(250); } throw new Error(sel + ' never showed ' + good); };
 const pen = (sel, path = [[20, 60], [60, 20], [80, 80], [130, 40], [170, 70], [230, 50]]) => async p => { const el = p.locator(sel); await el.scrollIntoViewIfNeeded(); const b = await el.boundingBox(); await p.mouse.move(b.x + path[0][0], b.y + path[0][1]); await p.mouse.down(); for (const [x, y] of path) await p.mouse.move(b.x + x, b.y + y, { steps: 5 }); await p.mouse.up(); };
 const FIRST = ['7', '3', '9', '2', '6', '4'].join('');                      // a first PIN of the invented site
 
@@ -72,7 +74,7 @@ export const SHOTS = {
     data: [{ at: 'data', mark: [[2, '#b1'], [3, '#b2'], [4, '#b3']] }]
   },
   gate: {
-    home: [{ at: 'home', do: p => p.waitForFunction(() => /Ready for work/.test(document.querySelector('#h-offline').innerText)), mark: [[1, '#who'], [2, '#v-home [data-go=inward]', '#v-home [data-go=newchallan]'], [3, '#h-offline'], [4, '#h-do']] }, { at: 'home', mark: [[5, '#h-late']] }],
+    home: [{ at: 'home', do: until('home', '#h-offline', 'Ready for work'), mark: [[1, '#who'], [2, '#v-home [data-go=inward]', '#v-home [data-go=newchallan]'], [3, '#h-offline'], [4, '#h-do']] }, { at: 'home', mark: [[5, '#h-late']] }],
     inward: [{ at: 'inward', do: async p => { await p.fill('#f-description', 'Ring spanner 24 mm'); await p.fill('#f-qty', '6'); await p.fill('#f-party', 'Sample Traders'); await p.fill('#f-vehicle', CAR); }, mark: [[2, '#m-line-box, .bp-field:has(#m-line)'], [3, ...F('f-description')], [4, ...F('f-qty', 'f-category')], [5, '#m-form details, #m-form summary'], [6, '#m-form [type=submit]']] }],
     outward: [{ at: 'outward', do: async p => { await p.fill('#f-description', 'Gear box'); await p.fill('#f-qty', '1'); await p.fill('#f-party', 'Sample Fabrication Works'); await p.fill('#f-vehicle', CRANE); await p.selectOption('#f-category', 'Returnable'); await p.fill('#f-expectedBack', day(9)); }, mark: [[2, '#m-pass-box'], [3, ...F('f-description', 'f-category')], [4, ...F('f-expectedBack')], [5, '#m-form [type=submit]']] }],
     challan: [{ at: 'newchallan', do: async p => { await p.fill('#f-vehicle', CAR); await p.locator('#n-rows [data-d]').first().fill('Sample beam'); await p.locator('#n-rows [data-q]').first().fill('2'); }, mark: [[2, ...F('f-type')], [2, '#n-rows']] }, { at: 'newchallan', do: async p => { await p.fill('#n-receiver-name', 'Sample Fabrication Works'); await p.fill('#n-receiver-address', 'Plot 5, Sample Estate'); await p.fill('#n-sender-name', 'BALSONS site store'); }, mark: [[3, ...F('n-receiver-name', 'n-sender-gstin')], [4, '#n-form [type=submit]']] }, { at: 'challan', open: true, mark: [[5, '#o-print', '#o-wa'], [6, '#o-edit']] }],
@@ -84,7 +86,7 @@ export const SHOTS = {
     inside: [{ at: 'inside', mark: [[3, '#in-print'], [2, '#in-1-l [data-a="0"]'], [4, '#in-3-l']] }],
     reports: [{ at: 'reports', mark: [[1, ...F('r-day'), '#r-go'], [2, ...F('r-from', 'r-to'), '[data-csv="5"]']] }],
     guard: [{ at: 'home', mark: [[1, '#h-guard']], low: 100 }, { at: 'home', do: async p => { await p.click('#h-guard'); await p.selectOption('#m-mode', 'Guard'); }, mark: [[1, '.bp-win form']], box: WIN }],
-    numbers: [{ at: 'data', do: p => p.waitForFunction(() => !/none/.test(document.querySelector('#d-nums').innerText)), mark: [[1, '#d-nums'], [4, '#d-return']] }],
+    numbers: [{ at: 'data', do: until('data', '#d-nums', '^(?![^]*none)'), mark: [[1, '#d-nums'], [4, '#d-return']] }],
     backup: [{ at: 'data', mark: [[2, '#d-save']] }]
   },
   store: {
