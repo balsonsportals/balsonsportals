@@ -12,9 +12,9 @@
     if (!w) return 'The browser gave no reason. Use Chrome or Edge.';
     if (w.state === 'installing') await new Promise(ok => { w.addEventListener('statechange', ok, { once: true }); setTimeout(ok, 15000); });
     if (w.state !== 'redundant') return w.state === 'installing' ? 'They are still being loaded. Stay online for a minute and check again.' : 'They were loaded just now. Press Check again.';
-    const list = JSON.parse((await (await fetch('sw.js')).text()).match(/const FILES = (\[[^]*?\]);/)[1]);
+    const list = Object.keys(JSON.parse((await (await fetch('sw.js')).text()).match(/const FILES = (\{[^]*?\});/)[1]));
     for (const f of list) { try { const r = await fetch(f, { cache: 'reload' }); if (!r.ok) return f + ' could not be loaded (' + r.status + ').'; } catch (e) { return f + ' could not be loaded (' + e.message + ').'; } }
-    return 'The browser did not accept them, although every file can be loaded. Use Chrome or Edge.';
+    return 'A new version was published a few minutes ago and is not complete on the servers yet. Check again in 10 minutes. If it stays like this, use Chrome or Edge.';
   }
 
   const TESTS = [

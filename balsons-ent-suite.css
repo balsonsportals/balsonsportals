@@ -138,5 +138,10 @@ form > .bp-group:first-child { margin-top: 0; }
 #bp-toast { position: fixed; z-index: 80; left: 50%; bottom: 84px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 10px; background: #0A2025; color: #fff; font-weight: 600; box-shadow: 0 6px 22px rgba(0, 32, 39, .4); }
 #bp-toast button { margin-left: 12px; min-height: 36px; border: 1px solid #fff; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--font); padding: 4px 12px; cursor: pointer; }
 .bp-print-frame { position: fixed; left: -10000px; top: 0; width: 210mm; height: 297mm; border: 0; }
+/* Manual & Help/FAQ, and the question mark that opens it */
+.hr-q { width: 26px; height: 26px; margin-left: 4px; padding: 0; border: 1px solid var(--teal-500); border-radius: 50%; background: #fff; color: var(--teal-900); font: 700 14px/1 var(--font); cursor: pointer; vertical-align: 2px; position: relative; } .hr-q::after { content: ''; position: absolute; inset: -9px; }
+.bp-help h3 { margin: 22px 0 6px; font-size: 16px; } .bp-help h4 { margin: 16px 0 0; font-size: 14px; color: var(--muted); } .bp-help details { border-bottom: 1px solid var(--line); scroll-margin-top: 66px; } .bp-help summary { min-height: 48px; padding: 12px 0; font-weight: 600; cursor: pointer; } .bp-help ol { margin: 0 0 14px; padding-left: 26px; } .bp-help li { margin: 6px 0; } .bp-help li::marker { color: var(--red); font-weight: 700; } .bp-help details p { margin: 0 0 14px; }
+.bp-help [aria-pressed="true"] { background: var(--teal-900); color: #fff; }
+.bp-pic { margin: 0 0 16px; } .bp-pic img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; } .bp-pic figcaption { padding-top: 6px; color: var(--muted); font-size: 13px; } .bp-pic.late { padding: 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
 @media print { #bp-bar, #bp-toast, .bp-back { display: none !important; } }
 @media (prefers-reduced-motion: no-preference) { .bp-win { animation: bp-in .14s ease-out; } @keyframes bp-in { from { transform: translateY(8px); opacity: .4; } } }

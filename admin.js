@@ -22,9 +22,10 @@
     ['Portals', [['HR', 'hr'], ['Main Gate', 'gate'], ['Challan v4', 'challan'], ['Store', 'store']]],
     ['Approvals', [['Payroll and contractor bills', 'approvals'], ['Statutory rate table', 'rates']]],
     ['Vault & Security', [['Document vault', 'vault'], ['Expiry Radar', 'radar'], ['Seats', 'seats'], ['Audit log', 'audit'], ['Data of one person', 'person']]],
-    ['Tools', [['Scan a QR code', () => U.scan()], ['Camera to Vault', () => U.camera()], ['Sign-Off Pad', () => U.sign()], ['Links and waiting entries', () => U.links()], ['System health', 'system'], ['Device check', 'check.html']]]
+    ['Tools', [['Scan a QR code', () => U.scan()], ['Camera to Vault', () => U.camera()], ['Sign-Off Pad', () => U.sign()], ['Links and waiting entries', () => U.links()], ['System health', 'system'], ['Device check', 'check.html']]],
+    ['Manual & Help/FAQ', 'help']
   ];
-  const HEADS = { home: 'Command centre', dossier: '360° Dossier', hr: 'HR quick screen', gate: 'Main Gate quick screen', challan: 'Challan v4', store: 'Store quick screen', approvals: 'Approvals', rates: 'Statutory rate table', vault: 'Document vault', radar: 'Expiry Radar', seats: 'Seats', audit: 'Audit log', summary: 'Monthly summary', person: 'Data of one person', system: 'System health and connection' };
+  const HEADS = { home: 'Command centre', dossier: '360° Dossier', hr: 'HR quick screen', gate: 'Main Gate quick screen', challan: 'Challan v4', store: 'Store quick screen', approvals: 'Approvals', rates: 'Statutory rate table', vault: 'Document vault', radar: 'Expiry Radar', seats: 'Seats', audit: 'Audit log', summary: 'Monthly summary', person: 'Data of one person', system: 'System health and connection', help: 'Manual & Help/FAQ' };
   const run = x => { if (typeof x === 'function') x(); else if (/\.html$/.test(x)) location.href = x; else location.hash = x; };
   function drawMenu() {
     const flat = MENU.flatMap(m => Array.isArray(m[1]) ? m[1] : [m]);
@@ -61,7 +62,10 @@
   }
 
   // ---------------------------------------------------------------- Parts used by several screens
-  const card = (title, html, extra) => '<section class="bp-card"><div class="ad-cardhead"><h2>' + esc(title) + '</h2>' + (extra || '') + '</div>' + html + '</section>';
+  /** The question mark beside a title opens this topic of the help. */
+  const MARKS = Object.fromEntries(Object.entries({ home: ['What passes between the departments'], system: ['System health', 'Health of each department', 'Automatic lock', 'Rent or buy'], hr: ['Register an employee'], gate: ['Daily A4 report'], challan: ['New challan'], store: ['Issue to an employee', 'Add an item', 'Gate entries to accept'], approvals: ['Payroll months', 'Contractor bills'], rates: ['Rates and limits'], vault: ['Documents'], radar: ['Dates to act on'], seats: ['The four seats', 'My PIN'], audit: ['Events'], summary: ['Choose the month'], person: ['Give a copy', 'Erase the details'] }).flatMap(([topic, titles]) => titles.map(t => [t, topic])));
+  const mark = (title, topic) => topic ? ' <button type="button" class="hr-q" data-go="help:' + topic + '" aria-label="Help about ' + esc(title) + '">?</button>' : '';
+  const card = (title, html, extra) => '<section class="bp-card"><div class="ad-cardhead"><h2>' + esc(title) + mark(title, MARKS[title]) + '</h2>' + (extra || '') + '</div>' + html + '</section>';
   const button = (id, text, kind) => '<button type="button" class="bp-btn' + (kind === undefined ? ' soft' : kind ? ' ' + kind : '') + '" id="' + id + '">' + esc(text) + '</button>';
   const formHtml = (id, fields, text) => '<form id="' + id + '"><div class="ad-fields">' + fields + '</div><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">' + esc(text) + '</button></form>';
   const tiles = list => '<div class="ad-tiles">' + list.map(t => '<' + (t[3] ? 'button type="button" data-go="' + t[3] + '"' : 'div') + ' class="ad-tile"><span>' + esc(t[0]) + '</span><b>' + esc(t[1]) + '</b><small>' + (t[2] || '') + '</small></' + (t[3] ? 'button' : 'div') + '>').join('') + '</div>';
@@ -224,7 +228,7 @@
       html = list.map(n => f(n, { value: n === 'timeIn' ? new Date(X.now()).toISOString() : '', list: n === 'host' ? live('Employees').filter(e => e.status === 'Active').map(e => e.name) : n === 'vehicle' ? names('Vehicles', 'vehicle') : null })).join('');
       build = box => [[t, 'create', W.read(box, t, list)]];
     }
-    el.innerHTML = '<h2>' + esc(text) + '</h2>' + (gateTab === 'contractors' ? '<p class="bp-muted">HR completes the licence, insurance and work order details.</p>' : '') + formHtml('gt-new', html, text);
+    el.innerHTML = '<h2>' + esc(text) + mark(text, 'gate') + '</h2>' + (gateTab === 'contractors' ? '<p class="bp-muted">HR completes the licence, insurance and work order details.</p>' : '') + formHtml('gt-new', html, text);
     const form = $('gt-new'), ch = form.querySelector('[name=challan]'), desc = form.querySelector('[name=description]'); if (ch) { fillChallans(ch); ch.onchange = () => lines(); }
     // With a challan chosen, only its pending lines are suggested, with their unit.
     const lines = () => { const l = ch.value ? itemsOf(ch.value).filter(i => C.pending(i) > 0) : null; $('f-description-l').innerHTML = (l ? l.map(i => i.description) : itemNames()).map(x => '<option value="' + esc(x) + '">').join(''); if (l && l.length === 1) { desc.value = l[0].description; unit(); } };
@@ -519,11 +523,12 @@
   // ---------------------------------------------------------------- Start
   function draw() { if (!X.me() || document.documentElement.classList.contains('bp-locked')) return; const v = VIEWS[view]; if (v) v.draw(); document.querySelectorAll('[data-synced]').forEach(el => { const s = R.status(); el.textContent = s.busy ? 'Exchanging\u2026' : s.lastSync ? 'Last exchange ' + when(s.lastSync) + (s.error ? '. ' + s.error : '') : ''; }); }
   function go() {
-    const want = location.hash.slice(1) || 'home', known = VIEWS[want] ? want : 'home', el = document.createElement('div');
-    view = known; el.innerHTML = '<h2 class="ad-h">' + esc(HEADS[view]) + '</h2><div class="ad-view" id="v-' + view + '"></div>'; $('main').replaceChildren(el);
-    VIEWS[view].open(el.lastElementChild); draw(); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS Admin';
+    const want = decodeURIComponent(location.hash.slice(1)).split(':'), known = VIEWS[want[0]] ? want[0] : 'home', el = document.createElement('div');
+    view = known; el.innerHTML = '<h2 class="ad-h">' + esc(HEADS[view]) + mark(HEADS[view], root.BALSONS_HELP.admin.topics[view] && view) + '</h2><div class="ad-view" id="v-' + view + '"></div>'; $('main').replaceChildren(el);
+    VIEWS[view].open(el.lastElementChild, want.slice(1).join(':')); draw(); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS Admin';
   }
   function who() { const me = X.me(); if (me) $('who').textContent = me.operator + ' on duty'; }
+  VIEWS.help = B.help.view('admin');
   VIEWS.dossier = B.dossier.view({ expiry: expiry, qty: qty, days: days, draw: () => draw(), idCard: idCard });
 
   B.start({ portal: 'admin', scan: c => B.dossier.byCode(c), ready: () => {
@@ -533,7 +538,7 @@
     $('who').onclick = () => U.person(); $('lock').onclick = () => X.lock('person'); X.on('changed', who); X.on('entered', who); who();
     drawMenu(); $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === '!links') U.links(); else run(b.dataset.go); });
     let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });
-    root.addEventListener('hashchange', go); go();
+    root.addEventListener('hashchange', go); go(); B.help.prepare('admin');
     // After the first-run setup the three department seats are still missing.
     if (X.connected()) X.call('seats').then(r => { if (view === 'home' && r.seats.filter(s => s.status === 'Not created').length === 3) { location.hash = 'seats'; U.toast('Create the three department seats now.'); } }, () => {});
   } });
