@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** Phase 5, the Main Gate Portal (gateway 2027.7). All four seats have their own portal.
+**State:** Phase 6, links between the departments and work without internet (gateway 2027.8). All four seats have their own portal.
 
 | Path | Contents |
 |---|---|

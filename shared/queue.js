@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const B = root.BALSONS, S = B.storage, X = B.session, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
-  const BATCH = 25;
+  const BATCH = 25, EVERY = 30000;                                    // a change of another department is here within a minute
   let tables = {}, waiting = [], unreadable = 0, busy = null, again = false, lastSync = 0, lastError = '';
   const changed = () => X.emit('records');
   const seat = () => X.me().seat;
@@ -117,7 +117,7 @@
   }
   async function sendEntries(part) {
     const r = await X.call('save', { entries: part.map(q => ({ code: q.code, table: q.table, operation: q.operation, recordId: q.recordId, base: q.base, data: q.data, reason: q.reason, at: q.at, operator: q.operator })) });
-    let retry = '';
+    let retry = r.results.length ? '' : 'The server did not answer about these entries.';      // it may answer about the first ones only: the rest goes out in the next request
     for (const a of r.results) {
       const q = part.find(x => x.code === a.code);
       if (!q) continue;
@@ -197,10 +197,12 @@
     const mine = seat(), kept = await S.get('since:' + mine) || { since: {}, epochs: {} };
     let r;
     do {
-      r = await X.call('changes', { since: kept.since, epochs: kept.epochs, toolsRev: kept.toolsRev, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
+      const full = D.DEPARTMENTS.filter(d => !(kept.since[d] > 0) || (kept.full || []).includes(d));      // loaded from the start, also when that takes several calls
+      r = await X.call('changes', { since: kept.since, epochs: kept.epochs, full: full, toolsRev: kept.toolsRev, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
       if (!X.me() || seat() !== mine) return;
       const boxes = await Promise.all(r.rows.map(async ([t, rec]) => [t, rec.recordId, await S.seal(rec)]));
       const old = Object.keys(D.TABLES).filter(t => r.reset.includes(D.TABLES[t].db));
+      kept.full = r.more ? full.concat(r.reset) : [];
       kept.since = r.since; kept.epochs = r.epochs; kept.at = X.now();
       if (r.openTools) { kept.openTools = r.openTools; kept.toolsRev = r.toolsRev; }
       await S.tx(['records', 'kv'], 'readwrite', (recs, kv) => {
@@ -240,7 +242,7 @@
   function watch() {
     root.addEventListener('online', () => { if (X.me()) sync(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && X.me()) sync(); });
-    setInterval(() => { if (X.me() && X.connected() && navigator.onLine !== false && (!document.hidden || waiting.length)) sync(); }, 45000);
+    setInterval(() => { if (X.me() && X.connected() && navigator.onLine !== false && (!document.hidden || waiting.length)) sync(); }, EVERY);
   }
   function status() {
     const w = waiting.filter(q => q.state === 'waiting'), oldest = waiting.length ? Date.parse(waiting[0].at) : 0;

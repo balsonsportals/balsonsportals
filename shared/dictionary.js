@@ -200,13 +200,14 @@
     RATE: { text: 'RATE-', digits: 3 }, DOC: { text: 'DOC-', digits: 5 }
   };
 
-  /* Dates watched by the morning e-mail and the Expiry Radar. open: only records in these states count. */
+  /* Dates watched by the morning e-mail, the Expiry Radar and the alerts of the departments. open: only records in these states count.
+   * C.watchList in checks.js is the one rule that reads this list. */
   const EXPIRY = [
     { table: 'Compliance', date: 'expiry', label: ['empId', 'type'], kind: 'Worker certificate', open: ['Pending', 'Verified'] },
     { table: 'Contractors', date: 'licenceExpiry', label: ['agency'], kind: 'Labour licence', open: ['Active', 'Hold', 'To complete'] },
     { table: 'Contractors', date: 'insuranceExpiry', label: ['agency'], kind: 'Contractor insurance', open: ['Active', 'Hold', 'To complete'] },
     { table: 'Work_Orders', date: 'end', label: ['number'], kind: 'Work order', open: ['Active'] },
-    { table: 'Tools', date: 'certDueDate', label: ['name'], kind: 'TPI or calibration', open: ['Active'] },
+    { table: 'Tools', date: 'certDueDate', label: ['name'], kind: 'TPI certificate', open: ['Active'] },
     { table: 'Material_Inward', date: 'tpiDue', label: ['description'], kind: 'TPI at gate', open: ['Entered'] },
     { table: 'Challans', date: 'expectedBack', label: ['vehicle'], kind: 'Challan return', open: ['Open', 'Partially Returned'] },
     { table: 'Loans', date: 'due', label: ['itemId', 'empId'], kind: 'Tool on loan', open: ['Open'] },
@@ -248,7 +249,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.7', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.8', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

@@ -61,13 +61,12 @@ function effect_(c, n, table, recordId, change) {
 function effectOf_(db, code, n) { return findRow_(D.HISTORY(db), 'entryCode', code + '~' + n); }
 
 // ---- HR
-function openLoans_(empId) { return live_('Loans', 'empId', empId).filter(function (l) { return l.status === 'Open'; }); }
 function checkEmployee_(c) {
   const e = next_(c);
   if (c.operation !== 'create' && (c.operation === 'cancel' || (c.data.status === 'Exited' && c.rec.status !== 'Exited'))) {
-    const n = openLoans_(c.rec.empId).length;
-    if (n && !(c.operation === 'update' && c.me.seat === 'admin' && text_(c.reason, 500).length >= 3)) refuse_('Hold Exit: ' + c.rec.name + ' still has ' + n + ' tool issue(s) open in Store.' + (c.operation === 'update' ? ' Only Admin can allow an exception, with a reason.' : ''), 'HOLD_EXIT');
-    if (n) audit_(c.me, 'EXIT_EXCEPTION', c.rec.empId, n + ' open tool issue(s). Reason: ' + text_(c.reason, 300), c.code);
+    const n = openTools_()[c.rec.empId] || 0, tools = n + (n === 1 ? ' tool' : ' tools');
+    if (n && !(c.operation === 'update' && c.me.seat === 'admin' && text_(c.reason, 500).length >= 3)) refuse_('Hold Exit: ' + c.rec.name + ' still has ' + tools + ' on loan from Store.' + (c.operation === 'update' ? ' Only Admin can allow an exception, with a reason.' : ''), 'HOLD_EXIT');
+    if (n) audit_(c.me, 'EXIT_EXCEPTION', c.rec.empId, tools + ' on loan. Reason: ' + text_(c.reason, 300), c.code);
   }
   if (c.operation === 'cancel') return;
   if (c.data.status === 'Exited' && !e.exitDate) c.data.exitDate = C.todayIndia();

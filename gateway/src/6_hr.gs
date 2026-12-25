@@ -54,8 +54,8 @@ function afterTransfer_(c) {
 }
 /** How many tools each worker still has. HR gets the number only, not the tools. */
 function openTools_() {
-  const who = column_('Loans', 'empId'), out = {};
-  column_('Loans', 'status').forEach(function (s, i) { if (s === 'Open') out[who[i]] = (out[who[i]] || 0) + 1; });
+  const who = column_('Loans', 'empId'), qty = column_('Loans', 'qty'), back = column_('Loans', 'back'), out = {};
+  column_('Loans', 'status').forEach(function (s, i) { const n = C.held({ status: s, qty: qty[i], back: back[i] }); if (n > 0) out[who[i]] = round_((out[who[i]] || 0) + n); });
   return out;
 }
 /** Photos of up to 12 workers or registrations, for the cards and the ID card. */

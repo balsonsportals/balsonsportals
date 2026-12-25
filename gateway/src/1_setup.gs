@@ -210,15 +210,14 @@ function keepBackups_(days) {
 
 /** One e-mail with what has expired, what is due within 30 days, low stock and failed jobs. No e-mail when there is nothing to say. */
 function digest_() {
-  const items = expiryItems_();
+  const items = C.watchList(rows_);
   const low = rows_('Tools').filter(C.lowStock);
   const tbd = rows_('Tools').filter(function (t) { return t.status === 'Active' && t.qty === C.TBD; });
   const failed = rows_('Jobs').filter(function (j) { return j.result === 'FAILED'; });
   const part = function (title, list) { return list.length ? [title + ' (' + list.length + ')'].concat(list, '') : []; };
-  const line = function (i) { return '  ' + i.date + '  ' + i.kind + ': ' + i.id + ' ' + i.label; };
-  const groups = [['EXPIRED OR OVERDUE', -1e9, -1], ['DUE WITHIN 7 DAYS', 0, 7], ['DUE WITHIN 15 DAYS', 8, 15], ['DUE WITHIN 30 DAYS', 16, 30]];
+  const line = function (i) { return '  ' + i.date + '  ' + i.kind + ': ' + i.id + ' ' + i.label.map(function (l) { return l[1]; }).join(' '); };
   let body = [];
-  groups.forEach(function (g) { body = body.concat(part(g[0], items.filter(function (i) { return i.days >= g[1] && i.days <= g[2]; }).map(line))); });
+  C.DATE_GROUPS.forEach(function (g) { body = body.concat(part((g[0] === 'expired' ? '' : 'due ').toUpperCase() + g[1].toUpperCase(), items.filter(function (i) { return i.days >= g[2] && i.days <= g[3]; }).map(line))); });
   body = body.concat(part('AT OR BELOW THE REORDER LEVEL', low.map(function (t) { return '  ' + t.itemId + ' ' + t.name + ': ' + t.qty + ' ' + t.uom + ', reorder level ' + t.minPar; })));
   body = body.concat(part('COUNT NOT CONFIRMED (TBD)', tbd.map(function (t) { return '  ' + t.itemId + ' ' + t.name; })));
   body = body.concat(part('FAILED JOBS', failed.map(function (j) { return '  ' + j.job + ': ' + j.detail; })));
@@ -226,18 +225,6 @@ function digest_() {
   MailApp.sendEmail(OWNER_EMAIL, 'BALSONS' + TAG + ' daily digest ' + C.todayIndia(), body.join('\n') + '\nOpen the portal for details. This e-mail is sent by the BALSONS gateway.');
   return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs', emailed: true, items: items.length };
 }
-function expiryItems_() {
-  const today = Date.parse(C.todayIndia() + 'T00:00:00Z'), out = [];
-  D.EXPIRY.forEach(function (x) {
-    rows_(x.table).forEach(function (r) {
-      if (!r[x.date] || x.open.indexOf(r.status) === -1) return;
-      const days = Math.round((Date.parse(r[x.date] + 'T00:00:00Z') - today) / 86400000);
-      if (days <= 30) out.push({ kind: x.kind, id: r[D.TABLES[x.table].key], label: x.label.map(function (l) { return r[l]; }).join(' '), date: r[x.date], days: days });
-    });
-  });
-  return out.sort(function (a, b) { return a.days - b.days; });
-}
-
 // ---------------------------------------------------------------------------
 // Set-up helpers
 // ---------------------------------------------------------------------------

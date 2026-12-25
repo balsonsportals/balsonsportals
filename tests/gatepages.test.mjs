@@ -20,7 +20,7 @@ async function gate(o = {}) {
   const g = readyGoogle(); save(g, 'store', ['Tools', { itemId: 'HF-001', category: 'Hardware & Fasteners', name: 'Test wrench', uom: 'EA', qty: 10 }]); if (o.prepare) await o.prepare(g);
   const d = await W.device(browser, g, site.base + 'gate.html' + (o.at || ''), o.device), p = await d.page(); p.setDefaultTimeout(8000);
   await W.signIn(p, g, o.seat || 'gate'); await W.open(p); await W.settled(p);
-  if (!o.seat) await p.waitForFunction(async () => (await window.BALSONS.records.numbersLeft('VIS')).length >= 20);
+  if (!o.seat) await W.until(p, async () => (await window.BALSONS.records.numbersLeft('VIS')).length >= 20);
   const a = { g, d, p,
     go: async v => { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v.split(':')[0]); await p.waitForTimeout(100); },
     says: async (press, re) => { await p.evaluate(() => { const x = document.querySelector('#bp-toast'); if (x) x.remove(); }); await press(); await p.waitForFunction(x => new RegExp(x).test((document.querySelector('#bp-toast') || {}).textContent), re.source); const x = await p.textContent('#bp-toast'); await p.waitForTimeout(130); return x; },
@@ -114,7 +114,7 @@ test('GT-24, R-GT-08 Guard mode: entries only, and the PIN to leave it', async (
   const a = await gate({ prepare: full }), { p, g } = a; await p.click('#h-guard'); await p.selectOption('#m-mode', 'Guard'); await a.says(() => p.click('.bp-win [type=submit]'), /Working mode: Guard/); await p.waitForSelector('.bp-note [data-go="!mode"]');
   for (const [v, list] of [['inward', '#m-list'], ['outward', '#m-list'], ['challans', '#c-list'], ['visitors', '#v-list'], ['vehicles', '#c-list'], ['workers', '#wk-list']]) { await a.go(v); assert.equal(await p.locator(list + ' .bp-mini', { hasText: /^(Edit|Cancel|History)$/ }).count(), 0, v); assert.equal(await p.locator('#main >> text=Export CSV').count(), 0, v); }
   await a.go('data'); assert.equal(await p.locator('#d-save').count(), 0); await a.go('challan:' + g.table('Challans')[0].recordId); assert.equal(await p.locator('#o-edit, #o-close, #o-cancel').count(), 0); await p.fill('#b-0', '1'); await a.send('#b-form', /saved/); await a.go('visitors'); await p.fill('#f-name', 'Guard Visitor'); await p.fill('#f-host', 'Test Host'); await a.send('#v-form', /saved/); await a.says(() => a.row('#v-list', 'Guard Visitor').locator('text=Mark out').click(), /time out was saved/); assert.equal(last(g, 'Visitors').status, 'Left');
-  await p.click('[data-go="!mode"]').catch(() => a.go('home').then(() => p.click('[data-go="!mode"]'))); await p.selectOption('#m-mode', 'Full access'); await p.fill('#m-pin', '111222'); await a.refuses('.bp-win', /./); await p.fill('#m-pin', g.pins.gate); await a.says(() => p.click('.bp-win [type=submit]'), /Full access/); await a.go('inward'); assert.ok(await p.locator('#m-csv').count()); await a.end();
+  await p.click('[data-go="!mode"]').catch(() => a.go('home').then(() => p.click('[data-go="!mode"]'))); await p.selectOption('#m-mode', 'Full access'); await p.fill('#m-pin', '111222'); await a.refuses('.bp-win', /not correct|wrong|PIN/); await p.fill('#m-pin', g.pins.gate); await a.says(() => p.click('.bp-win [type=submit]'), /Full access/); await a.go('inward'); assert.ok(await p.locator('#m-csv').count()); await a.end();
 });
 
 test('R-GT-06, R-CE-10 without internet: a challan with its final number, the return in parts, a visitor pass, and everything arrives once', async () => {

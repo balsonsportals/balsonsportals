@@ -9,28 +9,31 @@
   const MORE = { Visitors: ['Visitor', 'name', 'passNo', ['company', 'host'], 'gate'], Vehicles: ['Vehicle', 'vehicle', 'vehicleEntryId', ['driver', 'purpose'], 'gate'] };
   const RANK = { ok: 0, warn: 1, bad: 2 };
 
-  /** A flag for a date that has passed or comes within 30 days. */
-  function dateFlag(label, d) { if (!d) return []; const n = days(d); return n > 30 ? [] : [[n < 0 ? 'bad' : 'warn', label + (n < 0 ? ' expired ' + -n + ' days ago' : n ? ' due in ' + n + ' days' : ' due today')]]; }
+  /** The dates of the Expiry Radar as flags, so that the radar and the Dossier can never differ. Returns (table, recordId, label) => flags. */
+  function dateFlags() {
+    const m = new Map(); C.watchList(live).forEach(x => { const k = x.table + x.rec.recordId; m.set(k, (m.get(k) || []).concat(x)); });
+    return (table, id, label) => (m.get(table + id) || []).map(x => { const n = x.days, d = Math.abs(n) + (Math.abs(n) === 1 ? ' day' : ' days'); return [n < 0 ? 'bad' : 'warn', (label || x.kind) + (n < 0 ? ' expired ' + d + ' ago' : n ? ' due in ' + d : ' due today')]; });
+  }
   const group = (list, name) => { const m = new Map(); list.forEach(r => { const k = String(r[name] || ''); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return k => m.get(String(k)) || []; };
 
   /** Every record of the five kinds with its state and alerts. */
   function buildUnifiedDossierRecords() {
-    const out = [], loans = live('Loans').filter(l => l.status === 'Open'), held = group(loans, 'empId'), lent = group(loans, 'itemId'), certs = group(live('Compliance'), 'empId'), lines = group(live('Challan_Items'), 'ref'), orders = group(live('Work_Orders'), 'contractorId'), docs = live('Vault_Documents');
+    const out = [], loans = live('Loans').filter(l => l.status === 'Open'), held = group(loans, 'empId'), lent = group(loans, 'itemId'), certs = group(live('Compliance'), 'empId'), lines = group(live('Challan_Items'), 'ref'), orders = group(live('Work_Orders'), 'contractorId'), docs = live('Vault_Documents'), due = dateFlags();
     const add = (table, rec, id, title, sub, state, flags, search) => out.push({ table: table, rec: rec, recordId: rec.recordId, id: id || '', title: title, sub: sub, state: state, flags: flags, level: flags.reduce((n, f) => Math.max(n, RANK[f[0]]), 0), type: TYPES[table][0], tbd: table === 'Tools' && rec.qty === C.TBD, text: [id, title, sub, state[1], search].concat(flags.map(f => f[1])).join(' ') });
     live('Employees').forEach(e => {
       const mine = held(e.empId), gone = e.status === 'Exited', flags = [];
-      if (mine.length) flags.push(['bad', mine.reduce((n, l) => n + C.held(l), 0) + ' tools not returned: hold the exit']);
-      if (!gone) { certs(e.empId).forEach(c => { flags.push(...dateFlag(c.type, c.expiry)); if (c.status === 'Rejected') flags.push(['bad', c.type + ' rejected']); }); ['Police', 'Medical'].forEach(t => { const c = certs(e.empId).find(x => x.type === t); if (!c || c.status === 'Pending') flags.push(['warn', t + (c ? ' pending' : ' has no record')]); }); }
+      const n = mine.reduce((sum, l) => sum + C.held(l), 0); if (n) flags.push(['bad', n + (n === 1 ? ' tool' : ' tools') + ' not returned: hold the exit']);
+      if (!gone) { certs(e.empId).forEach(c => { flags.push(...due('Compliance', c.recordId, c.type)); if (c.status === 'Rejected') flags.push(['bad', c.type + ' rejected']); }); ['Police', 'Medical'].forEach(t => { const c = certs(e.empId).find(x => x.type === t); if (!c || c.status === 'Pending') flags.push(['warn', t + (c ? ' pending' : ' has no record')]); }); }
       add('Employees', e, e.empId, e.name, [P.CATEGORY[e.category], e.trade, e.dept].filter(Boolean).join(', '), [e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status], flags, e.contractorId);
     });
-    live('Contractors').forEach(c => { const wo = orders(c.contractorId), on = c.status !== 'Ended'; add('Contractors', c, c.contractorId, c.agency, wo.map(w => w.number).join(', ') || 'No work order', [c.status === 'Active' ? 'ok' : 'warn', c.status], on ? [...dateFlag('Labour licence', c.licenceExpiry), ...dateFlag('Insurance', c.insuranceExpiry), ...wo.filter(w => w.status === 'Active').flatMap(w => dateFlag('Work order ' + w.number, w.end))] : [], c.contact); });
+    live('Contractors').forEach(c => { const wo = orders(c.contractorId), on = c.status !== 'Ended'; add('Contractors', c, c.contractorId, c.agency, wo.map(w => w.number).join(', ') || 'No work order', [c.status === 'Active' ? 'ok' : 'warn', c.status], on ? [...due('Contractors', c.recordId), ...wo.flatMap(w => due('Work_Orders', w.recordId, 'Work order ' + w.number))] : [], c.contact); });
     live('Tools').forEach(t => {
       const tbd = t.qty === C.TBD, state = C.certState(t), flags = tbd ? [['warn', 'TBD: count not confirmed']] : t.qty === 0 ? [['bad', 'No stock']] : C.lowStock(t) ? [['warn', 'At or below the reorder level']] : [];
-      if (state === 'missing') flags.push(['warn', 'Certificate has no date']); flags.push(...dateFlag('Certificate', t.certRequired ? t.certDueDate : ''), ...lent(t.itemId).filter(l => l.due && days(l.due) < 0).slice(0, 1).map(() => ['warn', 'A loan is overdue']));
+      if (state === 'missing') flags.push(['warn', 'Certificate has no date']); flags.push(...due('Tools', t.recordId), ...lent(t.itemId).filter(l => l.due && days(l.due) < 0).slice(0, 1).map(() => ['warn', 'A loan is overdue']));
       add('Tools', t, t.itemId, t.name, t.category + ', ' + (tbd ? 'quantity TBD' : num(t.qty) + ' ' + t.uom), tbd ? ['warn', 'TBD'] : t.qty === 0 ? ['bad', 'No stock'] : t.status !== 'Active' ? ['warn', t.status] : ['ok', 'In stock'], flags, [t.bin, t.spec].join(' '));
     });
     live('Challans').forEach(c => { const open = c.type === 'Returnable' && (c.status === 'Open' || c.status === 'Partially Returned'), n = open && c.expectedBack ? days(c.expectedBack) : 99; add('Challans', c, c.ref, (c.receiver || {}).name || 'Challan', [c.vehicle, P.dmy(c.date)].filter(Boolean).join(', '), n < 0 ? ['bad', 'Overdue'] : [open ? 'warn' : 'ok', c.status], n < 0 ? [['bad', 'Return overdue by ' + -n + ' days']] : n <= 30 ? [['warn', 'Return due in ' + n + ' days']] : [], lines(c.ref).map(i => i.description).join(' ')); });
-    D.DEPARTMENTS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.filter(x => x.expiry && days(x.expiry) <= 30).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
+    D.DEPARTMENTS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
     return out;
   }
 
@@ -50,14 +53,15 @@
     const r = x.rec, S = [];
     let figures = [];
     if (x.table === 'Employees') {
-      const loans = all('Loans', 'empId', r.empId), open = loans.filter(l => l.status === 'Open'), certs = all('Compliance', 'empId', r.empId), con = r.contractorId && R.find('Contractors', 'contractorId', r.contractorId), last = type => { const c = certs.find(q => q.type === type); return c ? c.status + (c.expiry ? ', until ' + P.dmy(c.expiry) : '') : 'No record'; };
-      figures = [['Status', r.status], ['Police', last('Police')], ['Medical', last('Medical')], ['Tools held', open.length ? open.reduce((n, l) => n + C.held(l), 0) + ': hold the exit' : 'None']];
+      const loans = all('Loans', 'empId', r.empId), open = loans.filter(l => l.status === 'Open'), certs = all('Compliance', 'empId', r.empId), con = r.contractorId && R.find('Contractors', 'contractorId', r.contractorId), moves = all('Worker_Movements', 'empId', r.empId).sort((a, b) => String(b.timeIn).localeCompare(String(a.timeIn))), last = type => { const c = certs.find(q => q.type === type); return c ? c.status + (c.expiry ? ', until ' + P.dmy(c.expiry) : '') : 'No record'; };
+      figures = [['Status', r.status], ['Police', last('Police')], ['Medical', last('Medical')], ['Tools held', open.length ? open.reduce((n, l) => n + C.held(l), 0) + ': hold the exit' : 'None'], ['At the Gate', moves.some(m => m.status === 'Inside') ? 'Inside since ' + when(moves.find(m => m.status === 'Inside').timeIn) : 'Not inside']];
       S.push(['Profile', pairs('Employees', r, ['empId', 'name', 'trade', 'dept', 'site', 'joinDate', 'exitDate']).concat([['Category', P.CATEGORY[r.category]]], r.contractorId ? [['Contractor', con ? con.agency : r.contractorId]] : [])]);
       S.push(['Certificates', { heads: ['Type', 'Status', 'Reference', 'Issued', 'Valid until'], rows: certs.map(c => [c.type, c.status, c.reference, P.dmy(c.issue), P.dmy(c.expiry)]), none: 'No certificate is recorded.' }]);
       S.push(['Tools held', { heads: ['Loan', 'Item', 'Quantity', 'Issued', 'Due'], rows: open.map(l => [l.loanId, item(l.itemId), C.held(l), when(l.issued), P.dmy(l.due)]), none: 'No tool is held.' }]);
+      S.push(['At the Gate, latest 10', { heads: ['Entry', 'In', 'Out', 'Warning'], rows: moves.slice(0, 10).map(m => [m.movementId, when(m.timeIn), m.timeOut ? when(m.timeOut) : m.status === 'Inside' ? 'Inside' : 'Not marked', m.warning]), none: 'No check-in on this device. It keeps the last 30 days.' }]);
     } else if (x.table === 'Contractors') {
-      const wo = all('Work_Orders', 'contractorId', r.contractorId), staff = all('Employees', 'contractorId', r.contractorId).filter(e => e.status === 'Active');
-      figures = [['Status', r.status], ['Active workers', num(staff.length) + (r.headcountLimit ? ' of ' + r.headcountLimit : '')], ['Labour licence', P.dmy(r.licenceExpiry) || 'No date'], ['Insurance', P.dmy(r.insuranceExpiry) || 'No date']];
+      const wo = all('Work_Orders', 'contractorId', r.contractorId), staff = all('Employees', 'contractorId', r.contractorId).filter(e => e.status === 'Active'), ids = new Set(all('Employees', 'contractorId', r.contractorId).map(e => e.empId));
+      figures = [['Status', r.status], ['Active workers', num(staff.length) + (r.headcountLimit ? ' of ' + r.headcountLimit : '')], ['Labour licence', P.dmy(r.licenceExpiry) || 'No date'], ['Insurance', P.dmy(r.insuranceExpiry) || 'No date'], ['Inside now', num(live('Worker_Movements').filter(m => m.status === 'Inside' && ids.has(m.empId)).length)]];
       S.push(['Contractor', pairs('Contractors', r, ['contractorId', 'agency', 'contact', 'gstin', 'licenceNo', 'licenceExpiry', 'pfCode', 'esicCode', 'insuranceExpiry', 'headcountLimit'])]);
       S.push(['Work orders', { heads: ['Number', 'Scope', 'Start', 'End', 'Value', 'Status'], rows: wo.map(w => [w.number, w.scope, P.dmy(w.start), P.dmy(w.end), num(w.value), w.status]), none: 'No work order is recorded.' }]);
       S.push(['Active workers', { heads: ['ID', 'Name', 'Trade'], rows: staff.map(e => [e.empId, e.name, e.trade]), none: 'No active worker.' }]);
@@ -75,7 +79,7 @@
       S.push(['Items', { heads: ['No', 'Description', 'Quantity', 'Unit', 'Received back'], rows: items.map(i => [i.line, i.description, i.qty, i.unit, i.receivedBack || 0]), none: 'No item.' }]);
       S.push(['Returns at the Gate', { heads: ['Entry', 'Date', 'Item', 'Quantity'], rows: back.map(m => [m.ref, P.dmy(m.date), m.description, num(m.qty) + ' ' + m.unit]), none: 'Nothing has come back yet.' }]);
     } else if (x.table === 'Vault') {
-      const mine = live('Vault_Documents').filter(d => d.department === r.department), f = D.VAULTS[r.department].folders, due = mine.filter(d => d.expiry && days(d.expiry) <= 30).length;
+      const mine = live('Vault_Documents').filter(d => d.department === r.department), f = D.VAULTS[r.department].folders, due = C.watchList(live).filter(d => d.table === 'Vault_Documents' && d.rec.department === r.department).length;
       figures = [['Documents', num(mine.length)], ['Expired or due in 30 days', num(due)], ['Folders', num(Object.keys(f).length)], ['Who can open it', r.department === 'admin' ? 'Admin' : D.LABEL[r.department] + ' and Admin']];
       S.push(['Folders', { heads: ['Folder', 'Documents'], rows: Object.entries(f).map(([k, n]) => [n.slice(3).replace(/_/g, ' '), mine.filter(d => d.folder === k).length]) }]);
       S.push(['Latest documents', { heads: ['Number', 'Title', 'Category', 'Valid until'], rows: mine.sort((a, b) => String(b.createdAt || 'z').localeCompare(String(a.createdAt || 'z'))).slice(0, 20).map(d => [d.documentId, d.title, d.category, P.dmy(d.expiry)]), none: 'No document yet.' }]);

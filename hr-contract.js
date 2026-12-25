@@ -15,10 +15,9 @@
   // ---------------------------------------------------------------- Dates and limits that need attention
   const word = d => d < 0 ? 'Expired' : d <= 7 ? 'Within 7 days' : d <= 15 ? 'Within 15 days' : 'Within 30 days';
   H.contractDates = function () {
-    const out = [], add = (date, title, id, what, go) => { if (date && days(date) <= 30) out.push({ days: days(date), date: date, title: title, id: id, what: what, open: () => S.run(go) }); };
-    live('Contractors').forEach(c => { if (c.status === 'Ended') return; add(c.licenceExpiry, c.agency, c.contractorId, 'Labour licence', 'contract:contractors'); add(c.insuranceExpiry, c.agency, c.contractorId, 'Insurance', 'contract:contractors'); });
-    live('Work_Orders').forEach(o => { if (o.status === 'Active') add(o.end, H.agency(o.contractorId), o.workOrderId, 'Work order ' + o.number + ' ends', 'contract:orders'); });
-    return out;
+    return C.watchList(live).filter(x => x.table === 'Contractors' || x.table === 'Work_Orders').map(x => x.table === 'Contractors'
+      ? { days: x.days, date: x.date, title: x.rec.agency, id: x.id, what: x.field === 'licenceExpiry' ? 'Labour licence' : 'Insurance', open: () => S.run('contract:contractors') }
+      : { days: x.days, date: x.date, title: H.agency(x.rec.contractorId), id: x.id, what: 'Work order ' + x.rec.number + ' ends', open: () => S.run('contract:orders') });
   };
   function limits() {
     const out = [];

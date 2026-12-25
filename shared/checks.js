@@ -186,6 +186,51 @@
     return out;
   }
 
+  // ---- Dates that run out. One rule for the Expiry Radar, the morning e-mail, the Dossier and the department alerts.
+  const DATE_GROUPS = [['expired', 'Expired or overdue', -1e9, -1], ['7', 'Within 7 days', 0, 7], ['15', 'Within 15 days', 8, 15], ['30', 'Within 30 days', 16, 30]];
+  const WORKER_CERTIFICATES = ['Police', 'Medical', 'Safety', 'Trade'], MEASURING = 'Measuring & Testing Instruments';
+  const WATCHED_KINDS = WORKER_CERTIFICATES.map(function (t) { return t + ' of a worker'; }).concat('Calibration', D.EXPIRY.slice(1).map(function (x) { return x.kind; }));
+  /** Has this record a date that is still watched, however old the record is? */
+  function isWatched(table, rec) { return D.EXPIRY.some(function (x) { return x.table === table && !!rec[x.date] && x.open.indexOf(rec.status) !== -1; }); }
+  /**
+   * Every watched date that has passed or comes within 30 days, the most urgent first. read(table) gives the records that the reader has.
+   * A worker who left, a contractor that ended and an item without a certificate duty are not watched. The file of a certificate is not listed
+   * beside the certificate itself, and an older file not beside the renewed one.
+   */
+  function watchList(read) {
+    const got = {}, rows = function (t) { return got[t] || (got[t] = read(t)); };
+    const today = Date.parse(todayIndia()), out = [], gone = ['Exited', 'Ended', 'Cancelled'];
+    const index = function (table, key) { const m = {}; rows(table).forEach(function (r) { if (r[key]) m[r[key]] = r; m['@' + r.recordId] = r; }); return m; };
+    const workers = index('Employees', 'empId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
+    const same = function (d) { return [d.department, d.reference, d.category, d.title].join('|'); };
+    rows('Compliance').forEach(function (c) { const k = c.empId + '|' + c.type; if (c.expiry && (c.status === 'Pending' || c.status === 'Verified') && !(certificate[k] > c.expiry)) certificate[k] = c.expiry; });
+    rows('Vault_Documents').forEach(function (d) { if (d.status === 'Active' && d.expiry && !(newest[same(d)] > d.expiry)) newest[same(d)] = d.expiry; });
+    const type = {}; type[D.WORKER_FILES.police] = 'Police'; type[D.WORKER_FILES.medical] = 'Medical'; type[D.WORKER_FILES.cert] = 'Trade';
+    const left = function (r) { return !!r && gone.indexOf(r.status) !== -1; };
+    const counts = {
+      Compliance: function (c) { return !!workers[c.empId] && !left(workers[c.empId]); },
+      Work_Orders: function (o) { return !left(contractors[o.contractorId]); },
+      Tools: function (t) { return t.certRequired === true; },
+      Challans: function (c) { return c.type === 'Returnable'; },
+      Vault_Documents: function (d) {
+        const w = workers[d.reference], con = contractors[d.reference], t = tools[d.reference];
+        if (left(w) || left(con) || newest[same(d)] > d.expiry) return false;
+        const own = w ? certificate[d.reference + '|' + type[d.category]] : con ? { 'Labour licence': con.licenceExpiry, 'Insurance policy': con.insuranceExpiry }[d.category] : t && t.certRequired && (d.category === 'TPI certificate' || d.category === 'Calibration') ? t.certDueDate : '';
+        return !own || own < d.expiry;
+      }
+    };
+    D.EXPIRY.forEach(function (x) {
+      rows(x.table).forEach(function (r) {
+        if (!r[x.date] || x.open.indexOf(r.status) === -1 || (counts[x.table] && !counts[x.table](r))) return;
+        const days = Math.round((Date.parse(r[x.date]) - today) / 86400000);
+        if (days > 30) return;
+        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, r[l]]; }), date: r[x.date], days: days,
+          kind: x.table === 'Compliance' ? r.type + ' of a worker' : x.table === 'Tools' && r.category === MEASURING ? 'Calibration' : x.kind });
+      });
+    });
+    return out.sort(function (a, b) { return a.days - b.days; });
+  }
+
   function mask(value) {
     const s = String(value || '');
     return s ? '\u2022\u2022\u2022\u2022' + (s.length > 4 ? s.slice(-4) : '') : '';
@@ -197,7 +242,7 @@
     return '';
   }
 
-  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings };
+  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);
