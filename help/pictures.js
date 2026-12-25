@@ -222,6 +222,11 @@ self.BALSONS_PICTURES = {
    "items": [
     { "file": "store-items-1.webp", "w": 1228, "h": 610 }
    ],
+   "photos": [
+    { "file": "store-photos-1.webp", "w": 1048, "h": 849 },
+    { "file": "store-photos-2.webp", "w": 636, "h": 680 },
+    { "file": "store-photos-3.webp", "w": 1048, "h": 397 }
+   ],
    "tbd": [
     { "file": "store-tbd-1.webp", "w": 1028, "h": 370 },
     { "file": "store-tbd-2.webp", "w": 1048, "h": 216 }
@@ -231,7 +236,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-labels-2.webp", "w": 916, "h": 423 }
    ],
    "issue": [
-    { "file": "store-issue-1.webp", "w": 1048, "h": 977 }
+    { "file": "store-issue-1.webp", "w": 1048, "h": 1039 }
    ],
    "kits": [
     { "file": "store-kits-1.webp", "w": 1048, "h": 962 }

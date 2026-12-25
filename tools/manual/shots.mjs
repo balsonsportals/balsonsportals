@@ -92,6 +92,7 @@ export const SHOTS = {
   store: {
     home: [{ at: 'home', mark: [[1, '#h-do'], [2, '#h-tiles'], [3, '#h-due']] }],
     items: [{ at: 'items', do: async p => { await p.click('[data-look=table]'); await p.fill('#i-find', 'spanner'); await p.locator('#i-list [type=checkbox]').first().check(); }, mark: [[1, ...F('i-find', 'i-state'), '#i-cats'], [2, '[data-look=table]'], [2, '#i-list tr[data-i] [data-k] >> nth=0'], [3, '#i-list tr[data-i] button:has-text("Edit")'], [4, '#i-add'], [5, '#i-keep'], [6, '#i-lab', '#i-more']], wide: 1240 }],
+    photos: [{ at: 'items', do: async p => { await p.click('[data-look=cards]'); await p.fill('#i-find', 'HF-0'); await p.waitForFunction(() => { const i = document.querySelector('.st-card .st-face img'); return i && i.naturalWidth; }); }, mark: [[1, '[data-look=cards]'], [1, '.st-card:has-text("HF-001") .st-face'], [3, '.st-card:has-text("HF-001") [data-do=open]'], [4, ...F('i-flag')]] }, { at: 'items', do: async p => { await p.click('[data-look=cards]'); await p.click('.st-card:has-text("HF-001") button.st-face'); await p.waitForFunction(() => { const i = document.querySelector('.st-large img'); return i && i.naturalWidth; }); await p.evaluate(() => document.querySelector('.bp-win p.bp-muted').remove()); }, mark: [[2, '.st-large', '.bp-win p >> nth=0']], box: WIN }, { at: 'item:HF-001', do: p => p.waitForFunction(() => { const i = document.querySelector('.st-one .st-face img'); return i && i.naturalWidth; }), mark: [[3, '#it-photo'], [3, '.st-one .st-face']] }],
     tbd: [{ at: 'home', mark: [[1, '#h-tiles [data-go="items:tbd"]']], box: '#h-tiles' }, { at: 'items:tbd', do: async p => { await p.click('[data-look=table]'); await p.locator('#i-list tr:has-text("HF-010") [title="Change In store"]').click(); await p.fill('#c-qty', '6'); }, mark: [[3, '#i-list .bp-editing']], low: 60 }],
     labels: [{ at: 'items', do: async p => { await p.click('[data-look=table]'); await p.locator('#i-list [type=checkbox]').nth(0).check(); await p.locator('#i-list [type=checkbox]').nth(1).check(); }, mark: [[1, '#i-list [type=checkbox] >> nth=0', '#i-list [type=checkbox] >> nth=1'], [2, '#i-lab']] }, { at: 'items', do: async p => { await p.click('[data-cat="Lifting & Rigging Equipment"]'); await p.click('#i-lab'); await paper(p); }, mark: [[3, '.bp-paper']], box: WIN }],
     issue: [{ at: 'issue', do: async p => { await p.fill('#is-item', 'HF-001'); await p.fill('#is-emp', FITTER); await p.fill('#is-qty', '1'); await p.fill('#is-due', day(7)); await p.fill('#is-site', 'Bay 1'); await pen('#is-pad')(p); }, mark: [[2, '#qs'], [2, ...F('is-item')], [2, ...F('is-emp')], [3, ...F('is-qty')], [3, ...F('is-due')], [3, ...F('is-site')], [4, '#is-pad'], [5, '#is-go']] }],
@@ -111,6 +112,13 @@ export const SHOTS = {
     data: [{ at: 'data', mark: [[2, '#d2'], [3, '#d1'], [4, '#d3']] }]
   }
 };
+
+/** The invented items have names of their own, so one of them is given its typical picture here. Only a picture in the public domain is used, because the manual is passed on without the page that names the maker. The line with the maker's name is left out, because the pictures hold invented names only. */
+const PHOTOS = (() => {
+  const root = {}; new Function('self', readFileSync(join(HOME, 'photos', 'photos.js'), 'utf8'))(root); const { kinds } = root.BALSONS_PHOTOS, kind = 'ring-wrench-offset';
+  if (!/CC0|Public domain/.test(kinds[kind][2])) throw new Error('Choose a picture in the public domain for the manual.');
+  return 'self.BALSONS_PHOTOS = ' + JSON.stringify({ kinds: { [kind]: kinds[kind] }, items: { [require('../../store-photos.js').mark('Ring spanner 24 mm')]: kind } }) + ';';
+})();
 
 const MARGIN = 18;
 /** Draws the boxes and numbers on the photographed page, cuts it and answers a WebP picture. It happens outside of the portal, so nothing in the page moves. */
@@ -133,7 +141,8 @@ async function boxOf(p, sel) { const l = p.locator(sel), n = await l.count(); fo
 const union = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.width)) - x, h: Math.max(...list.map(b => b.y + b.height)) - y }; };
 
 async function take(world, seat, topic, i, shot) {
-  const who = shot.seat || seat, phone = shot.form || who === 'gate', d = await W.device(world.browser, world.g, world.base + (shot.form ? 'hr-register.html?lang=en' : PAGE[who]), { viewport: phone ? { width: 400, height: shot.form ? 4600 : 2600 } : { width: shot.wide || 1060, height: 1700 }, deviceScaleFactor: 2, locale: 'en-IN', timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' }), p = await d.page(), warn = m => { world.problems.push(`${seat}:${topic} ${i + 1}: ${m}`); };
+  const who = shot.seat || seat, phone = shot.form || who === 'gate', d = await W.device(world.browser, world.g, world.base + (shot.form ? 'hr-register.html?lang=en' : PAGE[who]), { viewport: phone ? { width: 400, height: shot.form ? 4600 : 2600 } : { width: shot.wide || 1060, height: 1700 }, deviceScaleFactor: 2, locale: 'en-IN', timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' }); await d.ctx.route('**/photos/photos.js', r => r.fulfill({ contentType: 'text/javascript', body: PHOTOS }));
+  const p = await d.page(), warn = m => { world.problems.push(`${seat}:${topic} ${i + 1}: ${m}`); };
   p.setDefaultTimeout(6000);
   try {
     if (shot.form) await p.waitForSelector('#name');
