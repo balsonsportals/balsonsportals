@@ -20,14 +20,18 @@ test('R-NF-06 the databases hold 1,000 workers, 2,000 items, 50,000 gate entries
 test('R-NF-03, R-NF-06 a new device loads in few requests, and search in 1,000 workers or 2,000 items answers in half a second', async () => {
   const site = await W.serve(), browser = await W.startBrowser();
   try {
-    await Promise.all([['hr', 'hr.html', ['monthly'], 20], ['store', 'store.html', ['items'], 25], ['admin', 'index.html', ['hr', 'store'], 45], ['gate', 'gate.html', ['inward'], 35]].map(async ([seat, page, screens, most]) => {
+    const devices = await Promise.all([['hr', 'hr.html', ['monthly'], 20], ['store', 'store.html', ['items'], 25], ['admin', 'index.html', ['hr', 'store'], 45], ['gate', 'gate.html', ['inward'], 35]].map(async ([seat, page, screens, most]) => {
       const d = await W.device(browser, g, site.base + page, { viewport: { width: 360, height: 740 } }), p = await d.page(); p.setDefaultTimeout(60000); await W.signIn(p, g, seat); await W.open(p); await W.settled(p); assert.ok(d.sent <= most, `${seat}: ${d.sent} requests, at most ${most}`);
       const n = await p.evaluate(() => [window.BALSONS.records.list('Employees').length, window.BALSONS.records.list('Tools').length]); if (seat !== 'gate') assert.ok(n[0] >= SIZE.workers || seat === 'store'); if (seat === 'store') assert.ok(n[1] >= SIZE.items);
+      return [d, p, seat, screens];
+    }));
+    // One seat after the other, and the quickest of five rounds for each word: the time of the portal counts, not that of the other tests that run on the same machine. The slowest word decides.
+    for (const [d, p, seat, screens] of devices) {
       for (const v of screens) { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v); await p.waitForTimeout(300);
-        const ms = await p.evaluate(async () => { const all = []; for (const word of ['a', '77', 'type 77']) { const i = Array.from(document.querySelectorAll('main input[type=search], #main input[type=search]')).find(x => x.offsetParent), t = performance.now(); i.value = word; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0))); all.push(performance.now() - t); } return all.sort((a, b) => a - b)[1]; });
+        const ms = await p.evaluate(async () => { const best = {}; for (let round = 0; round < 5; round++) for (const word of ['a', '77', 'type 77']) { const i = Array.from(document.querySelectorAll('main input[type=search], #main input[type=search]')).find(x => x.offsetParent), t = performance.now(); i.value = word; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0))); best[word] = Math.min(best[word] || Infinity, performance.now() - t); } return Math.max(...Object.values(best)); });
         assert.ok(ms < 500, `${seat} ${v}: a search takes ${Math.round(ms)} ms`); }
       assert.deepEqual(d.errors, []); await d.ctx.close();
-    }));
+    }
   } finally { await browser.close(); site.server.close(); site.server.closeAllConnections(); }
 });
 });
