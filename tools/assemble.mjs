@@ -23,12 +23,12 @@ export function assemble(environment, out, gateway) {
   FOLDERS.filter(f => existsSync(join(HOME, f))).forEach(f => cpSync(join(HOME, f), join(out, f), { recursive: true }));
   const files = () => walk(out).map(f => relative(out, f).replace(/\\/g, '/')).filter(f => !NOT_STORED.includes(f)).sort(), stored = () => files().filter(f => !isHelp(f));
   if (existsSync(join(HOME, 'help', 'pictures.js'))) writeFileSync(join(out, 'help', MANUAL), manualHtml());
-  const mark = f => createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 10);
+  const mark = f => createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 10); const marks = list => JSON.stringify(Object.fromEntries(list.map(f => [f, mark(f)])), null, 1);
   const hash = createHash('sha256').update(environment + address);
   files().filter(f => f !== 'config.js').concat('sw.js').forEach(f => hash.update(f).update(readFileSync(join(out, f))));
   const version = '2027.12.' + hash.digest('hex').slice(0, 8);
   writeFileSync(join(out, 'config.js'), `self.BALSONS_CONFIG = ${JSON.stringify({ environment, gateway: address, version })};\n`);
-  const sw = readFileSync(join(out, 'sw.js'), 'utf8').replace('__VERSION__', version).replace("['__FILES__']", JSON.stringify(stored(), null, 1)).replace("{ '__HELP__': '' }", JSON.stringify(Object.fromEntries(files().filter(isHelp).map(f => [f, mark(f)])), null, 1));
+  const sw = readFileSync(join(out, 'sw.js'), 'utf8').replace('__VERSION__', version).replace("{ '__FILES__': '' }", marks(stored())).replace("{ '__HELP__': '' }", marks(files().filter(isHelp)));
   writeFileSync(join(out, 'sw.js'), sw);
   return { version, files: stored(), help: files().filter(isHelp) };
 }
