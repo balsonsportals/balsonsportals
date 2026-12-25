@@ -165,7 +165,6 @@ ${back}
   function challan(c, items) {
     const L = letterhead(), isRet = c.type !== 'Non-Returnable', sender = c.sender || L.from, receiver = c.receiver || L.to;
     const lines = items.filter(i => i.status !== 'Cancelled').sort((a, b) => (a.line || 99) - (b.line || 99)), lineCount = lines.length, totals = unitTotals(lines);
-    const office = (L.challan && L.challan.address) || L.address;
     const rows = lines.map((it, i) => `<tr>
 <td style="text-align:center;font-weight:700;width:12mm;">${String(i + 1).padStart(2, '0')}</td>
 <td>${esc(it.description)}</td>
@@ -179,7 +178,7 @@ ${back}
 <img src="icons/logo.png" style="height:44px;width:auto;display:block;" alt="BALSONS" />
 </div>
 <div style="text-align:right;font-size:9px;line-height:1.42;color:#1f2937;">
-<div><strong>Reg. Off:</strong> ${office.map(esc).join('</div>\n<div>')}</div>
+<div><strong>Reg. Off:</strong> ${L.address.map(esc).join('</div>\n<div>')}</div>
 <div><strong>Ph:</strong> ${esc(L.phones)}</div>
 <div><strong>Email :</strong> ${esc(L.email)}</div>
 <div><strong>Website:</strong> ${esc(L.website)}</div>
