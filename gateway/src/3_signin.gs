@@ -4,7 +4,11 @@
 const SESSION_HOURS = 12, WRONG_PINS = 5, LOCK_MINUTES = [1, 5, 15, 60];
 const OFFLINE_HOURS = { admin: 24, hr: 24, gate: 72, store: 72 };
 
-function seatRow_(seat) { return rows_('Seats').filter(function (s) { return s.seat === seat; })[0] || null; }
+/** There are four seats at most, so the end of the table is not asked for. */
+function seatRow_(seat) {
+  const cols = D.columns('Seats');
+  return sheet_('Seats').getRange(2, 1, D.DEPARTMENTS.length, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); }).filter(function (s) { return s.seat === seat; })[0] || null;
+}
 
 /** Salted SHA-256, combined with a secret that is not in the database. A copy of the sheet alone cannot be used to guess PINs. */
 function hashPin_(salt, pin) {

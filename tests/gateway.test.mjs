@@ -326,6 +326,31 @@ test('R-LK-04 a new record is saved without reading the long history, and an old
   assert.equal(g.table('Visitors').find(v => v.recordId === made.code).company, 'B'); assert.equal(g.table('Change_History_GATE').filter(h => h.recordId === next.code).length, 1);
 });
 
+test('A lone save asks Google everything before it writes, writes the settings once, and a change reads no long history', () => {
+  const g = readyGoogle(), [no1, no2] = g.as('gate', 'reserveNumbers', { series: 'VIS', count: 2 }).numbers, first = entry('Visitors', 'create', visitor({ passNo: no1 })); saveOne(g, 'gate', first);
+  for (const e of [entry('Visitors', 'create', visitor({ passNo: no2 })), entry('Visitors', 'update', { timeOut: new Date().toISOString(), status: 'Left' }, { recordId: first.code, base: 1 })]) {
+    const calls = []; g.onCall = (table, k) => calls.push(table + ' ' + k);
+    assert.equal(saveOne(g, 'gate', e).state, 'saved'); g.onCall = null;
+    const at = calls.findIndex(c => / setValues$/.test(c)), after = calls.slice(at);
+    assert.deepEqual(after.filter(c => !/ set\w+$/.test(c)), [], 'asked after the first writing');
+    assert.equal(calls.filter(c => c === 'settings setProperties').length, 1); assert.equal(calls[calls.length - 1], 'settings setProperties');
+    assert.ok(!calls.some(c => /^(Change_History|Clashing).* getValues$/.test(c)), calls.join());
+    assert.ok(calls.length <= 17, calls.length + ' calls: ' + calls.join());
+  }
+  assert.equal(g.as('admin', 'checkAudit').intact, true);
+});
+
+test('When Google fails at the very end of a save, the entry can be sent again, no device misses it, and the audit log stays whole', () => {
+  const g = readyGoogle(), e = entry('Visitors', 'create', visitor()), next = entry('Visitors', 'create', visitor()), start = g.as('gate', 'changes', { since: {}, epochs: {} });
+  const seen = r => r.rows.filter(x => x[0] === 'Visitors').map(x => x[1].recordId);
+  g.failFlush = true; assert.equal(g.as('gate', 'save', { entries: [e] }).ok, false);
+  assert.equal(saveOne(g, 'gate', e).state, 'already'); assert.equal(saveOne(g, 'gate', next).state, 'saved');
+  const got = seen(g.as('gate', 'changes', { since: start.since, epochs: start.epochs })); assert.ok(got.includes(e.code) && got.includes(next.code), got.join());
+  assert.equal(g.table('Visitors').filter(v => v.recordId === e.code).length, 1); assert.equal(g.as('admin', 'checkAudit').intact, true);
+  const log = g.sheet('admin', 'Audit_Log'), last = log.cells[log.getLastRow() - 1].slice(); last[0]++; log.cells[log.getLastRow()] = last;       // a row that somebody typed is not taken over
+  saveOne(g, 'gate', entry('Visitors', 'create', visitor())); assert.equal(g.as('admin', 'checkAudit').intact, false);
+});
+
 test('Several offline changes to one record follow each other without a clash, also after a lost reply', () => {
   const g = readyGoogle(), made = entry('Visitors', 'create', visitor());
   const change = (data, base) => entry('Visitors', 'update', data, { recordId: made.code, base });

@@ -47,7 +47,6 @@ function doPost(e) {
     if (!b || typeof b !== 'object') throw fail_('BAD_INPUT', 'The request could not be read.');
     const spec = Object.prototype.hasOwnProperty.call(ACTIONS, b.action) ? ACTIONS[b.action] : null;
     if (!spec) throw fail_('BAD_INPUT', 'Unknown request.');
-    upgrade_();
     const run = function () {
       let me = null;
       if (spec[0] !== 'public') {
@@ -57,7 +56,11 @@ function doPost(e) {
       }
       return Object.assign({ ok: true }, spec[1](b, me));
     };
-    const out = spec[2] ? withLock_(run) : run();
+    // A request that writes looks for old tables inside its lock, where the settings are read anyway.
+    const locked = function () { return withLock_(function () { return oldTables_() ? null : run(); }, b.action === 'save'); };
+    if (!spec[2]) upgrade_();
+    let out = spec[2] ? locked() : run();
+    if (!out) { upgrade_(); out = locked(); }
     return reply_(Object.assign(out, { time: Date.now() }));
   } catch (err) {
     if (err && err.code) return reply_(Object.assign({ ok: false, code: err.code, error: err.message, time: Date.now() }, err.extra));
@@ -259,11 +262,13 @@ function saveOne_(e, code, me, codes, chain) {
   if (['create', 'update', 'cancel'].indexOf(operation) === -1) throw fail_('BAD_INPUT', 'Unknown kind of change.');
 
   // Was this entry already handled? The history knows, and so does the record itself if the script stopped in between.
-  // A new record whose code stands nowhere in its table was not handled before: the long history is not read for it.
+  // The long history is not read for an entry that cannot have been handled: a new record whose code stands nowhere in its table,
+  // and a change of the version that the record still has, because every handled change raises the version.
   const recordId = operation === 'create' ? code : String(e.recordId || '');
   let rec = findRow_(table, 'recordId', recordId);
   if (!codes[db]) codes[db] = {};
-  if ((rec || operation !== 'create') && !codes[db][' read']) {
+  const fresh = operation === 'create' ? !rec : !!rec && rec.entryCode !== code && Number(e.base) === rec.version;
+  if (!fresh && !codes[db][' read']) {
     codes[db][' read'] = true;
     column_(D.HISTORY(db), 'entryCode').forEach(function (c, i) { codes[db][c] = i + 2; });
     column_(D.CLASHES(db), 'entryCode').forEach(function (c) { codes[db]['clash ' + c] = true; });

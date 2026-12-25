@@ -3,11 +3,12 @@
 // ===========================================================================
 const SYSTEM_ = { seat: 'system', username: '', operator: 'Setup', deviceId: '' };
 let PROPS_ = null, BOOKS_ = {}, SHEETS_ = {};                  // kept for one request only
+let HELD_ = null, ENDS_ = {};                                   // only while entries are saved, see withLock_
 
 function props_() { if (!PROPS_) PROPS_ = PropertiesService.getScriptProperties().getProperties(); return PROPS_; }
 function prop_(k) { return props_()[k] || ''; }
-function setProp_(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); props_()[k] = String(v); }
-function delProp_(k) { if (props_()[k] === undefined) return; PropertiesService.getScriptProperties().deleteProperty(k); delete props_()[k]; }
+function setProp_(k, v) { v = String(v); if (HELD_) HELD_[k] = v; else PropertiesService.getScriptProperties().setProperty(k, v); props_()[k] = v; }
+function delProp_(k) { if (HELD_) delete HELD_[k]; if (props_()[k] === undefined) return; PropertiesService.getScriptProperties().deleteProperty(k); delete props_()[k]; }
 function json_(k, fallback) { try { return prop_(k) ? JSON.parse(prop_(k)) : fallback; } catch (err) { return fallback; } }
 function setJson_(k, v) { setProp_(k, JSON.stringify(v)); }
 
@@ -26,15 +27,29 @@ function same_(a, b) {
 /** Plain text for the audit log and other server-side fields. */
 function text_(v, max) { return C.clean({ type: 's' }, v).slice(0, max || 300); }
 
-function withLock_(fn) {
+/**
+ * One request at a time writes. saving: entries are being saved, and every call to Google that is not needed is left out, because each costs a tenth of a second:
+ * the settings are written once at the end (HELD_), and the end of a table is asked for once, before the first writing (ENDS_). A question after a writing makes Google finish that writing first.
+ */
+function withLock_(fn, saving) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) throw fail_('BUSY', 'The server is busy. The entry stays on this device and is sent again shortly.');
   try {
     PROPS_ = null;                                              // another request may have changed them while this one waited
-    const out = fn();
-    SpreadsheetApp.flush();
-    return out;
-  } finally { lock.releaseLock(); }
+    HELD_ = saving ? {} : null; ENDS_ = {};
+    try { return fn(); }
+    finally { SpreadsheetApp.flush(); writeHeld_(); }             // in this order: when Google cannot write the rows, the change numbers and the audit log do not go on without them
+  } finally { HELD_ = null; ENDS_ = {}; lock.releaseLock(); }
+}
+/** The change numbers and the head of the audit log belong to rows that are written already. A short fault of Google must not lose them. */
+function writeHeld_() {
+  const held = HELD_;
+  HELD_ = null;
+  if (!held || !Object.keys(held).length) return;
+  for (let n = 1; ; n++) {
+    try { PropertiesService.getScriptProperties().setProperties(held); return; }
+    catch (err) { if (n === 3) throw err; Utilities.sleep(300 * n); }
+  }
 }
 
 function folder_(key) {
@@ -79,9 +94,14 @@ function fromCell_(col, v) {
   return String(v);
 }
 function isNumberCol_(c) { return c.type === 'n' || c.type === 'm' || c.type === 'q'; }
+/** The last used row of a table and the last row that the sheet has. */
+function end_(table) {
+  if (HELD_ && ENDS_[table]) return ENDS_[table];
+  const sh = sheet_(table), end = { last: sh.getLastRow(), most: 0 };
+  if (HELD_) ENDS_[table] = end;
+  return end;
+}
 function writeRange_(sh, row, cols, lines) {
-  const last = row + lines.length - 1;
-  if (last > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), Math.max(200, last - sh.getMaxRows()));
   const range = sh.getRange(row, 1, lines.length, cols.length);
   range.setNumberFormats(lines.map(function () { return cols.map(function (c) { return isNumberCol_(c) ? '0.###' : '@'; }); }));
   range.setValues(lines.map(function (l) { return l.map(function (v, i) { return toCell_(cols[i], v); }); }));
@@ -92,13 +112,13 @@ function toObject_(cols, line, row) {
   return rec;
 }
 function rows_(table) {
-  const sh = sheet_(table), cols = D.columns(table), last = sh.getLastRow();
+  const sh = sheet_(table), cols = D.columns(table), last = end_(table).last;
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); });
 }
 function rowAt_(table, row) { const cols = D.columns(table); return toObject_(cols, sheet_(table).getRange(row, 1, 1, cols.length).getValues()[0], row); }
 function column_(table, name) {
-  const sh = sheet_(table), last = sh.getLastRow(), cols = D.columns(table);
+  const sh = sheet_(table), last = end_(table).last, cols = D.columns(table);
   const at = cols.map(function (c) { return c.name; }).indexOf(name);
   if (last < 2) return [];
   return sh.getRange(2, at + 1, last - 1, 1).getValues().map(function (l) { return fromCell_(cols[at], l[0]); });
@@ -121,11 +141,15 @@ function rowsAt_(table, rows) {
 }
 /** The records whose value in one column fits. Only that column and the fitting rows are read, so that one month or one worker stays quick in a table of many years. */
 function rowsWhere_(table, name, fits) { const at = []; column_(table, name).forEach(function (v, i) { if (fits(v)) at.push(i + 2); }); return rowsAt_(table, at); }
+/** Everything that must be asked before rows are added to this table. */
+function ready_(table) { const end = end_(table); if (!end.most) end.most = sheet_(table).getMaxRows(); return end; }
 /** Adds rows at the end and returns the number of the first one. Asking the sheet for its last row after writing would cost a quarter of a second. */
 function append_(table, recs) {
   if (!recs.length) return 0;
-  const cols = D.columns(table), sh = sheet_(table), at = sh.getLastRow() + 1;
+  const cols = D.columns(table), sh = sheet_(table), end = ready_(table), at = end.last + 1, last = end.last + recs.length;
+  if (last > end.most) { const more = Math.max(200, last - end.most); sh.insertRowsAfter(end.most, more); end.most += more; }
   writeRange_(sh, at, cols, recs.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
+  end.last = last;
   return at;
 }
 function updateRow_(table, rec) {
@@ -199,6 +223,7 @@ function insert_(table, data, code, me, madeAt) {
 function store_(table, rec, changes, operation, code, me, reason, madeAt) {
   const db = D.TABLES[table].db, t = now_();
   Object.assign(rec, { recordId: rec.recordId || code, version: (rec.version || 0) + 1, rev: nextRev_(db), entryCode: code, createdAt: rec.createdAt || t, updatedAt: t, seat: me.seat, operator: me.operator });
+  if (HELD_) (rec._row ? [] : [table]).concat(D.HISTORY(db), 'Audit_Log').forEach(ready_);      // asked now, before the first writing
   if (rec._row) updateRow_(table, rec); else rec._row = append_(table, [rec]);
   history_(table, rec, changes, operation, code, me, reason, madeAt);
   return rec;
@@ -286,6 +311,12 @@ function audit_(me, action, record, detail, code, time) {
 function auditMany_(events) {
   if (!events.length) return;
   const head = json_('AUDIT_HEAD', { seq: 0, hash: 'START' });
+  // Rows that were written just before an interruption, when the head was not kept any more. Only a row with the right keyed hash is taken over.
+  if (HELD_) for (let row = head.seq + 2, last = end_('Audit_Log').last; row <= last; row++) {
+    const r = rowAt_('Audit_Log', row);
+    if (r.seq !== head.seq + 1 || r.previousHash !== head.hash || !same_(r.hash, auditHash_(r))) break;
+    head.seq = r.seq; head.hash = r.hash;
+  }
   const rows = events.map(function (e) {
     const r = { seq: head.seq + 1, time: e.time || now_(), seat: e.seat || '', username: e.username || '', operator: text_(e.operator, 80), action: text_(e.action, 40), record: text_(e.record, 120), detail: text_(e.detail, 900), entryCode: text_(e.entryCode, 80), previousHash: head.hash };
     r.hash = auditHash_(r);

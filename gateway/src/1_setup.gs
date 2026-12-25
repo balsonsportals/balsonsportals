@@ -283,11 +283,11 @@ function ensureDatabase_(db, made) {
   book.getSheets().forEach(function (s) { if (names.indexOf(s.getName()) === -1 && s.getLastRow() === 0) book.deleteSheet(s); });
   return names.length;
 }
+function oldTables_() { return prop_('SCHEMA') !== D.VERSION && D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); }); }
 /** After an update of this script the databases get their new tables and columns at the first request, before anything is read or written. */
 function upgrade_() {
-  if (prop_('SCHEMA') === D.VERSION || !D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); })) return;
-  withLock_(function () {
-    if (prop_('SCHEMA') === D.VERSION) return;
+  if (oldTables_()) withLock_(function () {
+    if (!oldTables_()) return;
     D.DEPARTMENTS.forEach(function (db) { ensureDatabase_(db, []); });
     SpreadsheetApp.flush();
     startingSettings_([]);
