@@ -49,9 +49,14 @@
     box.querySelectorAll('.bp-bad').forEach(m => { m.textContent = ''; }); box.querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
     Object.entries(fields || {}).forEach(([n, text], i) => { const el = box.querySelector('[name="' + n + '"]'); if (!el) return; el.setAttribute('aria-invalid', 'true'); const m = $(el.id + '-m'); if (m) m.textContent = text; if (!i) el.focus(); });
   }
-  /** Saves entries. If the gateway refuses one, nothing stays in the waiting list and the form that is still open shows why. */
+  /** How long an operator waits for the answer of Google (ms). People queue at the Gate, and its papers already have their numbers, so the Gate waits only a moment. */
+  const patience = () => B.session.me().seat === 'gate' ? 1200 : 8000;
+  /**
+   * Saves entries. If the gateway refuses one, nothing stays in the waiting list and the form that is still open shows why.
+   * After the time above the form is free again: the entry is safe on the device, goes on being sent, and a refusal is then shown as a message.
+   */
   async function send(list) {
-    const answers = await R.saveAll(list), bad = answers.find(a => a.state === 'refused');
+    const answers = await R.saveAll(list, patience()), bad = answers.find(a => a.state === 'refused');
     if (!bad) return answers;
     for (const a of answers.filter(a => a.state === 'refused' || (a.state === 'waiting' && answers[0].state === 'refused'))) await R.remove(a.code, true);
     throw X.fail('BAD_INPUT', bad.error + (answers.some(a => a.state === 'saved') ? ' The entries before it were saved.' : ''));

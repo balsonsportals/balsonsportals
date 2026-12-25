@@ -64,6 +64,14 @@ test('A heading changed by hand is reported and nothing is overwritten', () => {
   assert.match(g.run('setupFreshEnvironment()'), /FAIL \| 4. HR database.*Something else/);
 });
 
+test('An older version of the script goes on working after a newer one has added a column, and leaves that column alone', () => {
+  const g = readyGoogle(), sh = g.sheet('hr', 'Employees'), width = sh.cells[0].length, old = g.table('Employees').length;
+  sh.maxCols++; sh.cells[0].push('Column of a newer version'); sh.cells[1][width] = 'its value'; g.run("setProp_('SCHEMA', '2099.1')");      // as a newer version leaves the database
+  assert.equal(g.post({ action: 'ping' }).ok, true); assert.equal(g.run("prop_('SCHEMA')"), g.run('D.VERSION')); assert.equal(g.table('Employees').length, old);
+  const r = g.as('hr', 'save', { entries: [{ code: code(), table: 'Employees', operation: 'create', data: { category: 'Daily', name: 'After the return', trade: 'Rigger' }, at: new Date().toISOString() }] }); assert.equal(r.results[0].state, 'saved', r.results[0].error);
+  assert.equal(sh.cells[0][width], 'Column of a newer version'); assert.equal(sh.cells[1][width], 'its value'); assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
+});
+
 test('R-AC-02 the first run needs the one-time code and then closes', () => {
   const g = createGoogle();
   g.run('setupFreshEnvironment()');
@@ -162,7 +170,7 @@ test('R-OF-04 the key that opens waiting entries stays the same for a device, an
   assert.notEqual(thief.device.id, first.device.id);
 });
 
-test('R-AC-08 a session ends after 12 hours, at sign-out, when disabled, and at a new sign-in', () => {
+test('R-DP-04, R-AC-08 a session ends after 12 hours, at sign-out, when disabled, and at a new sign-in', () => {
   const g = readyGoogle();
   g.clock = 12 * 3600000 + 1000;
   assert.equal(g.as('gate', 'me').code, 'SIGN_IN_REQUIRED');
@@ -308,6 +316,16 @@ test('R-LK-03 a clash keeps both versions, and the owner chooses', () => {
   assert.equal(g.as('gate', 'clashes').clashes.length, 0);
 });
 
+test('R-LK-04 a new record is saved without reading the long history, and an older change behind it in the same request is still known', () => {
+  const g = readyGoogle(), made = entry('Visitors', 'create', visitor()), first = entry('Visitors', 'update', { company: 'A' }, { recordId: made.code, base: 1 }), second = entry('Visitors', 'update', { company: 'B' }, { recordId: made.code, base: 2 });
+  for (const e of [made, first, second]) assert.equal(saveOne(g, 'gate', e).state, 'saved');
+  g.run(`READ_ = []; const real = column_; column_ = function (t, n) { READ_.push(t); return real(t, n); };`);
+  const lone = saveOne(g, 'gate', entry('Visitors', 'create', visitor())); assert.equal(lone.state, 'saved'); assert.ok(!g.run('READ_.join()').includes('Change_History'), g.run('READ_.join()'));
+  const next = entry('Visitors', 'create', visitor()), r = g.as('gate', 'save', { entries: [next, first, next, second, made] }).results;
+  assert.deepEqual(r.map(x => x.state), ['saved', 'already', 'already', 'already', 'already']);
+  assert.equal(g.table('Visitors').find(v => v.recordId === made.code).company, 'B'); assert.equal(g.table('Change_History_GATE').filter(h => h.recordId === next.code).length, 1);
+});
+
 test('Several offline changes to one record follow each other without a clash, also after a lost reply', () => {
   const g = readyGoogle(), made = entry('Visitors', 'create', visitor());
   const change = (data, base) => entry('Visitors', 'update', data, { recordId: made.code, base });
@@ -319,7 +337,7 @@ test('Several offline changes to one record follow each other without a clash, a
   assert.deepEqual([v.company, v.purpose, v.version], ['C', 'B', 4]);
 });
 
-test('R-SH-05 numbers are never used twice, and a numbered record is cancelled with a reason', () => {
+test('NEW-21, R-SH-05 numbers are never used twice, and a numbered record is cancelled with a reason', () => {
   const g = readyGoogle(), a = saveOne(g, 'gate', entry('Visitors', 'create', visitor()));
   const cancel = reason => saveOne(g, 'gate', entry('Visitors', 'cancel', {}, { recordId: a.recordId, base: 1, reason }));
   assert.equal(cancel('').state, 'refused');
@@ -380,10 +398,10 @@ test('R-ST-02 TBD is kept as TBD and is never 0', () => {
 
 test('Changes arrive in pages, once each, and start again after a restore', () => {
   const g = readyGoogle();
-  for (let i = 0; i < 40; i++) g.as('gate', 'save', { entries: Array.from({ length: 25 }, () => entry('Visitors', 'create', visitor())) });
+  for (let i = 0; i < 84; i++) g.as('gate', 'save', { entries: Array.from({ length: 25 }, () => entry('Visitors', 'create', visitor())) });
   let since = {}, epochs = {}, seen = [], calls = 0, r;
   do { r = g.as('gate', 'changes', { since, epochs }); since = r.since; epochs = r.epochs; seen.push(...r.rows.filter(x => x[0] === 'Visitors').map(x => x[1].recordId)); calls++; } while (r.more && calls < 20);
-  assert.equal(seen.length, 1001); assert.equal(new Set(seen).size, 1001); assert.ok(calls >= 3);
+  assert.equal(seen.length, 2101); assert.equal(new Set(seen).size, 2101); assert.ok(calls >= 3);
   assert.equal(g.as('gate', 'changes', { since, epochs }).rows.length, 0);
   g.run('dailyBackup()');
   g.as('gate', 'save', { entries: [entry('Visitors', 'create', visitor())] });
@@ -393,7 +411,7 @@ test('Changes arrive in pages, once each, and start again after a restore', () =
   assert.deepEqual(after.reset, ['gate']); assert.ok(after.rows.length > 0);
 });
 
-test('R-CL-05 backup of all four databases with counts, restore of each one, and no number used again', () => {
+test('SHR-16, R-CL-05 backup of all four databases with counts, restore of each one, and no number used again', () => {
   const g = readyGoogle();
   saveOne(g, 'gate', entry('Visitors', 'create', visitor()));
   g.run('dailyBackup()');
@@ -426,7 +444,7 @@ test('R-CL-05 30 daily and 12 monthly copies are kept', () => {
   assert.deepEqual(kept.slice(30), ['2027-12-01', '2027-11-01', '2027-10-01', '2027-09-01', '2027-08-01', '2027-07-01', '2027-06-01', '2027-05-01', '2027-04-01', '2027-03-01', '2027-02-01', '2027-01-01'].filter(d => !days.slice(0, 30).includes(d)));
 });
 
-test('R-CL-06 one digest lists known dates in the right group, low stock, TBD and failed jobs', () => {
+test('SHR-15, R-CL-06 one digest lists known dates in the right group, low stock, TBD and failed jobs', () => {
   const g = readyGoogle();
   g.run('dailyDigest()');
   assert.equal(g.mails.length, 1); assert.equal(g.mails[0].to, OWNER);

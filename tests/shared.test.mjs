@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { scanText, outsideLinks, unknownFields, missingOffline, runAll } from '../tools/scan.mjs';
 import { buildGateway } from '../tools/build-gateway.mjs';
+import { problems, testFiles } from '../tools/coverage.mjs';
 const require = createRequire(import.meta.url);
 const D = require('../shared/dictionary.js'), C = require('../shared/checks.js'), QR = require('../shared/qr.js');
 
@@ -55,8 +56,12 @@ test('R-HO-02, R-HO-03 the release checks stop a deliberate fault of every kind'
   assert.deepEqual(unknownFields('x.js', "R.save('Visitors', 'create', { name: 1, host: 2 })"), []);
   assert.ok(missingOffline(['a.html'], () => '<script src="b.js"></script>').length);
 });
-test('The repository itself passes every release check', () => { assert.deepEqual(runAll(), []); });
+test('R-OF-02 The repository itself passes every release check', () => { assert.deepEqual(runAll(), []); });
 test('R-AC-03 the gateway file holds no PIN, ID or key', () => {
   const parts = buildGateway('LIVE', 'owner@example.com'); assert.deepEqual(parts.map(p => p.name), ['Code', 'Part2', 'Part3', 'Part4']);
   parts.forEach((p, i) => { assert.deepEqual(scanText('gateway.gs', p.text), []); assert.ok(p.text.length <= 95000, 'a phone can copy it in one go'); assert.ok(p.text.endsWith(`// END OF PART ${i + 1} OF 4\n`)); });
+});
+test('The feature check stops a release when a number has no test, does not exist, or no longer waits for a person', () => {
+  const files = testFiles(); assert.deepEqual(problems(files), []); const one = Object.fromEntries(Object.entries(files).map(([f, t]) => [f, t.replaceAll('GT-15', 'the list')])); assert.deepEqual(problems(one), ['GT-15 has no test']);
+  assert.deepEqual(problems({ ...files, 'x.test.mjs': "test('GT-99 something', () => {});\ntest('R-NF-01 timed', () => {});" }), ['GT-99 is in the name of a test, but not in the documents', 'R-NF-01 has a test now. Take it off the list of what is proven by hand']);
 });

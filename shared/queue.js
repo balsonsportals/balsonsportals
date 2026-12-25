@@ -4,8 +4,8 @@
   'use strict';
   const B = root.BALSONS, S = B.storage, X = B.session, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
   const BATCH = 25, EVERY = 30000;                                    // a change of another department is here within a minute
-  let tables = {}, waiting = [], unreadable = 0, busy = null, again = false, lastSync = 0, lastError = '';
-  const changed = () => X.emit('records');
+  let tables = {}, waiting = [], unreadable = 0, busy = null, again = false, lastSync = 0, lastError = '', index = {};
+  const changed = () => { index = {}; X.emit('records'); };
   const seat = () => X.me().seat;
 
   /** Reads the local copy into memory after the device is unlocked. */
@@ -18,12 +18,27 @@
     for (const q of queue.filter(x => x.seat === mine)) {
       try { waiting.push(Object.assign(await S.unseal(q.box), { n: q.n, code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '' })); } catch (e) { unreadable++; }
     }
+    await tidy();
     const kept = await S.get('since:' + mine) || {};
     lastSync = kept.at || 0; B.records.openTools = kept.openTools || {};
     changed();
   }
-  function put(table, rec) { (tables[table] = tables[table] || new Map()).set(rec.recordId, rec); }
-  function clear() { tables = {}; waiting = []; changed(); }
+  /** Old finished records leave the device again, by the rule that a new device is loaded with. The server keeps them. Otherwise a gate phone would grow by 50,000 entries a year. */
+  async function tidy() {
+    const mine = seat(), open = ['Open', 'Partially Returned', 'Inside'], used = new Set(waiting.map(q => q.recordId)), go = [];
+    const old = t => Array.from((tables[t] || new Map()).values()).filter(r => Date.parse(r.updatedAt) < X.now() - (D.TABLES[t].days + 7) * 86400000 && !open.includes(r.status) && !C.isWatched(t, r) && !used.has(r.recordId));
+    const drop = (t, list) => list.forEach(r => { tables[t].delete(r.recordId); go.push([mine, t, r.recordId]); }), by = (t, n) => new Set(Array.from((tables[t] || new Map()).values(), r => r[n]));
+    if (!Object.keys(tables).some(t => D.TABLES[t].days && old(t).length)) return;
+    ['Challans', 'Visitors', 'Vehicles', 'Worker_Movements', 'Attendance', 'Contract_Muster'].forEach(t => drop(t, old(t)));
+    const challans = by('Challans', 'ref'), decided = by('Gate_Acceptance', 'gateRef');
+    drop('Challan_Items', old('Challan_Items').filter(r => !challans.has(r.ref)));
+    ['Material_Inward', 'Material_Outward'].forEach(t => drop(t, old(t).filter(r => r.status === 'Cancelled' || (r.challan ? !challans.has(r.challan) : r.passId || decided.has(r.ref)))));
+    const left = new Set([...by('Material_Inward', 'ref'), ...by('Material_Outward', 'ref')]);
+    drop('Gate_Acceptance', old('Gate_Acceptance').filter(r => !left.has(r.gateRef)));
+    await S.tx('records', 'readwrite', s => { go.forEach(k => s.delete(k)); });
+  }
+  function put(table, rec) { index = {}; (tables[table] = tables[table] || new Map()).set(rec.recordId, rec); }
+  function clear() { tables = {}; waiting = []; watched.clear(); late.clear(); changed(); }
 
   /** Records as the person should see them: what the gateway confirmed, with the waiting changes on top, marked _waiting or _refused. */
   function list(table) {
@@ -38,7 +53,13 @@
   }
   /** The values that a new record starts with, for example the status Active. */
   const first = table => Object.fromEntries(D.TABLES[table].fields.filter(c => c.start !== undefined).map(c => [c.name, c.start]));
-  const find = (table, name, value) => list(table).find(r => r[name] === value) || null;
+  /** One record by the value of one field. A table is indexed once until something changes, because lists look up a name for every row. */
+  function find(table, name, value) {
+    const k = table + '.' + name;
+    if (!index[k]) { index[k] = new Map(); list(table).forEach(r => { const had = index[k].get(r[name]); if (!had || (had.status === 'Cancelled' && r.status !== 'Cancelled')) index[k].set(r[name], r); }); }
+    const r = index[k].get(value);
+    return r ? Object.assign({}, r) : null;
+  }
 
   /** Entries that a new record of this device must reach the gateway before, for example the worker before the medical record. */
   const parents = q => q.kind !== 'save' ? (/^@/.test((q.info || {}).reference || '') ? [q.info.reference.slice(1)] : []) : Object.entries(q.data || {}).filter(([k, v]) => typeof v === 'string' && v[0] === '@' && (D.field(q.table, k) || {}).link).map(e => e[1].slice(1));
@@ -46,18 +67,31 @@
   // ---- Adding entries
   const payload = q => { const p = Object.assign({}, q); ['n', 'code', 'kind', 'at', 'state', 'error'].forEach(k => delete p[k]); return p; };
   async function row(q) { return Object.assign({ seat: seat(), code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '', box: await S.seal(payload(q)) }, q.n ? { n: q.n } : {}); }
-  /** Keeps the entries on the device, all or none, and then sends them. */
-  async function add(list) {
+  /** What the operator is still waiting for: the codes of the entries, and what to do when the last one is settled. */
+  const watched = new Set(), late = new Set();
+  const isDone = code => { const q = waiting.find(x => x.code === code); return !q || q.state !== 'waiting'; };
+  const look = () => watched.forEach(w => { if (w.codes.every(isDone)) { watched.delete(w); w.done(); } });
+  /** Settled as soon as these entries have their answer. Files, log events and other entries that follow do not hold the operator up. */
+  const settledAll = list => new Promise(done => { watched.add({ codes: list.map(q => q.code), done: done }); look(); });
+  /**
+   * Keeps the entries on the device, all or none, and then sends them.
+   * most: after this time (ms) the answer is "waiting" with sending: true. The entry is safe, it goes on being sent, and a refusal is then reported by the event "refused".
+   */
+  async function add(list, most) {
     const at = new Date(X.now()).toISOString();
     list.forEach(q => Object.assign(q, { at: at, state: 'waiting', operator: X.me().operator }));
     const rows = await Promise.all(list.map(row)), keys = [];
     await S.tx('queue', 'readwrite', s => { rows.forEach((r, i) => { s.add(r).onsuccess = e => { keys[i] = e.target.result; }; }); });
     list.forEach((q, i) => { q.n = keys[i]; waiting.push(q); });
     changed();
-    await send();
+    let timer, tooSlow = false;
+    const ways = [send(), settledAll(list)];
+    if (most) ways.push(new Promise(r => { timer = setTimeout(() => { tooSlow = true; r(); }, most); }));
+    await Promise.race(ways); clearTimeout(timer);
     return list.map(q => {
       const still = waiting.find(x => x.code === q.code);
-      return still ? { state: still.state, code: q.code, error: still.error || lastError } : Object.assign({ code: q.code }, results.get(q.code) || { state: 'saved' });
+      if (still && still.state === 'waiting' && tooSlow) late.add(q.code);
+      return still ? { state: still.state, code: q.code, error: still.error || lastError, sending: still.state === 'waiting' && tooSlow && X.connected() && !lastError, key: q.table ? (q.data || {})[D.TABLES[q.table].key] || '' : '' } : Object.assign({ code: q.code }, results.get(q.code) || { state: 'saved' });
     });
   }
   const results = new Map();                                           // answers of this visit, for the screen that is waiting for one
@@ -68,7 +102,7 @@
    */
   const save = async (table, operation, data, more) => (await saveAll([[table, operation, data, more]]))[0];
   /** Several entries that belong together, for example a challan and its items. list: [table, operation, data, more] for each. */
-  async function saveAll(list) { return add(list.map(x => entry(...x))); }
+  async function saveAll(list, most) { return add(list.map(x => entry(...x)), most); }
   function entry(table, operation, data, more) {
     more = more || {};
     const now = operation === 'create' ? {} : B.records.list(table).find(r => r.recordId === more.recordId);
@@ -90,7 +124,7 @@
   function send() {
     if (busy) { again = true; return busy; }
     busy = (async () => {
-      do { again = false; await (navigator.locks ? navigator.locks.request(S.NAME + '-send', sendAll) : sendAll()); } while (again);
+      do { again = false; await (navigator.locks ? navigator.locks.request(S.NAME + '-send-' + seat(), sendAll) : sendAll()); } while (again);
     })().finally(() => { busy = null; changed(); });
     return busy;
   }
@@ -156,18 +190,20 @@
     also.forEach(([t, r]) => put(t, r));
     waiting = waiting.filter(x => x.code !== q.code);
     results.set(q.code, { state: a.state === 'already' ? 'saved' : a.state, key: a.key, record: a.record });
+    late.delete(q.code); look();
     if (a.state === 'clash') X.emit('clash', a);
     changed();
   }
   async function refused(q, error) {
-    Object.assign(q, { state: 'refused', error: error });
+    Object.assign(q, { state: 'refused', error: error }); index = {};
     const r = await row(q);
     await S.tx('queue', 'readwrite', s => { s.put(r); });
+    look(); if (late.delete(q.code)) X.emit('refused', q);
     changed();
   }
   async function tryAgain(code) {
     const q = waiting.find(x => x.code === code);
-    Object.assign(q, { state: 'waiting', error: '' });
+    Object.assign(q, { state: 'waiting', error: '' }); index = {};
     const r = await row(q);
     await S.tx('queue', 'readwrite', s => { s.put(r); });
     await send();
@@ -210,7 +246,7 @@
         boxes.forEach(([t, id, box]) => recs.put({ table: t, box: box }, [mine, t, id]));
         kv.put(kept, 'since:' + mine);
       });
-      old.forEach(t => { delete tables[t]; });
+      old.forEach(t => { delete tables[t]; }); index = {};
       r.rows.forEach(([t, rec]) => put(t, rec));
     } while (r.more);
     lastSync = kept.at;
@@ -229,7 +265,7 @@
     if (!X.connected()) throw X.fail('OFFLINE', 'There is no connection. Nothing was changed on this device.');
     const mine = seat(), kept = await S.get('since:' + mine) || {}, old = tables;
     await S.set('since:' + mine, { since: {}, epochs: {}, at: kept.at });
-    tables = {};
+    tables = {}; index = {};
     if (await sync()) {                                               // a copy of a record that the gateway no longer sends is removed
       const keep = new Set(Object.entries(tables).flatMap(([t, m]) => Array.from(m.keys(), k => t + ' ' + k)));
       await S.tx('records', 'readwrite', s => { Object.entries(old).forEach(([t, m]) => m.forEach((v, k) => { if (!keep.has(t + ' ' + k)) s.delete([mine, t, k]); })); });

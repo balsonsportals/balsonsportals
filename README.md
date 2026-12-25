@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** Phase 6, links between the departments and work without internet (gateway 2027.8). All four seats have their own portal.
+**State:** Phase 7, full test and operator trial (gateway 2027.12). All four seats have their own portal.
 
 | Path | Contents |
 |---|---|
@@ -27,7 +27,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 
 ```
 npm ci
-npm run scan          # secrets, personal data, outside links, field names, offline files
+npm run scan          # secrets, personal data, outside links, field names, offline files, and a test for every feature number
 npm test              # gateway, shared parts and pages
 npm run site          # builds the TEST site in dist/
 node tools/build-gateway.mjs TEST owner@example.com gateway.local letterhead.json   # four files to paste

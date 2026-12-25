@@ -56,7 +56,7 @@
   async function fillUp() {
     if (filling || !isGate() || !X.connected() || navigator.onLine === false) return;
     filling = true;
-    try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now() - 45000; setTimeout(fillUp, 15000); } finally { filling = false; readiness(); }      // an answer that was lost is asked for again soon
+    try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now() - 45000; setTimeout(fillUp, 15000); } finally { filling = false; readiness(); if ($('d-nums')) numbers(); }      // an answer that was lost is asked for again soon
   }
   const noNumbers = async () => (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length);
   U.offlineNeeds.push(async () => isGate() && await noNumbers() ? 'The numbers for papers have not arrived yet.' : '');
@@ -72,10 +72,10 @@
 
   /** Marks a person or a vehicle out. One from an earlier day is closed without a time, because nobody knows when it left. */
   async function markOut(table, r, what) {
-    const old = stale(r), go = async () => U.outcome((await W.send([[table, 'update', old ? { status: 'Left' } : { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]))[0], 'The time out');
+    const old = stale(r), go = async () => U.outcome((await W.send([[table, 'update', old ? { status: 'Left' } : { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]))[0], what + ', time out');
     if (!old) return go();
     W.ask('Mark out ' + what, 'This entry is from ' + when(r.timeIn) + '. If ' + what + ' leaves only now, press "Leaves now". If the check-out was forgotten that day, close it without a time.', 'Close without a time', go, { noReason: true, calm: true });
-    $('w-no').insertAdjacentHTML('beforebegin', button('w-now', 'Leaves now')); S.act('w-now', async () => { const a = await W.send([[table, 'update', { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]); U.closeWindow(true); return U.outcome(a[0], 'The time out'); });
+    $('w-no').insertAdjacentHTML('beforebegin', button('w-now', 'Leaves now')); S.act('w-now', async () => { const a = await W.send([[table, 'update', { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]); U.closeWindow(true); return U.outcome(a[0], what + ', time out'); });
   }
 
   // ---------------------------------------------------------------- Photos

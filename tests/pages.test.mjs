@@ -16,7 +16,7 @@ const stored = p => p.evaluate(async () => { const B = window.BALSONS; const all
 
 // Each test has its own database and device, so four can run at the same time.
 describe('Pages', { concurrency: 4 }, () => {
-test('First run: setup code, own PIN, and then the device check passes', async () => {
+test('NEW-01, R-OF-02 First run: setup code, own PIN, and then the device check passes', async () => {
   const g = createGoogle(); g.run('setupFreshEnvironment()');
   const d = await device(g), p = await d.page();
   await p.waitForSelector('#in-code');
@@ -41,7 +41,7 @@ test('R-AC-11 a session made up in the browser opens nothing', async () => {
   await d.ctx.close();
 });
 
-test('A department changes its first PIN before it can enter', async () => {
+test('NEW-03 A department changes its first PIN before it can enter', async () => {
   const g = readyGoogle(); g.as('admin', 'saveSeat', { seat: 'store', pin: '739264' });
   const d = await device(g), p = await d.page();
   await signIn(p, g, 'store', '739264'); await p.waitForSelector('#in-old');
@@ -51,7 +51,7 @@ test('A department changes its first PIN before it can enter', async () => {
   await open(p); await d.ctx.close();
 });
 
-test('R-SH-03, R-OF-03 50 offline entries survive a restart and arrive once each, in order', async () => {
+test('SHR-03, R-SH-03, R-OF-03 50 offline entries survive a restart and arrive once each, in order', async () => {
   const g = readyGoogle(), d = await device(g);
   let p = await d.page();
   await signIn(p, g, 'gate'); await open(p);
@@ -93,7 +93,7 @@ test('R-OF-01 the page opens, scans and prints with internet switched off after 
   assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 
-test('R-AC-10 offline unlock: time limit, clock turned back, and 10 wrong PINs', async () => {
+test('NEW-05, R-AC-10 offline unlock: time limit, clock turned back, and 10 wrong PINs', async () => {
   const g = readyGoogle(), d = await device(g);
   let p = await d.page(); await signIn(p, g, 'gate'); await open(p); await p.waitForFunction(() => document.querySelector('#t0 .ok'), null, { timeout: 30000 });
   await d.net(false); await addVisitor(p, 'Kept entry'); await p.click('#bp-lock'); await p.waitForSelector('#in-pin');
@@ -133,7 +133,7 @@ test('R-OF-06, R-GT-07 nothing readable is left in the storage of the device', a
   await d.ctx.close();
 });
 
-test('R-AC-09 the page locks after the idle time, and what was typed stays for the same seat', async () => {
+test('SHR-01, R-AC-09 the page locks after the idle time, and what was typed stays for the same seat', async () => {
   const g = readyGoogle(), d = await device(g), p = await d.page();
   await signIn(p, g, 'gate'); await open(p); await p.fill('#v-name', 'Half typed');
   await p.evaluate(() => localStorage.setItem(window.BALSONS.storage.NAME + '-active', String(Date.now() - 16 * 60000)));
@@ -155,7 +155,7 @@ test('R-AC-08 a second device takes over the seat, and the first one still sends
   await one.ctx.close(); await two.ctx.close();
 });
 
-test('A refused entry stays on the device with its reason until a person decides', async () => {
+test('SHR-03, A refused entry stays on the device with its reason until a person decides', async () => {
   const g = readyGoogle(), d = await device(g), p = await d.page();
   await signIn(p, g, 'gate'); await open(p);
   g.run("OPEN_TABLES.splice(OPEN_TABLES.indexOf('Visitors'), 1)");

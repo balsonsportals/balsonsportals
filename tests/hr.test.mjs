@@ -91,7 +91,7 @@ test('R-HR-06 monthly payroll: worked out by the server, locked by Admin, paid, 
   assert.equal(audit(g, 'PAYROLL_REOPENED').length, 1);
 });
 
-test('R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {
+test('NEW-26, R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {
   const g = readyGoogle(); mark(g, month(ENGINEER, MONTH, { [workdays[0]]: { mark: '' } }));
   saved(cancel(g, 'admin', 'Rate_Table', g.table('Rate_Table').find(r => r.name === D.RATES.esicLimit).rateId)); bad(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }), /has not confirmed these rates.*ESIC, wage limit/); assert.equal(g.table('Pay_Lines').length, 0); assert.equal(g.table('Pay_Runs').length, 0);
   saved(one(g, 'admin', 'Rate_Table', 'create', { name: D.RATES.esicLimit, value: 21000, startDate: MONTH + '-02', source: 'Test', confirmedBy: 'Test', status: 'Confirmed' }));
@@ -143,6 +143,17 @@ test('R-CE-01 to R-CE-08 contractor, work order, man-days, bill, advance recover
   // a lump-sum bill above the value of the work order, and one that is returned
   const lump = fine(ask(g, 'makeBill', { workOrderId: wo, period: 'Final work', lumpSum: true })).bill; no(change(g, 'hr', 'Contract_Bills', lump, { status: 'Checked' }), /no line/); saved(one(g, 'hr', 'Bill_Lines', 'create', { billId: lump, trade: 'Dismantling', amount: 2000 })); saved(change(g, 'hr', 'Contract_Bills', lump, { status: 'Checked' })); assert.equal(decide(g, 'Contract_Bills', lump, 'approve').code, 'OVER_VALUE'); fine(decide(g, 'Contract_Bills', lump, 'return', 'Split it')); assert.equal(row(g, 'Contract_Bills', lump).note, 'Split it'); saved(change(g, 'hr', 'Contract_Bills', lump, { status: 'Draft' }));
   no(cancel(g, 'hr', 'Contractors', con), /1 active worker/); no(cancel(g, 'hr', 'Work_Orders', wo), /Close it instead/);
+});
+
+test('R-CE-06, R-CE-07 a bill for measured work of a contractor with an open advance: it starts at 0, follows the plan and keeps what HR typed', () => {
+  const g = readyGoogle(), wo = g.table('Work_Orders')[0], con = wo.contractorId, bill = b => row(g, 'Contract_Bills', b), sums = b => [bill(b).amount, bill(b).recovery, bill(b).net];
+  const line = (b, amount) => saved(one(g, 'hr', 'Bill_Lines', 'create', { billId: b, trade: 'Measured work', amount })).key, make = period => fine(ask(g, 'makeBill', { workOrderId: wo.workOrderId, period, lumpSum: true })).bill;
+  saved(one(g, 'hr', 'Contract_Advances', 'create', { contractorId: con, date: day(-3), amount: 3000, recoveryPlan: '1000' }));
+  const a = make('Stage one'); assert.deepEqual(sums(a), [0, 0, 0]); saved(change(g, 'hr', 'Contract_Bills', a, { gstPercent: 0, tdsPercent: 0, retentionPercent: 0 }));
+  const first = line(a, 400); assert.deepEqual(sums(a), [400, 400, 0], 'never more than the bill'); const second = line(a, 1600); assert.deepEqual(sums(a), [2000, 1000, 1000], 'the plan');
+  saved(change(g, 'hr', 'Contract_Bills', a, { recovery: 500 })); line(a, 100); assert.deepEqual(sums(a), [2100, 500, 1600], 'what HR typed stays');
+  saved(cancel(g, 'hr', 'Bill_Lines', second)); assert.deepEqual(sums(a), [500, 500, 0]); saved(cancel(g, 'hr', 'Bill_Lines', first)); assert.deepEqual(sums(a), [100, 100, 0]);
+  saved(change(g, 'hr', 'Contract_Bills', a, { otherDeductions: 50 })); assert.deepEqual(sums(a), [100, 100, -50], 'a draft may be below 0 for a moment'); no(change(g, 'hr', 'Contract_Bills', a, { status: 'Checked' }), /deductions are more than the bill/); saved(change(g, 'hr', 'Contract_Bills', a, { recovery: 50 })); assert.deepEqual(sums(a), [100, 50, 0]);
 });
 
 test('R-HO-07 an agency that the Gate added is completed by HR', () => {

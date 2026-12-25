@@ -17,13 +17,13 @@
     return Object.entries(map).map(([u, n]) => n.toLocaleString('en-IN') + ' ' + u).join(' + ') || '0';
   }
   function words(num) {
-    num = Math.round(Math.max(0, Number(num) || 0));
-    if (!num) return 'Rupees Zero Only';
+    const all = Math.round(Math.max(0, Number(num) || 0) * 100), paise = all % 100; num = Math.floor(all / 100);
+    if (!all) return 'Rupees Zero Only';
     const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'], b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
     const two = n => n < 20 ? a[n] : b[Math.floor(n / 10)] + (n % 10 ? ' ' + a[n % 10] : ''), three = n => (n >= 100 ? a[Math.floor(n / 100)] + ' Hundred ' : '') + (n % 100 ? two(n % 100) : '');
     let out = '';
     [[10000000, 'Crore'], [100000, 'Lakh'], [1000, 'Thousand']].forEach(([k, w]) => { if (num >= k) { out += (Math.floor(num / k) > 99 ? three(Math.floor(num / k)) : two(Math.floor(num / k))) + ' ' + w + ' '; num %= k; } });
-    return 'Rupees ' + (out + three(num)).trim().replace(/\s+/g, ' ') + ' Only';
+    return 'Rupees ' + ((out + three(num)).trim().replace(/\s+/g, ' ') || 'Zero') + (paise ? ' and ' + two(paise) + ' Paise' : '') + ' Only';
   }
 
   /** What the QR code of the card holds: the public check page with the ID and the check code of the card. */
@@ -124,7 +124,7 @@ const crop = (pos) => `<span style="position:absolute;${pos};width:4mm;height:4m
 const html = `<div style="width:138mm;margin:5mm auto 7mm;page-break-inside:avoid;break-inside:avoid;font-family:Inter,Arial,sans-serif;">
 <div style="display:flex;justify-content:space-between;align-items:center;font-size:6pt;font-weight:700;color:#475569;margin-bottom:3mm;padding:0 2mm;">
 <span>&#9986; CUT ALONG OUTER DASHED LINE (LAMINATION POUCH SIZE)</span>
-<span>ID: <strong style="color:#003B47;font-family:'JetBrains Mono',monospace;">${esc(e.empId)}</strong></span>
+<span>ID: <strong style="color:#003B47;font-family:'JetBrains Mono',monospace;">${esc(e.empId)}</strong>, printed ${esc(when(B.session.now()))}</span>
 </div>
 <div style="position:relative;padding:3mm;border:0.45mm dashed #334155;background:#fff;box-sizing:border-box;">
 ${crop('top:-2.2mm;left:-2.2mm;border-top:0.5mm solid #000;border-left:0.5mm solid #000')}

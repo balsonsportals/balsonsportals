@@ -87,7 +87,7 @@ test('R-AD-02 what no longer matters is not listed: left workers, ended contract
   upload(g, 'admin', { department: 'admin', folder: 'policy', title: 'Site insurance', category: 'Other', reference: 'SITE', expiry: day(360) }); assert.ok(!watched().includes('Vault document ' + old)); assert.ok(watched().includes('Vault document ' + other), 'another document with the same reference stays');
 });
 
-test('R-HR-12, NEW-31 the exit hold counts tools, falls with each return, and opens at 0', () => {
+test('SHR-11, R-HR-12, NEW-31 the exit hold counts tools, falls with each return, and opens at 0', () => {
   const g = readyGoogle(), held = () => receive(g, 'hr').last.openTools[FITTER], w = () => row(g, 'Employees', 'empId', FITTER), leave = () => change(g, 'hr', 'Employees', w(), { status: 'Exited' });
   make(g, 'store', 'Tools', { itemId: 'HF-001', category: 'Hardware & Fasteners', name: 'Test wrench', uom: 'EA', qty: 10 }); const a = make(g, 'store', 'Loans', { itemId: 'HF-001', empId: FITTER, qty: 5 }).key, b = make(g, 'store', 'Loans', { itemId: 'SAMPLE-001', empId: FITTER, qty: 1 }).key;
   assert.equal(held(), 6); assert.match(leave().error, /Hold Exit: Sample Fitter still has 6 tools on loan/); const back = (loanId, qty) => make(g, 'store', 'Loan_Returns', { loanId, qty, condition: 'Good' });
