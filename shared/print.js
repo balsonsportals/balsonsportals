@@ -6,7 +6,7 @@
   const when = t => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
 
   /**
-   * html: the document, with every value already passed through esc(). page: a CSS page size such as "A4 portrait" or "62mm 96mm".
+   * html: the document, with every value already passed through esc(). page: a CSS page size such as "A4 portrait" or "100mm 50mm".
    * plain: true leaves out the reference line, for layouts that already show it, such as the ID card.
    */
   async function fill(f, html, o) {

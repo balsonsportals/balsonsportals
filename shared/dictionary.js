@@ -227,6 +227,7 @@
     pfWorker: 'Provident fund, worker %', pfPension: 'Provident fund, employer pension %', pfLimit: 'Provident fund, wage limit', edli: 'EDLI, employer %',
     esicWorker: 'ESIC, worker %', esicEmployer: 'ESIC, employer %', esicLimit: 'ESIC, wage limit',
     professionalTax: 'Professional tax, monthly', professionalTaxFrom: 'Professional tax, from gross pay of', paidHoliday: 'Daily workers, days paid for one paid holiday',
+    wageRule: 'Wages for PF and ESIC: 1 = Labour Codes, 0 = Basic + DA', dailyCover: 'Daily workers, PF and ESIC: 1 = yes, 0 = no',
     gst: 'GST on contractor bills %', tds: 'Tax deducted on contractor bills %'
   };
   /* Files kept for a worker. The words stand in the Category of the vault document. */
@@ -249,7 +250,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.12', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.16', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

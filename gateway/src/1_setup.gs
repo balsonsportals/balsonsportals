@@ -48,6 +48,7 @@ function setupFreshEnvironment() {
     step('5. Starting settings', function () { return startingSettings_(made); });
     if (IS_TEST) step('5. Invented sample records (TEST only)', function () { return sampleRecords_(made); });
     step('5. Check codes of the ID cards', function () { return cardCodes_() + ' added'; });
+    step('5. First numbers', function () { return firstNumbers_(made); });
     step('5. Version of the databases', function () { setProp_('SCHEMA', D.VERSION); return D.VERSION; });
     step('6. Daily jobs', function () {
       dailyJob_('dailyBackup', 1, made);
@@ -89,33 +90,23 @@ function resetAdminPin() {
 }
 
 /**
- * TEST only. Puts the newest backup of one database back in use, and compares every table with the counts noted when the backup was made.
- * It restores the Gate database unless the script property RESTORE_DB says admin, hr or store.
+ * Puts a backup of one database back in use, and compares every table with the counts noted when the backup was made.
+ * TEST: the newest one of the Gate database, unless the script property RESTORE_DB says admin, hr or store, and RESTORE_FILE names another backup.
+ * LIVE: only when the owner has named the database and the backup and typed the words of the day, see chosenBackup_.
  * The database that was in use is kept in the Databases folder under the name "Before restore".
  */
 function restoreOneBackup() {
   checkOwner_();
-  if (!IS_TEST) throw new Error('A restore into LIVE is not done with this function. Restore into TEST first and compare.');
   const db = prop_('RESTORE_DB') || 'gate';
   if (D.DEPARTMENTS.indexOf(db) === -1) throw new Error('RESTORE_DB must be admin, hr, gate or store.');
   const text = withLock_(function () {
-    const backup = backupsOf_(db)[0];
-    if (!backup) throw new Error('There is no backup of the ' + DB_NAME[db] + ' database yet. Run dailyBackup first.');
-    const noted = JSON.parse(backup.getDescription() || '{}');
+    const backup = chosenBackup_(db);
     const keep = db === 'admin' ? rows_('Counters') : [];
     const old = DriveApp.getFileById(prop_('DB_' + db));
     const copy = backup.makeCopy('BALSONS v2027 ' + DB_NAME[db] + ' DB' + TAG, folder_('databases'));
     const book = SpreadsheetApp.openById(copy.getId());
-    const lines = [];
-    let good = true;
-    tablesOf_(db).forEach(function (t) {
-      const sh = book.getSheetByName(t);
-      const n = sh ? sh.getLastRow() - 1 : -1;
-      const ok = noted.counts && n === noted.counts[t];
-      if (!ok) good = false;
-      lines.push((ok ? 'PASS' : 'FAIL') + ' | ' + t + ' | in the backup ' + (noted.counts ? noted.counts[t] : '?') + ', restored ' + n);
-    });
-    if (!good) { copy.setTrashed(true); return 'RESTORE STOPPED. The database in use was not changed.\n' + lines.join('\n'); }
+    const x = compareBackup_(db, backup, book), lines = x.lines;
+    if (!x.good) { copy.setTrashed(true); return 'RESTORE STOPPED. The database in use was not changed.\n' + lines.join('\n'); }
     tablesOf_(db).forEach(function (t) { ensureTable_(book, t); });      // a backup of an older version gets the newer columns
     old.setName('Before restore ' + indiaTime_() + ' ' + DB_NAME[db]);
     setProp_('DB_' + db, copy.getId());
@@ -130,6 +121,7 @@ function restoreOneBackup() {
       const end = sheet_('Audit_Log').getLastRow(), last = end > 1 ? rowAt_('Audit_Log', end) : null;
       setJson_('AUDIT_HEAD', last ? { seq: last.seq, hash: last.hash } : { seq: 0, hash: 'START' });
       D.DEPARTMENTS.forEach(function (s) { delProp_('SESSION_' + s); });
+      delProp_('SEATS');
     }
     audit_({ seat: 'system', operator: 'Google account owner' }, 'BACKUP_RESTORED', DB_NAME[db], backup.getName());
     return 'RESTORED: ' + backup.getName() + '\n' + lines.join('\n') + '\nRESULT: EVERY TABLE MATCHES THE BACKUP';
@@ -145,7 +137,10 @@ function dailyBackup() {
   try { job_('Old registrations', eraseOld_); } catch (err) { /* noted as a failed job; the backup is made all the same */ }
   return job_('Backup', backupAll_);
 }
-function dailyDigest() { return job_('Digest', digest_); }
+function dailyDigest() {
+  try { job_('Daily check', dailyCheck_); } catch (err) { /* noted as a failed job, which stands in the digest */ }
+  return job_('Digest', digest_);
+}
 
 function job_(name, fn) {
   try {
@@ -283,11 +278,11 @@ function ensureDatabase_(db, made) {
   book.getSheets().forEach(function (s) { if (names.indexOf(s.getName()) === -1 && s.getLastRow() === 0) book.deleteSheet(s); });
   return names.length;
 }
+function oldTables_() { return prop_('SCHEMA') !== D.VERSION && D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); }); }
 /** After an update of this script the databases get their new tables and columns at the first request, before anything is read or written. */
 function upgrade_() {
-  if (prop_('SCHEMA') === D.VERSION || !D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); })) return;
-  withLock_(function () {
-    if (prop_('SCHEMA') === D.VERSION) return;
+  if (oldTables_()) withLock_(function () {
+    if (!oldTables_()) return;
     D.DEPARTMENTS.forEach(function (db) { ensureDatabase_(db, []); });
     SpreadsheetApp.flush();
     startingSettings_([]);
@@ -360,7 +355,7 @@ function newSetupCode_() {
 }
 
 /** Figures for trying the payroll in TEST. LIVE starts with an empty rate table. */
-const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2 };
+const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2, wageRule: 0, dailyCover: 0 };
 /** A few invented records, so that TEST has something to show. LIVE never gets them. */
 function sampleRecords_(made) {
   const day = function (n) { return new Date(Date.parse(C.todayIndia() + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); };

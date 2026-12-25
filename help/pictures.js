@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.12",
+ "version": "2027.16",
  "files": {
   "common": {
    "signin": [
@@ -79,7 +79,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-rates-2.webp", "w": 636, "h": 518 }
    ],
    "vault": [
-    { "file": "admin-vault-1.webp", "w": 1048, "h": 407 }
+    { "file": "admin-vault-1.webp", "w": 1048, "h": 413 }
    ],
    "radar": [
     { "file": "admin-radar-1.webp", "w": 1048, "h": 476 }

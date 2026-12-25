@@ -50,6 +50,27 @@
     return n;
   }
 
+  // ---------------------------------------------------------------- Provident fund and ESIC
+  function partOf(earnings, start) { return earnings.reduce(function (n, x) { return n + (x[0].indexOf(start) === 0 ? x[1] : 0); }, 0); }
+  /**
+   * The shares of the worker and of BALSONS. The rate table says which pay counts.
+   * Rule 1, Labour Codes: Basic, DA and special allowance, and what house rent, conveyance, food allowance and overtime are above half of the whole pay. PF and ESIC use the same sum.
+   * Rule 0, as in the older portal: PF on Basic + DA, ESIC on the gross pay.
+   * x: { rule, plain, plus, rest, gross, pfCap } of this month. month, monthPlus, monthRest: the pay of a full month, which decides if ESIC applies. A daily worker has none, so the pay of this month decides.
+   */
+  function shares(R, x) {
+    const over = function (counted, rest) { return paise(counted + Math.max(0, rest - (counted + rest) / 2)); };
+    const pf = R.read('pfWorker'), pension = R.read('pfPension'), limit = R.read('pfLimit'), edli = R.read('edli'), esic = R.read('esicWorker'), esicOwn = R.read('esicEmployer'), esicLimit = R.read('esicLimit');
+    const wages = x.rule ? over(x.plain + x.plus, x.rest) : x.plain, limited = Math.min(wages, limit || 0), base = x.pfCap === false ? wages : limited, esicOn = x.rule ? wages : x.gross;
+    const covered = (x.month === undefined ? esicOn : x.rule ? over(x.monthPlus, x.monthRest) : x.month) <= esicLimit, up = function (p) { return Math.ceil(paise(esicOn * p / 100) - 1e-7); };
+    const epf = rupee(base * pf / 100), eps = Math.min(epf, rupee(limited * pension / 100));
+    return {
+      worker: [['Provident fund (' + pf + '% of ' + (x.rule || x.month === undefined ? 'wages' : 'Basic + DA') + ')', epf], covered ? ['ESIC (' + esic + '%)', up(esic)] : ['ESIC', 0]],
+      employer: [['Employer PF \u2013 pension (EPS ' + pension + '%)', eps], ['Employer PF \u2013 provident fund (EPF)', epf - eps], ['EDLI insurance (' + edli + '%)', rupee(limited * edli / 100)], covered ? ['Employer ESIC (' + esicOwn + '%)', up(esicOwn)] : ['Employer ESIC', 'Not applicable \u2013 wages above ' + Number(esicLimit).toLocaleString('en-IN')]],
+      basis: { limit: limit, covered: covered, basis: { rule: x.rule ? 1 : 0, wages: wages, base: base, limit: x.pfCap === false ? 0 : limit, esicLimit: esicLimit } }
+    };
+  }
+
   // ---------------------------------------------------------------- Monthly basis
   /** o: { rates, pfCap (provident fund on wages up to the limit only), other (deduction of this month) } */
   function monthly(w, month, marks, o) {
@@ -61,16 +82,14 @@
     overtime(w, d, earnings, hold);
     const gross = sum(earnings), full = num('basic') + num('da') + num('hra') + num('conveyance') + num('allowance');
 
-    const pf = R.read('pfWorker'), pension = R.read('pfPension'), limit = R.read('pfLimit'), edli = R.read('edli'), esic = R.read('esicWorker'), esicOwn = R.read('esicEmployer'), esicLimit = R.read('esicLimit'), pt = R.read('professionalTax'), ptFrom = pt === 0 ? 0 : R.read('professionalTaxFrom');
-    const wages = basic + da, limited = Math.min(wages, limit || 0), base = o.pfCap === false ? wages : limited, covered = full <= esicLimit, up = function (p) { return Math.ceil(paise(gross * p / 100) - 1e-7); };
-    const epf = rupee(base * pf / 100), eps = Math.min(epf, rupee(limited * pension / 100));
-    const deductions = [['Provident fund (' + pf + '% of Basic + DA)', epf], ['ESIC (' + esic + '%)', covered ? up(esic) : 0], ['Professional tax', pt && gross >= ptFrom ? pt : 0], ['Advance recovery', num('advance')], ['Income tax (TDS)', num('tds')]];
+    const allow = part('allowance'), rest = partOf(earnings, 'House rent allowance') + partOf(earnings, 'Conveyance') + partOf(earnings, 'Overtime');
+    const s = shares(R, { rule: R.read('wageRule'), plain: basic + da, plus: allow, rest: rest, gross: gross, pfCap: o.pfCap, month: full, monthPlus: num('basic') + num('da') + num('allowance'), monthRest: num('hra') + num('conveyance') });
+    const pt = R.read('professionalTax'), ptFrom = pt === 0 ? 0 : R.read('professionalTaxFrom');
+    const deductions = s.worker.concat([['Professional tax', pt && gross >= ptFrom ? pt : 0], ['Advance recovery', num('advance')], ['Income tax (TDS)', num('tds')]]);
     const more = paise(num('otherCut') + (o.other || 0)); if (more) deductions.push(['Canteen / mess & other', more]);
-    const employer = [['Employer PF \u2013 pension (EPS ' + pension + '%)', eps], ['Employer PF \u2013 provident fund (EPF)', epf - eps], ['EDLI insurance (' + edli + '%)', rupee(limited * edli / 100)], covered ? ['Employer ESIC (' + esicOwn + '%)', up(esicOwn)] : ['Employer ESIC', 'Not applicable \u2013 wages above ' + Number(esicLimit).toLocaleString('en-IN')]];
-    if (!covered) deductions[1] = ['ESIC', 0];
     const cut = sum(deductions), net = paise(gross - cut);
     if (net < 0) hold.push('The deductions are more than the earnings.');
-    return result(d, earnings, deductions, employer, gross, cut, net, hold, R.missing, { limit: limit, covered: covered });
+    return result(d, earnings, deductions, s.employer, gross, cut, net, hold, R.missing, s.basis);
   }
   function overtime(w, d, earnings, hold) {
     if (!d.overtime) return;
@@ -90,9 +109,10 @@
     overtime(w, d, earnings, hold);
     if (d.holiday) { const k = R.read('paidHoliday'); if (k) earnings.push(['Paid holidays (' + d.holiday + ' days)', rupee(d.holiday * k * rate)]); }
     const gross = sum(earnings), given = paise(Object.keys(o.advances || {}).reduce(function (n, k) { return n + (o.advances[k] || 0); }, 0));
-    const deductions = [['Daily cash advances (D1\u2013D31)', given], ['Advance recovery (instalments)', num('advance')], ['Canteen / mess & other', paise(num('otherCut') + (o.other || 0))]];
+    const s = R.read('dailyCover') ? shares(R, { rule: R.read('wageRule'), plain: partOf(earnings, 'Wages') + partOf(earnings, 'Paid holidays'), plus: 0, rest: partOf(earnings, 'Bata') + partOf(earnings, 'Overtime'), gross: gross, pfCap: o.pfCap }) : null;
+    const deductions = (s ? s.worker : []).concat([['Daily cash advances (D1\u2013D31)', given], ['Advance recovery (instalments)', num('advance')], ['Canteen / mess & other', paise(num('otherCut') + (o.other || 0))]]);
     const cut = sum(deductions), net = paise(opening + gross - cut);
-    return result(d, earnings, deductions, null, gross, cut, net, hold, R.missing, { opening: opening, given: given });
+    return result(d, earnings, deductions, s ? s.employer : null, gross, cut, net, hold, R.missing, Object.assign({ opening: opening, given: given }, s ? s.basis : {}));
   }
   /** What is still to be paid on a saved line: the closing balance less what was paid after the month was locked. */
   function due(line) { return paise((typeof line.closing === 'number' ? line.closing : 0) - (Array.isArray(line.payments) ? line.payments : []).reduce(function (n, p) { return n + p.amount; }, 0)); }
