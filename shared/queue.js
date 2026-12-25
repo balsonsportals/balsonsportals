@@ -38,7 +38,7 @@
     await S.tx('records', 'readwrite', s => { go.forEach(k => s.delete(k)); });
   }
   function put(table, rec) { index = {}; (tables[table] = tables[table] || new Map()).set(rec.recordId, rec); }
-  function clear() { tables = {}; waiting = []; changed(); }
+  function clear() { tables = {}; waiting = []; watched.clear(); late.clear(); changed(); }
 
   /** Records as the person should see them: what the gateway confirmed, with the waiting changes on top, marked _waiting or _refused. */
   function list(table) {
@@ -67,18 +67,31 @@
   // ---- Adding entries
   const payload = q => { const p = Object.assign({}, q); ['n', 'code', 'kind', 'at', 'state', 'error'].forEach(k => delete p[k]); return p; };
   async function row(q) { return Object.assign({ seat: seat(), code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '', box: await S.seal(payload(q)) }, q.n ? { n: q.n } : {}); }
-  /** Keeps the entries on the device, all or none, and then sends them. */
-  async function add(list) {
+  /** What the operator is still waiting for: the codes of the entries, and what to do when the last one is settled. */
+  const watched = new Set(), late = new Set();
+  const isDone = code => { const q = waiting.find(x => x.code === code); return !q || q.state !== 'waiting'; };
+  const look = () => watched.forEach(w => { if (w.codes.every(isDone)) { watched.delete(w); w.done(); } });
+  /** Settled as soon as these entries have their answer. Files, log events and other entries that follow do not hold the operator up. */
+  const settledAll = list => new Promise(done => { watched.add({ codes: list.map(q => q.code), done: done }); look(); });
+  /**
+   * Keeps the entries on the device, all or none, and then sends them.
+   * most: after this time (ms) the answer is "waiting" with sending: true. The entry is safe, it goes on being sent, and a refusal is then reported by the event "refused".
+   */
+  async function add(list, most) {
     const at = new Date(X.now()).toISOString();
     list.forEach(q => Object.assign(q, { at: at, state: 'waiting', operator: X.me().operator }));
     const rows = await Promise.all(list.map(row)), keys = [];
     await S.tx('queue', 'readwrite', s => { rows.forEach((r, i) => { s.add(r).onsuccess = e => { keys[i] = e.target.result; }; }); });
     list.forEach((q, i) => { q.n = keys[i]; waiting.push(q); });
     changed();
-    await send();
+    let timer, tooSlow = false;
+    const ways = [send(), settledAll(list)];
+    if (most) ways.push(new Promise(r => { timer = setTimeout(() => { tooSlow = true; r(); }, most); }));
+    await Promise.race(ways); clearTimeout(timer);
     return list.map(q => {
       const still = waiting.find(x => x.code === q.code);
-      return still ? { state: still.state, code: q.code, error: still.error || lastError } : Object.assign({ code: q.code }, results.get(q.code) || { state: 'saved' });
+      if (still && still.state === 'waiting' && tooSlow) late.add(q.code);
+      return still ? { state: still.state, code: q.code, error: still.error || lastError, sending: still.state === 'waiting' && tooSlow && X.connected() && !lastError, key: q.table ? (q.data || {})[D.TABLES[q.table].key] || '' : '' } : Object.assign({ code: q.code }, results.get(q.code) || { state: 'saved' });
     });
   }
   const results = new Map();                                           // answers of this visit, for the screen that is waiting for one
@@ -89,7 +102,7 @@
    */
   const save = async (table, operation, data, more) => (await saveAll([[table, operation, data, more]]))[0];
   /** Several entries that belong together, for example a challan and its items. list: [table, operation, data, more] for each. */
-  async function saveAll(list) { return add(list.map(x => entry(...x))); }
+  async function saveAll(list, most) { return add(list.map(x => entry(...x)), most); }
   function entry(table, operation, data, more) {
     more = more || {};
     const now = operation === 'create' ? {} : B.records.list(table).find(r => r.recordId === more.recordId);
@@ -111,7 +124,7 @@
   function send() {
     if (busy) { again = true; return busy; }
     busy = (async () => {
-      do { again = false; await (navigator.locks ? navigator.locks.request(S.NAME + '-send', sendAll) : sendAll()); } while (again);
+      do { again = false; await (navigator.locks ? navigator.locks.request(S.NAME + '-send-' + seat(), sendAll) : sendAll()); } while (again);
     })().finally(() => { busy = null; changed(); });
     return busy;
   }
@@ -177,6 +190,7 @@
     also.forEach(([t, r]) => put(t, r));
     waiting = waiting.filter(x => x.code !== q.code);
     results.set(q.code, { state: a.state === 'already' ? 'saved' : a.state, key: a.key, record: a.record });
+    late.delete(q.code); look();
     if (a.state === 'clash') X.emit('clash', a);
     changed();
   }
@@ -184,6 +198,7 @@
     Object.assign(q, { state: 'refused', error: error }); index = {};
     const r = await row(q);
     await S.tx('queue', 'readwrite', s => { s.put(r); });
+    look(); if (late.delete(q.code)) X.emit('refused', q);
     changed();
   }
   async function tryAgain(code) {

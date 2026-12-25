@@ -72,10 +72,10 @@
 
   /** Marks a person or a vehicle out. One from an earlier day is closed without a time, because nobody knows when it left. */
   async function markOut(table, r, what) {
-    const old = stale(r), go = async () => U.outcome((await W.send([[table, 'update', old ? { status: 'Left' } : { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]))[0], 'The time out');
+    const old = stale(r), go = async () => U.outcome((await W.send([[table, 'update', old ? { status: 'Left' } : { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]))[0], what + ', time out');
     if (!old) return go();
     W.ask('Mark out ' + what, 'This entry is from ' + when(r.timeIn) + '. If ' + what + ' leaves only now, press "Leaves now". If the check-out was forgotten that day, close it without a time.', 'Close without a time', go, { noReason: true, calm: true });
-    $('w-no').insertAdjacentHTML('beforebegin', button('w-now', 'Leaves now')); S.act('w-now', async () => { const a = await W.send([[table, 'update', { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]); U.closeWindow(true); return U.outcome(a[0], 'The time out'); });
+    $('w-no').insertAdjacentHTML('beforebegin', button('w-now', 'Leaves now')); S.act('w-now', async () => { const a = await W.send([[table, 'update', { status: 'Left', timeOut: nowIso() }, { recordId: r.recordId }]]); U.closeWindow(true); return U.outcome(a[0], what + ', time out'); });
   }
 
   // ---------------------------------------------------------------- Photos

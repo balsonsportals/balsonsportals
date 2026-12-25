@@ -108,4 +108,20 @@ test('SHR-05 the scanner tells each portal what the other departments know', asy
   const { d, p } = await on(g, 'admin'); assert.match(await ask(p, FITTER), /4 tool/); assert.match(await ask(p, FITTER), /at the gate|inside/i); assert.match(await ask(p, 'HF-001'), /Test wrench[^]*Stock: 6 EA/); assert.match(await ask(p, ref), /Partially Returned[^]*Still to come: 3 NOS Test jack/); await end(d);
   const h = await on(g, 'hr'); assert.match(await ask(h.p, FITTER), /4 tool/); await end(h.d);
 });
+// Found in the Phase 7 trial in real Google: an entry took 5 to 17 seconds, because the operator also waited for log events, files and the other seat of the same browser.
+test('R-OF-02 a slow Google does not hold the operator up: quick answer at the Gate, nothing sent twice, and a late refusal is shown', async () => {
+  const g = readyGoogle(), { d, p } = await on(g, 'gate'), visitor = async name => { await go(p, 'home'); await go(p, 'visitors'); await p.fill('#v-form [name=name]', name); await p.fill('#v-form [name=host]', 'Test Host'); await p.evaluate(() => { document.querySelector('#bp-toast') && document.querySelector('#bp-toast').remove(); }); const t = Date.now(); await p.click('#v-form [type=submit]'); const h = await p.waitForFunction(() => /safe|saved|accepted/.test((document.querySelector('#bp-toast') || {}).innerText || '') && document.querySelector('#bp-toast').innerText); return [await h.jsonValue(), Date.now() - t]; };
+  d.slow = { save: 4000 }; const [text, ms] = await visitor('Slow visitor'); assert.match(text, /is safe on this device and is being sent: VIS-\d+\./); assert.ok(ms < 3000, ms + ' ms'); const ref = text.match(/VIS-\d+/)[0];
+  assert.equal(await p.inputValue('#v-form [name=name]'), '', 'the form is free for the next person'); assert.equal((await status(p)).waiting, 1); await W.until(p, () => !window.BALSONS.records.status().waiting); assert.deepEqual(g.table('Visitors').filter(v => v.name === 'Slow visitor').map(v => v.passNo), [ref], 'once, with the number that was shown');
+  d.slow = { save: 2500 }; const real = g.post; g.post = b => { const q = JSON.parse(b); if (q.action !== 'save') return real(b); return { ok: true, results: q.entries.map(e => ({ code: e.code, state: 'refused', error: 'Test refusal.' })) }; };
+  await visitor('Late refusal'); await p.waitForFunction(() => /VIS-\d+ was not accepted: Test refusal\./.test(document.querySelector('#bp-toast').innerText)); assert.equal((await status(p)).refused, 1); await end(d);
+});
+test('R-OF-02 log events and files that follow an entry do not delay its answer, and two seats of one browser do not wait for each other', async () => {
+  // Both pages stand on the sign-in page before anyone signs in, as on the PC of the office.
+  const g = readyGoogle(), d = await W.device(browser, g, site.base + 'store.html'), p = await d.page(), h = await d.ctx.newPage(), timed = (page, table, data) => page.evaluate(async ([t, x]) => { const at = Date.now(), r = await window.BALSONS.records.save(t, 'create', x); return [r.state, Date.now() - at]; }, [table, data]);
+  await h.goto(site.base + 'hr.html'); await h.waitForSelector('#in-user'); for (const [page, seat] of [[p, 'store'], [h, 'hr']]) { await W.signIn(page, g, seat); await W.open(page); await W.settled(page); }
+  d.slow = { logEvents: 4000, upload: 4000 }; await p.evaluate(() => { window.BALSONS.records.upload('data:image/png;base64,iVBORw0KGgo=', { department: 'store', folder: Object.keys(window.BALSONS_DICTIONARY.VAULTS.store.folders)[0], title: 'Slow file', category: 'Other' }).catch(() => {}); });
+  const hr = await timed(h, 'Requisitions', { role: 'Fitter', vacancies: 1 }); assert.equal(hr[0], 'saved'); assert.ok(hr[1] < 3000, 'HR waited ' + hr[1] + ' ms for a file of the Store');
+  await h.evaluate(() => { window.BALSONS.session.note('PRINT', 'Test'); }); const own = await timed(h, 'Requisitions', { role: 'Welder', vacancies: 1 }); assert.equal(own[0], 'saved'); assert.ok(own[1] < 3000, 'an entry waited ' + own[1] + ' ms for its log event'); await d.ctx.close();
+});
 });
