@@ -3,6 +3,7 @@ export const WORDS = [
   ['TBD', 'The value is not known yet. It is never counted as 0. HF-010 and HF-079 are examples in the Store.', 'मान अभी पता नहीं है। इसे कभी 0 नहीं गिना जाता। Store में HF-010 और HF-079 इसके उदाहरण हैं।'],
   ['Online / Offline', 'The device has a connection, or it has none. Work goes on in both cases.', 'डिवाइस जुड़ा है, या नहीं जुड़ा है। काम दोनों हालत में चलता है।'],
   ['Waiting to send', 'The entry is safe on this device and goes out when the internet is back.', 'प्रविष्टि इस डिवाइस पर सुरक्षित है और इंटरनेट लौटने पर चली जाएगी।'],
+  ['Is being sent', 'The connection is slow. The entry is safe on this device, and you can go on working.', 'संपर्क धीमा है। प्रविष्टि इस डिवाइस पर सुरक्षित है, आप काम जारी रख सकते हैं।'],
   ['Not accepted', 'The server refused the entry. The reason stands beside it. Enter it again correctly.', 'सर्वर ने प्रविष्टि नहीं मानी। कारण साथ में लिखा है। उसे ठीक करके दोबारा भरें।'],
   ['Challan', 'The paper that goes with material. Returnable: it must come back. Non-Returnable: it stays outside.', 'सामान के साथ जाने वाला कागज़। Returnable: सामान वापस आना है। Non-Returnable: सामान वापस नहीं आएगा।'],
   ['Partially Returned', 'A part of the material is back. The pending quantity is shown.', 'सामान का एक हिस्सा वापस आया है। बाकी मात्रा दिखती है।'],
