@@ -752,6 +752,8 @@ function clearHr_(b, me) {
     return { cleared: n, backup: backup.files };
   });
 }
+/* What tells two records apart that got the same number in two files with starting records. */
+const WHO_ = { Employees: 'name', Contractors: 'agency', Work_Orders: 'number' };
 /** Brings back the records of an HR backup file that are missing or cancelled now. A record that is in use now is left as it is. */
 function hrImport_(b, me) {
   onlyHr_(me);
@@ -769,10 +771,13 @@ function hrImport_(b, me) {
       (Array.isArray(tables[t]) ? tables[t] : []).forEach(function (x) {
         if (!x || typeof x !== 'object' || x.status === 'Cancelled' || !/^[\w~|. -]{1,90}$/.test(String(x.recordId)) || !x[key]) return;
         const now = byCode[x.recordId], data = {};
+        if (file.opening && (now ? now.status !== 'Cancelled' && WHO_[t] && !Y.same(now[WHO_[t]], x[WHO_[t]]) : byKey[x[key]])) throw fail_('IN_USE', 'The file was not imported. ' + text_(x[key], 60) + ' is in use for another record. A file with starting records needs an HR Portal without records.');
         if (now ? now.status !== 'Cancelled' || now.erasedAt || kept(t, now) || now[key] !== x[key] : byKey[x[key]]) return;
         D.TABLES[t].fields.forEach(function (c) { if (c.name === 'files') return; data[c.name] = C.clean(c, x[c.name]); });
         const bad = C.validate(t, data);
         if (Object.keys(bad).length) throw fail_('BAD_INPUT', 'The file was not imported. ' + text_(x[key], 60) + ': ' + bad[Object.keys(bad)[0]]);
+        if (t === 'Employees' && String(data.empId).indexOf(seriesPrefix_('EMP', data)) !== 0) throw fail_('BAD_INPUT', 'The file was not imported. ' + text_(data.empId, 60) + ' does not fit the category ' + data.category + '.');
+        if (t === 'Employees' && !data.cardCode) data.cardCode = cardCode_(String(x.recordId));
         if (t === 'Pay_Runs' && IN_ADMIN.indexOf(data.status) !== -1) data.status = 'Draft';
         if (now) change.push({ rec: now, data: data }); else add.push(Object.assign(data, { recordId: String(x.recordId) }));
       });
@@ -782,6 +787,7 @@ function hrImport_(b, me) {
     plan.forEach(function (p) {
       const t = p[0], time = now_(), rev = p[1].length ? nextRevs_('hr', p[1].length) : 0;
       p[1].forEach(function (r, i) { Object.assign(r, { version: 1, rev: rev + i, entryCode: code + '~' + r.recordId, createdAt: time, updatedAt: time, seat: me.seat, operator: me.operator }); });
+      raiseCounters_(t, p[1].map(function (r) { return { data: r }; }));
       append_(t, p[1]);
       append_(D.HISTORY('hr'), p[1].map(function (r) { return historyLine_(t, r, { status: r.status || 'imported' }, 'create', r.entryCode, me, 'Imported from a file', ''); }));
       n += p[1].length + storeMany_(t, p[2], code, me, 'Imported from a file').length;

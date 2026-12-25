@@ -20,7 +20,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `shell.js` (menu and screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
 | `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
 | `help/` | The pictures of the help, the two manual PDFs and the three quick-cards. The offline manual is made from them when the site is built |
-| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs` and `8_gate.gs` hold the rules of each table. `tools/build-gateway.mjs` joins them into four files |
+| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs` and `8_gate.gs` hold the rules of each table. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into four files |
 | `config/` | The published gateway address for TEST and for LIVE |
 | `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |
@@ -34,6 +34,10 @@ npm test              # gateway, shared parts and pages
 npm run site          # builds the TEST site in dist/
 node tools/build-gateway.mjs TEST owner@example.com gateway.local letterhead.json   # four files to paste
 ```
+
+For LIVE, when a series of papers goes on after papers that exist already, add its first number: `node tools/build-gateway.mjs LIVE owner@example.com gateway.local letterhead.json '{"BHLS-CHL-26-27-":58}'`
+
+`tools/opening/` makes the workbook for the first workers and contractors, and the page that turns the filled workbook into one file for the import of the HR Portal. The page works without internet and sends nothing.
 
 After a change of a screen or of a help text:
 
