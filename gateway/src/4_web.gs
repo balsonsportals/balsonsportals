@@ -9,6 +9,7 @@ const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', '
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
   'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits', 'HSE_Gaps'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 400, MAX_FILE = 10 * 1024 * 1024;
+const SAVE_MS = 15000;                                          // after this time a request answers with what is saved, so that other seats get their turn
 
 const ACTIONS = {
   // action: [who may ask, function, needs the lock because it writes]
@@ -111,9 +112,11 @@ function view_(table, rec, seat, names) {
 /**
  * Sends what changed since the last call. b.since = { hr: 12, ... } holds the change numbers that the device already has,
  * b.epochs shows whether a database was restored in the meantime, in which case the device loads everything again.
+ * b.full names the databases that the device is loading from the start, over several calls. Old finished records are left out only then.
  */
 function changes_(b, me) {
-  const since = b.since || {}, epochs = b.epochs || {}, out = { rows: [], since: {}, epochs: {}, reset: [], more: false };
+  const since = b.since || {}, epochs = b.epochs || {}, full = Array.isArray(b.full) ? b.full : [], out = { rows: [], since: {}, epochs: {}, reset: [], more: false };
+  const needed = {};
   let room = PAGE_ROWS;
   D.DEPARTMENTS.forEach(function (db) {
     const head = Number(prop_('REV_' + db) || 0), epoch = prop_('EPOCH_' + db);
@@ -134,10 +137,10 @@ function changes_(b, me) {
       const names = readable_(t, me.seat), rows = byTable[t], cols = D.columns(t);
       const first = Math.min.apply(null, rows), last = Math.max.apply(null, rows);
       const block = sheet_(t).getRange(first, 1, last - first + 1, cols.length).getValues();
-      const limit = D.TABLES[t].days ? Date.now() - D.TABLES[t].days * 86400000 : 0;
+      const limit = D.TABLES[t].days && (from === 0 || full.indexOf(db) !== -1) ? Date.now() - D.TABLES[t].days * 86400000 : 0;
       rows.forEach(function (r) {
         const rec = toObject_(cols, block[r - first], r);
-        if (limit && from === 0 && Date.parse(rec.updatedAt) < limit && ['Open', 'Partially Returned', 'Inside'].indexOf(rec.status) === -1) return;
+        if (limit && Date.parse(rec.updatedAt) < limit && !stillNeeded_(t, rec, needed)) return;
         const v = view_(t, rec, me.seat, names);
         if (v) out.rows.push([t, v]);
       });
@@ -151,6 +154,19 @@ function changes_(b, me) {
   out.idleMinutes = idleMinutes_();
   noteDevice_(b, me);
   return out;
+}
+
+/** An old record that still matters: it is open, its date is watched, it belongs to an open challan, or Store has not decided about it. seen: what was read already in this request. */
+function stillNeeded_(table, rec, seen) {
+  if (['Open', 'Partially Returned', 'Inside'].indexOf(rec.status) !== -1 || C.isWatched(table, rec)) return true;
+  if (['Challan_Items', 'Material_Inward', 'Material_Outward'].indexOf(table) === -1 || rec.status === 'Cancelled') return false;
+  if (!seen.open) {
+    const ref = column_('Challans', 'ref'), decided = column_('Gate_Acceptance', 'status');
+    seen.open = {}; seen.decided = {};
+    column_('Challans', 'status').forEach(function (s, i) { if (s === 'Open' || s === 'Partially Returned') seen.open[ref[i]] = true; });
+    column_('Gate_Acceptance', 'gateRef').forEach(function (g, i) { if (decided[i] !== 'Cancelled') seen.decided[g] = true; });
+  }
+  return !!seen.open[table === 'Challan_Items' ? rec.ref : rec.challan] || (table !== 'Challan_Items' && !rec.passId && !rec.challan && !seen.decided[rec.ref]);
 }
 
 /** What the device says about itself, for System health. It is written at most every 5 minutes, or when the number of waiting entries changes. */
@@ -202,8 +218,12 @@ function mayWrite_(table, operation, me) {
 function save_(b, me) {
   const entries = Array.isArray(b.entries) ? b.entries : [];
   if (!entries.length || entries.length > MAX_ENTRIES) throw fail_('BAD_INPUT', 'Send 1 to ' + MAX_ENTRIES + ' entries at a time.');
-  const codes = {}, chain = {}, saved = [];
-  const results = entries.map(function (e) {
+  const codes = {}, chain = {}, saved = [], started = Date.now(), results = [];
+  entries.forEach(function (e) {
+    if (results.length && Date.now() - started > SAVE_MS) return;       // the device sends the rest in its next request
+    results.push(one(e));
+  });
+  function one(e) {
     const code = String((e && e.code) || '');
     try {
       if (!/^[\w-]{16,60}$/.test(code)) throw fail_('BAD_INPUT', 'The entry has no valid code of its own.');
@@ -217,7 +237,7 @@ function save_(b, me) {
       if (err.code === 'NOT_ALLOWED') audit_(me, 'REFUSED', text_(e && e.table, 40), text_(e && e.operation, 20) + ': ' + err.message, code);
       return Object.assign({ code: code, state: ['BUSY', 'SIGN_IN_REQUIRED', 'WAIT'].indexOf(err.code) !== -1 ? 'retry' : 'refused', reason: err.code, error: err.message }, err.extra);
     }
-  });
+  }
   if (saved.length) audit_(me, me.onlyWaiting ? 'SYNC_FROM_OLDER_DEVICE' : 'SYNC', saved.length + ' saved', saved.join(', '));
   return { results: results };
 }

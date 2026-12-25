@@ -25,7 +25,7 @@
   }
   const pay = e => e.category === 'Contract' ? agency(e.contractorId) || 'No contractor' : e.category === 'Daily' ? (typeof e.dailyRate === 'number' ? '\u20b9 ' + num(e.dailyRate) + ' a day' + (e.bata ? ' + ' + num(e.bata) + ' bata' : '') : 'TBD') : e.basic ? '\u20b9 ' + num((e.basic || 0) + (e.da || 0) + (e.hra || 0) + (e.conveyance || 0) + (e.allowance || 0)) + ' a month' : 'TBD';
   const payTbd = e => e.status === 'Active' && isHr() && pay(e) === 'TBD';
-  const statusTag = e => tag(e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status) + (tools(e.empId) ? ' ' + tag('bad', 'Hold Exit: ' + tools(e.empId) + ' tool issue' + (tools(e.empId) === 1 ? '' : 's')) : '');
+  const statusTag = e => tag(e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status) + (tools(e.empId) ? ' ' + tag('bad', 'Hold Exit: ' + tools(e.empId) + ' tool' + (tools(e.empId) === 1 ? '' : 's')) : '');
 
   // ---- Photos come through the gateway, a few at a time, and stay in memory only
   const faces = {}; let asking = false;
@@ -45,10 +45,9 @@
 
   // ---------------------------------------------------------------- Dashboard
   const CERTS = { Police: 'Police verification', Medical: 'Medical fitness', Safety: 'Safety induction', Trade: 'Trade certificate' };
-  /** Certificates of active workers that have expired or end within 30 days, and the dates of the contractors. */
+  /** Certificates that have expired or end within 30 days, and the dates of the contractors, by the rule of the Expiry Radar. */
   function expiring() {
-    const on = {}; live('Employees').forEach(e => { if (e.status === 'Active' || e.status === 'Hold') on[e.empId] = e; });
-    const out = live('Compliance').filter(c => on[c.empId] && c.expiry && c.status !== 'Rejected' && days(c.expiry) <= 30).map(c => ({ days: days(c.expiry), date: c.expiry, title: on[c.empId].name, id: c.empId, what: CERTS[c.type] + (c.type === 'Trade' && c.reference ? ': ' + c.reference : ''), open: () => H.certificates(on[c.empId]) }));
+    const out = C.watchList(live).filter(x => x.table === 'Compliance').map(x => ({ days: x.days, date: x.date, title: nameOf(x.rec.empId), id: x.rec.empId, what: CERTS[x.rec.type] + (x.rec.type === 'Trade' && x.rec.reference ? ': ' + x.rec.reference : ''), open: () => H.certificates(employee(x.rec.empId)) }));
     return out.concat(H.contractDates ? H.contractDates() : []).sort((a, b) => a.days - b.days);
   }
   const level = d => d < 0 ? tag('bad', 'Blocked') : tag('warn', d === 0 ? 'Last day' : d === 1 ? 'Soon, 1 day left' : 'Soon, ' + d + ' days left');
@@ -181,7 +180,7 @@
   }
   const exitReason = e => d => d.status === 'Exited' && tools(e.empId) && !isHr() ? 'This worker still has tools on loan. Why do you allow the exit?' : '';
   function leave(e) {
-    if (tools(e.empId)) { U.openWindow('Hold Exit: ' + e.name, '<div class="bp-note bad">' + tools(e.empId) + ' tool issue(s) are still open in Store. The exit can be completed when they are returned. Only Admin can allow an exception, with a reason.</div>'); return; }
+    if (tools(e.empId)) { U.openWindow('Hold Exit: ' + e.name, '<div class="bp-note bad">' + tools(e.empId) + (tools(e.empId) === 1 ? ' tool is' : ' tools are') + ' still on loan from Store. The exit can be completed when Store has taken everything back. Only Admin can allow an exception, with a reason.</div>'); return; }
     U.openWindow('Exit of ' + e.name, '<form><p>The worker leaves the working lists. The records stay. Collect the ID card.</p>' + U.field('x-date', 'Last working day', { type: 'date', value: today() }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Mark as exited</button></form>', box => { U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const a = await W.send([['Employees', 'update', { status: 'Exited', exitDate: U.val('x-date') }, { recordId: e.recordId }]]); U.closeWindow(true); U.toast(U.outcome(a[0], 'The exit')); }); });
   }
   H.edit = function (e, category, given) {
@@ -259,7 +258,7 @@
     open: el => { el.innerHTML = card('Certificate tracker', '<p class="bp-muted">The same rule as on the Expiry Radar of Admin: expired is Blocked, 30 days before is Soon. Click a date to renew it.</p>' + S.search('c-find', 'Search', S.pick('c-type', 'Certificate', [['', 'All']].concat(Object.entries(CERTS))) + S.pick('c-state', 'Show', [['soon', 'Expired or due in 30 days'], ['', 'All'], ['bad', 'Expired'], ['pending', 'Pending']], live('Compliance').some(c => c.expiry && days(c.expiry) <= 30) ? 'soon' : '')) + '<div id="c-list"></div>', button('c-csv', 'Export CSV'), 'certificates'); S.redraw('c-find', 'c-type', 'c-state'); $('c-csv').onclick = () => W.csv('Certificates', [['Employee ID', c => c.empId], ['Name', c => nameOf(c.empId)], ['Certificate', c => CERTS[c.type]]].concat(W.csvCols('Compliance', ['status', 'reference', 'issue', 'expiry'])), certRows()); },
     draw: () => W.grid($('c-list'), { table: 'Compliance', rows: certRows(), empty: 'No certificate matches.', cols: [{ name: 'empId', label: 'Worker', html: c => '<b>' + esc(nameOf(c.empId)) + '</b><br><span class="bp-num">' + esc(c.empId) + '</span>' }].concat(certCols(), [{ name: 'state', label: 'State', html: c => c.expiry && days(c.expiry) <= 30 ? level(days(c.expiry)) : c.status === 'Verified' ? tag('ok', 'Valid') : tag('warn', c.status) }]), actions: c => { const e = employee(c.empId); return e ? [['Edit', () => editCert(e, c)], ['Add file', () => certFile(e, c)]] : []; } })
   });
-  const certRows = () => { const on = new Set(live('Employees').filter(e => e.status !== 'Exited').map(e => e.empId)), s = $('c-state').value; return live('Compliance').filter(c => (on.has(c.empId) || c._waiting) && (!$('c-type').value || c.type === $('c-type').value) && (!s || (s === 'soon' ? c.expiry && days(c.expiry) <= 30 : s === 'bad' ? c.expiry && days(c.expiry) < 0 : c.status === 'Pending')) && W.matches($('c-find').value, c.empId, nameOf(c.empId), c.reference)).sort((a, b) => String(a.expiry || '9').localeCompare(String(b.expiry || '9'))); };
+  const certRows = () => { const on = new Set(live('Employees').filter(e => e.status !== 'Exited').map(e => e.empId)), s = $('c-state').value; return live('Compliance').filter(c => (on.has(c.empId) || c._waiting) && (!$('c-type').value || c.type === $('c-type').value) && (!s || (s === 'soon' ? c.status !== 'Rejected' && c.expiry && days(c.expiry) <= 30 : s === 'bad' ? c.status !== 'Rejected' && c.expiry && days(c.expiry) < 0 : c.status === 'Pending')) && W.matches($('c-find').value, c.empId, nameOf(c.empId), c.reference)).sort((a, b) => String(a.expiry || '9').localeCompare(String(b.expiry || '9'))); };
 
   // ---------------------------------------------------------------- Transfers and vacancies
   const workerInput = (id, filter) => '<div class="bp-field"><label for="' + id + '">Worker <span class="bp-need" aria-hidden="true">*</span></label><input id="' + id + '" list="' + id + '-l" required autocomplete="off" placeholder="Name or ID"><datalist id="' + id + '-l">' + live('Employees').filter(e => e.empId && e.status !== 'Exited' && (!filter || filter(e))).map(e => '<option value="' + esc(e.empId + ' ' + e.name) + '">').join('') + '</datalist></div>';

@@ -58,13 +58,15 @@
     filling = true;
     try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now() - 45000; setTimeout(fillUp, 15000); } finally { filling = false; readiness(); }      // an answer that was lost is asked for again soon
   }
+  const noNumbers = async () => (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length);
+  U.offlineNeeds.push(async () => isGate() && await noNumbers() ? 'The numbers for papers have not arrived yet.' : '');
   /** Says on the dashboard if this device can go offline now: a number of each kind, and the page files. */
   async function readiness() {
     if (!$('h-offline') || !isGate()) return;
-    const empty = (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length), reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration().catch(() => null) : null, box = $('h-offline');
+    const empty = await noNumbers(), files = await U.pageFiles(), box = $('h-offline');
     if (!box) return;
     box.innerHTML = empty ? '<div class="bp-note warn">Not ready for work without internet yet. ' + (X.connected() && navigator.onLine !== false ? 'Stay connected for a minute, this device is still getting its numbers.' : 'This device has no numbers. A paper gets its number when the connection is back.') + '</div>'
-      : !reg || !reg.active ? '<div class="bp-note warn">You can enter without internet as long as this page stays open. The page files are not kept yet, so do not close it.</div>' : '<p class="bp-muted gt-ready">' + tag('ok', 'Ready for work without internet') + '</p>';
+      : !files ? '<div class="bp-note warn">You can enter without internet as long as this page stays open. The page files are not kept yet, so do not close it.</div>' : '<p class="bp-muted gt-ready">' + tag('ok', 'Ready for work without internet') + '</p>';
   }
   X.on('records', () => { if (X.me() && R.status().lastSync && !R.status().busy && Date.now() - lastFill > 60000) fillUp(); });
 

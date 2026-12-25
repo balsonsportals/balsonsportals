@@ -385,16 +385,15 @@
   const editDoc = d => W.record({ table: 'Vault_Documents', rec: d, title: d.documentId, what: 'The document', options: { folder: { options: Object.entries(D.VAULTS[d.department].folders).map(f => [f[0], f[1].slice(3).replace(/_/g, ' ')]) }, category: { options: U.CATEGORIES } }, groups: [['Document', ['title', 'folder', 'category', 'reference', 'expiry', 'note']]] });
 
   // ---------------------------------------------------------------- Expiry Radar
-  /** Every watched date of the dictionary that has passed or comes within 30 days. */
+  /** Every watched date that has passed or comes within 30 days, by the rule that the e-mail and the departments use too. */
   function expiries() {
-    const out = [];
-    D.EXPIRY.forEach(x => R.list(x.table).forEach(r => { if (!r[x.date] || !x.open.includes(r.status) || r._refused) return; const n = days(r[x.date]); if (n <= 30) out.push({ table: x.table, rec: r, recordId: x.table + r.recordId + x.date, kind: x.kind === 'Worker certificate' ? r.type + ' of a worker' : x.kind, id: r[D.TABLES[x.table].key], label: x.label.map(l => { const v = r[l], e = l === 'empId' && employee(v), t = l === 'itemId' && tool(v); return e ? e.name : t ? t.name : v; }).join(', '), date: r[x.date], days: n }); }));
-    return out.sort((a, b) => a.days - b.days);
+    const name = { empId: employee, itemId: tool };
+    return C.watchList(live).map(x => Object.assign(x, { recordId: x.table + x.rec.recordId + x.field, label: x.label.map(([n, v]) => { const r = name[n] && name[n](v); return r ? r.name : v; }).filter(Boolean).join(', ') }));
   }
-  const GROUPS = [['expired', 'Expired or overdue', -1e9, -1], ['7', 'Within 7 days', 0, 7], ['15', 'Within 15 days', 8, 15], ['30', 'Within 30 days', 16, 30]];
+  const GROUPS = C.DATE_GROUPS;
   VIEWS.radar = {
     open: el => {
-      el.innerHTML = '<div class="bp-row ad-sync">' + button('ra-mail', 'Send the digest e-mail now') + button('ra-csv', 'Export CSV') + '<span class="bp-muted">The same list is sent by e-mail each morning at about 7.</span></div><div id="ra-tiles"></div>' + card('Dates to act on', search('ra-find', 'Search', pick('ra-group', 'Group', [['', 'All']].concat(GROUPS.map(g => [g[0], g[1]]))) + pick('ra-kind', 'Kind', [['', 'All']].concat(['Police of a worker', 'Medical of a worker', 'Safety of a worker', 'Trade of a worker'], D.EXPIRY.slice(1).map(x => x.kind)))) + '<div id="ra-list"></div>');
+      el.innerHTML = '<div class="bp-row ad-sync">' + button('ra-mail', 'Send the digest e-mail now') + button('ra-csv', 'Export CSV') + '<span class="bp-muted">The same list is sent by e-mail each morning at about 7.</span></div><div id="ra-tiles"></div>' + card('Dates to act on', search('ra-find', 'Search', pick('ra-group', 'Group', [['', 'All']].concat(GROUPS.map(g => [g[0], g[1]]))) + pick('ra-kind', 'Kind', [['', 'All']].concat(C.WATCHED_KINDS))) + '<div id="ra-list"></div>');
       redraw('ra-find', 'ra-group', 'ra-kind'); $('ra-csv').onclick = () => W.csv('Expiry_Radar', [['Kind', r => r.kind], ['Number', r => r.id], ['What', r => r.label], ['Date', r => r.date], ['Days left', r => r.days]], radar());
       $('ra-mail').onclick = async () => { $('ra-mail').disabled = true; try { const r = await X.call('runDigest', {}, 300000); U.toast(r.emailed ? 'The digest was sent to the owner account with ' + r.items + ' dates.' : 'There is nothing to report, so no e-mail was sent.'); } catch (e) { U.toast(e.message); } $('ra-mail').disabled = false; };
     },

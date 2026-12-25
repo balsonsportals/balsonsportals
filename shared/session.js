@@ -106,6 +106,8 @@
     await noteForLater({ action: 'OFFLINE_UNLOCK', detail: 'Opened without internet by ' + f.operator });
     return me;
   }
+  /** Until when this seat can open this device without internet, or 0. */
+  async function offlineUntil() { const o = me && await S.get(boxName(me.username)); return o && o.until > now() ? o.until : 0; }
   /** Events that the audit log should know, kept until the next connection. They hold no private data. */
   async function noteForLater(e) {
     const list = await S.get('events') || [];
@@ -184,6 +186,6 @@
   }
   async function changeMode(mode, pin) { const r = await call('changeMode', { mode: mode, pin: pin }); me.mode = r.mode; keepInTab(); emit('changed'); }
 
-  B.session = { me: () => me, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
+  B.session = { me: () => me, offlineUntil: offlineUntil, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
     changeOperator: changeOperator, changeMode: changeMode, note: noteForLater, idleLeft: idleLeft, setIdle: setIdle, sendEvents: sendEvents, connected: () => !!(me && me.token) };
 })(self);

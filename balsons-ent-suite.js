@@ -164,6 +164,7 @@
     X.emit('entered', me);
     if (me.offline) toast('Opened without internet. New entries wait on this device.');
     const st = R.status();
+    watchDevice();
     if (st.unreadable) toast(st.unreadable + ' waiting entries on this device cannot be opened by this seat now. They are kept. Please tell Admin.');
     R.sync();
   }
@@ -208,9 +209,35 @@
     const b = $('bp-state'), me = X.me();
     if (!b || !me) return;
     const st = R.status(), online = navigator.onLine !== false && X.connected() && !st.error;
-    const text = st.refused ? st.refused + ' need attention' : st.waiting ? st.waiting + ' waiting to send' : online ? 'Online' : navigator.onLine === false ? 'Offline' : 'Not connected';
-    b.innerHTML = '<span class="dot ' + (st.refused || st.tooLong ? 'bad' : online && !st.waiting ? '' : 'off') + '"></span>' + esc(D.LABEL[me.seat]) + ': ' + esc(text);
+    const text = st.refused ? st.refused + ' need attention' : st.waiting ? st.waiting + (st.tooLong ? ' waiting over 24 hours' : ' waiting to send') : full ? 'Device nearly full' : online ? 'Online' : navigator.onLine === false ? 'Offline' : 'Not connected';
+    b.innerHTML = '<span class="dot ' + (st.refused || st.tooLong || full ? 'bad' : online && !st.waiting ? '' : 'off') + '"></span>' + esc(D.LABEL[me.seat]) + ': ' + esc(text);
     b.title = me.operator + (me.mode === D.MODES[me.seat][0] ? '' : ', ' + me.mode + ' mode');
+  }
+
+  // ---------------------------------------------------------------- Is this device fit for work without internet?
+  let full = false, warnedAt = 0;
+  const OLD_ENTRY = 'An entry has waited for more than 24 hours. Connect this device to the internet today.', FULL = 'This device is nearly full. Free some space today, or new entries cannot be kept.';
+  /** Warns when the storage is nearly full or an entry waits for more than a day. At most once an hour; the state button and Links show it all the time. */
+  async function watchDevice() {
+    if (!X.me()) return;
+    full = (await S.space().catch(() => ({}))).nearlyFull === true;
+    drawState();
+    const why = [R.status().tooLong ? OLD_ENTRY : '', full ? FULL : ''].filter(Boolean);
+    if (!why.length || !X.me() || Date.now() - warnedAt < 3600000) return;
+    warnedAt = Date.now(); toast(why.join(' '), { label: 'Look', run: linksWindow });
+  }
+  /** The page files are kept on this device, so that the portal also opens after it was closed. */
+  const pageFiles = async () => { const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration().catch(() => null) : null; return !!(reg && reg.active); };
+  const offlineNeeds = [];                                             // a portal adds what it needs besides: async () => '' or the reason
+  /** { ok, text }: whether this seat can work on this device without internet, and until when. */
+  async function ready() {
+    const until = await X.offlineUntil(), why = [];
+    if (!R.status().lastSync) why.push('The records are still being loaded.');
+    if (!await pageFiles()) why.push('The page files are not kept yet. Leave this page open.');
+    for (const f of offlineNeeds) why.push(await f());
+    if (!until) why.push('Sign in once with internet.');
+    const bad = why.filter(Boolean);
+    return bad.length ? { ok: false, text: 'Not ready for work without internet yet. ' + bad.join(' ') } : { ok: true, text: 'Ready for work without internet until ' + when(until) + '. A sign-in with internet starts this time again.' };
   }
 
   // ---------------------------------------------------------------- Waiting entries and links
@@ -222,7 +249,7 @@
       box.innerHTML =
         '<p><b>' + esc(D.LABEL[me.seat]) + '</b> seat, ' + esc(me.operator) + ' on duty' + (me.mode !== D.MODES[me.seat][0] ? ', ' + esc(me.mode) + ' mode' : '') + '. Last exchange: ' + (st.lastSync ? esc(when(st.lastSync)) : 'none yet on this device') + '.</p>' +
         (st.error && !st.busy ? '<div class="bp-note warn">' + esc(st.error) + (list.length ? ' Your entries are safe on this device.' : '') + '</div>' : '') +
-        (st.tooLong ? '<div class="bp-note bad">An entry has waited for more than 24 hours. Connect this device to the internet today.</div>' : '') +
+        (st.tooLong ? '<div class="bp-note bad">' + OLD_ENTRY + '</div>' : '') + (full ? '<div class="bp-note bad">' + FULL + '</div>' : '') + '<p id="bp-ready" class="bp-muted"></p>' +
         '<div class="bp-row" style="margin-bottom:16px">' + (X.connected() ? '<button type="button" class="bp-btn" data-a="sync"' + (st.busy ? ' disabled' : '') + '>Sync now</button><button type="button" class="bp-btn soft" data-a="reload">Reload from server</button>' : '<button type="button" class="bp-btn" data-a="pin">Enter PIN to connect</button>') +
         '<button type="button" class="bp-btn soft" data-a="person">Change operator</button>' + (D.MODES[me.seat].length > 1 ? '<button type="button" class="bp-btn soft" data-a="mode">Working mode</button>' : '') + (list.length ? '<button type="button" class="bp-btn soft" data-a="file">Save waiting entries to a file</button>' : '') + '</div>' +
         '<h3>Not sent yet (' + list.length + ')</h3>' + (list.length ? '<ul class="bp-list">' + list.map(q => '<li><b>' + esc(name(q)) + '</b> <span class="bp-tag ' + (q.state === 'refused' ? 'bad">Not accepted' : 'warn">Waiting to send') + '</span><br><span class="bp-muted">' + esc(when(q.at)) + ', ' + esc(q.operator) + '</span>' +
@@ -232,6 +259,7 @@
       box.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => act[b.dataset.a](); });
       box.querySelectorAll('[data-again]').forEach(b => { b.onclick = () => R.tryAgain(b.dataset.again); });
       box.querySelectorAll('[data-remove]').forEach(b => { b.onclick = () => { if (b.dataset.sure) R.remove(b.dataset.remove); else { b.dataset.sure = '1'; b.textContent = 'Remove for good?'; } }; });
+      ready().then(r => { const el = box.querySelector('#bp-ready'); if (el) el.innerHTML = '<span class="bp-tag ' + (r.ok ? 'ok">Ready' : 'warn">Not ready') + '</span> ' + esc(r.text); });
       if (R.clashCount && X.connected()) clashes($('bp-clash'));
     };
     openWindow('Links and waiting entries', '', box => {
@@ -296,10 +324,10 @@
     let body;
     if (c.type === 'worker') {
       const w = R.find('Employees', 'empId', c.id);
-      body = !w ? tag('warn', 'Not in the HR list on this device') : '<b>' + esc(w.name) + '</b>, ' + esc(w.dept || 'no department') + '<br>' + (w.status === 'Active' ? tag('ok', 'Active') : tag('bad', w.status + ': do not admit'));
+      body = !w ? tag('warn', 'Not in the HR list on this device') : '<b>' + esc(w.name) + '</b>, ' + esc(w.dept || 'no department') + '<br>' + (w.status === 'Active' ? tag('ok', 'Active') : tag('bad', w.status + ': do not admit')) + ' ' + worker(w, tag);
     } else if (c.type === 'tool') {
       const t = R.find('Tools', 'itemId', c.id);
-      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('warn', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (C.certState(t) === 'expired' ? ' ' + tag('bad', 'Certificate expired: do not issue') : '');
+      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('warn', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (C.certState(t) === 'expired' ? ' ' + tag('bad', 'Certificate expired: do not issue') : '') + away(t);
     } else if (c.type === 'material') {
       const m = R.find('Material_Inward', 'ref', c.id) || R.find('Material_Outward', 'ref', c.id);
       body = m ? '<b>' + esc(m.description) + '</b>, ' + esc(m.qty) + ' ' + esc(m.unit) : tag('warn', 'Not on this device') + (c.name ? ' ' + esc(c.name) : '');
@@ -311,9 +339,24 @@
       body = v ? '<b>' + esc(v.name) + '</b>, to see ' + esc(v.host) + '<br>' + tag(v.status === 'Inside' ? 'ok' : 'warn', v.status) : tag('warn', 'Not on this device');
     } else {
       const r = c.type === 'challan' ? R.find('Challans', 'ref', c.id) : R.find('Tool_Passes', 'passId', c.id);
-      body = r ? (r.issuedTo ? '<b>' + esc((R.find('Tools', 'itemId', r.itemId) || {}).name || r.itemId) + '</b>, ' + esc(r.qty) + '<br>For ' + esc(r.issuedTo) + '<br>' : '') + tag(/Returned|Closed|Accepted/.test(r.status) ? 'ok' : 'warn', r.status) : tag('warn', 'Not on this device');
+      body = r ? (r.issuedTo ? '<b>' + esc((R.find('Tools', 'itemId', r.itemId) || {}).name || r.itemId) + '</b>, ' + esc(r.qty) + '<br>For ' + esc(r.issuedTo) + '<br>' : '') + tag(/^(Returned|Closed|Accepted)$/.test(r.status) ? 'ok' : 'warn', r.status) + toCome(r) : tag('warn', 'Not on this device');
     }
     return '<div class="bp-note" style="margin-top:14px"><span class="bp-muted">' + kind + '</span> <span class="bp-num">' + esc(c.id) + '</span><br>' + body + (page.scan ? '<div class="bp-row" style="margin-top:10px"><button type="button" class="bp-btn" data-open>Open</button></div>' : '') + '</div>';
+  }
+
+  /** The other departments' side of the code, as far as this seat receives it: at the Gate, tools held, passes out, what is still to come back. */
+  function worker(w, tag) {
+    const seat = X.me().seat, held = seat === 'hr' ? (R.openTools || {})[w.empId] || 0 : seat === 'gate' ? 0 : R.list('Loans').filter(l => l.empId === w.empId).reduce((n, l) => Math.round((n + C.held(l)) * 1000) / 1000, 0);
+    const now = seat === 'store' ? null : R.list('Worker_Movements').find(m => m.empId === w.empId && m.status === 'Inside');
+    return (held ? tag('warn', held + (held === 1 ? ' tool' : ' tools') + ' from Store') + ' ' : '') + (seat === 'store' ? '' : now ? tag('ok', 'Inside since ' + when(now.timeIn)) : tag('warn', 'Not inside'));
+  }
+  function away(t) {
+    const out = R.list('Tool_Passes').filter(p => p.itemId === t.itemId && ['At gate', 'Out'].includes(p.status)), loans = R.list('Loans').filter(l => l.itemId === t.itemId && C.held(l));
+    return (loans.length ? '<br>On loan: ' + esc(loans.reduce((n, l) => Math.round((n + C.held(l)) * 1000) / 1000, 0)) + ' ' + esc(t.uom) : '') + out.map(p => '<br>Pass ' + esc(p.passId) + ': ' + esc(p.qty) + ' for ' + esc(p.issuedTo) + ', ' + esc(p.status.toLowerCase())).join('');
+  }
+  function toCome(r) {
+    const left = R.list('Challan_Items').filter(i => i.ref === r.ref && r.ref && i.status !== 'Cancelled' && C.pending(i) > 0);
+    return r.type !== 'Returnable' || !['Open', 'Partially Returned'].includes(r.status) ? '' : (r.expectedBack ? '<br>Expected back: ' + esc(r.expectedBack) : '') + left.map(i => '<br>Still to come: ' + esc(C.pending(i)) + ' ' + esc(i.unit) + ' ' + esc(i.description)).join('');
   }
 
   // ---------------------------------------------------------------- Files
@@ -433,7 +476,7 @@
     page = p;
     doc.documentElement.classList.add('bp-locked');
     if (root.top !== root) return;                                     // never inside another site's frame
-    helper(); X.watch(); R.watch(); setInterval(drawIdle, 1000);
+    helper(); X.watch(); R.watch(); setInterval(drawIdle, 1000); setInterval(watchDevice, 600000);
     X.on('records', drawState); X.on('changed', () => { if ($('bp-bar')) drawBar(); });
     X.on('disconnected', () => { drawState(); toast('The connection to your seat has ended.', { label: 'Enter PIN', run: reconnect }); });
     X.on('clash', a => toast((a.key || 'A record') + ' was changed in two places. Both versions are kept.', { label: 'Choose', run: linksWindow }));
@@ -451,5 +494,5 @@
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 
-  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, shrink: shrink, install: install, reconnect: reconnect } });
+  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, install: install, reconnect: reconnect } });
 })(self);

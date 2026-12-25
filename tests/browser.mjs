@@ -41,3 +41,5 @@ export const open = p => p.waitForSelector('#bp-bar');
 export const msg = p => p.waitForFunction(() => { const m = document.querySelector('#bp-gate .bp-msg'); return m && m.className === 'bp-msg' && m.textContent; }).then(h => h.jsonValue());
 /** Waits for the first exchange with the server and for the drawing that follows it. The page draws 60 ms after new records, so its own later timer runs after that, also on a slow machine. */
 export const settled = async p => { await p.waitForFunction(() => window.BALSONS.records.status().lastSync && !window.BALSONS.records.status().busy); await p.evaluate(() => new Promise(ok => setTimeout(ok, 100))); };
+/** Waits until an answer of the page is true. waitForFunction does not wait for a promise, so it cannot be used for anything that is read from the storage. */
+export async function until(p, read, arg, ms = 10000) { const end = Date.now() + ms; while (!await p.evaluate(read, arg)) { if (Date.now() > end) throw new Error('This did not become true in ' + ms + ' ms: ' + read); await p.waitForTimeout(50); } }
