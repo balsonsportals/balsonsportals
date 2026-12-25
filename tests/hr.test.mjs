@@ -91,7 +91,7 @@ test('R-HR-06 monthly payroll: worked out by the server, locked by Admin, paid, 
   assert.equal(audit(g, 'PAYROLL_REOPENED').length, 1);
 });
 
-test('R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {
+test('NEW-26, R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {
   const g = readyGoogle(); mark(g, month(ENGINEER, MONTH, { [workdays[0]]: { mark: '' } }));
   saved(cancel(g, 'admin', 'Rate_Table', g.table('Rate_Table').find(r => r.name === D.RATES.esicLimit).rateId)); bad(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }), /has not confirmed these rates.*ESIC, wage limit/); assert.equal(g.table('Pay_Lines').length, 0); assert.equal(g.table('Pay_Runs').length, 0);
   saved(one(g, 'admin', 'Rate_Table', 'create', { name: D.RATES.esicLimit, value: 21000, startDate: MONTH + '-02', source: 'Test', confirmedBy: 'Test', status: 'Confirmed' }));

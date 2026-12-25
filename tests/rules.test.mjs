@@ -204,7 +204,7 @@ test('R-AD-04, NEW-33, NEW-34 Admin approves or returns a payroll month and a co
 test('ADM-16, ADM-17 the audit log comes in pages and filters by seat, username, action, person and India date', () => {
   const g = readyGoogle(); let before, n = 0, first; do { const r = g.as('admin', 'auditLog', { size: 4, before, withActions: !before }); assert.ok(r.rows.length <= 4); if (!first) first = r; n += r.rows.length; before = r.next; } while (before);
   assert.equal(n, first.total); assert.ok(first.actions.includes('FIRST_RUN_SETUP'));
-  assert.ok(g.as('admin', 'auditLog', { username: 'hr.desk' }).rows.every(r => r.username === 'hr.desk')); assert.equal(g.as('admin', 'auditLog', { from: day(0), to: day(0) }).total, first.total); assert.equal(g.as('admin', 'auditLog', { to: day(-1) }).total, 0); assert.ok(g.as('admin', 'auditLog', { find: 'test GATE' }).total > 0);
+  assert.ok(g.as('admin', 'auditLog', { username: 'hr.desk' }).rows.every(r => r.username === 'hr.desk')); assert.equal(g.as('admin', 'auditLog', { from: day(0), to: day(0), size: 500 }).rows.length, first.total); assert.equal(g.as('admin', 'auditLog', { to: day(-1) }).rows.length, 0); assert.ok(g.as('admin', 'auditLog', { find: 'test GATE' }).rows.length > 0);
 });
 
 test('ADM-09, NEW-36 System health shows the last sync and the waiting entries of each seat', () => {

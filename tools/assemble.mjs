@@ -22,7 +22,7 @@ export function assemble(environment, out, gateway) {
   const files = () => walk(out).map(f => relative(out, f).replace(/\\/g, '/')).filter(f => !NOT_STORED.includes(f)).sort();
   const hash = createHash('sha256').update(environment + address);
   files().filter(f => f !== 'config.js').concat('sw.js').forEach(f => hash.update(f).update(readFileSync(join(out, f))));
-  const version = '2027.8.' + hash.digest('hex').slice(0, 8);
+  const version = '2027.9.' + hash.digest('hex').slice(0, 8);
   writeFileSync(join(out, 'config.js'), `self.BALSONS_CONFIG = ${JSON.stringify({ environment, gateway: address, version })};\n`);
   const sw = readFileSync(join(out, 'sw.js'), 'utf8').replace('__VERSION__', version).replace("['__FILES__']", JSON.stringify(files(), null, 1));
   writeFileSync(join(out, 'sw.js'), sw);

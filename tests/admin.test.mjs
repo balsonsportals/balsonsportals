@@ -11,7 +11,7 @@ let main, browser;
 before(async () => { main = await W.serve(); browser = await W.startBrowser(); });
 after(async () => { await browser.close(); main.server.close(); main.server.closeAllConnections(); });
 const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10);
-const VIEWS = ['home', 'dossier', 'hr', 'gate', 'challan', 'store', 'approvals', 'rates', 'vault', 'radar', 'seats', 'audit', 'system'];
+const VIEWS = ['home', 'dossier', 'hr', 'gate', 'challan', 'store', 'approvals', 'rates', 'vault', 'radar', 'seats', 'audit', 'summary', 'person', 'system'];
 
 /** An Admin who has signed in, with short helpers. */
 async function admin(options, prepare) {
@@ -37,7 +37,7 @@ const MOBILE = ['98765', '43210'].join(''), AADHAAR = ['2341', '2341', '2346'].j
 const HELMET = ['Tools', { category: 'Safety & PPE', name: 'Test helmet', uom: 'NOS', qty: 20 }];
 
 describe('Admin Portal', { concurrency: 4 }, () => {
-test('R-AC-02, R-AC-05 first run opens the Seats screen, and each new seat signs in with its own PIN', async () => {
+test('NEW-01, NEW-02, R-AC-02, R-AC-05 first run opens the Seats screen, and each new seat signs in with its own PIN', async () => {
   const g = createGoogle(); g.run('setupFreshEnvironment()');
   const d = await W.device(browser, g, main.base), p = await d.page();
   await p.waitForSelector('#in-code'); await p.fill('#in-code', g.setupCode()); await p.fill('#in-user', 'chief'); await p.fill('#in-pin', '482915'); await p.fill('#in-pin2', '482915'); await p.fill('#in-name', 'Test Admin'); await p.click('#bp-gate [type=submit]');
@@ -133,7 +133,7 @@ test('ADM-29, ADM-31 Challan v4: items, print, part return, and a check before c
   await a.go('challan'); await a.row('#ch-list', ref).locator('.act button').click(); await p.click('#co-close'); assert.match(await a.win().innerText(), /2 line\(s\) are still pending: Chain block 1 NOS, Wire rope 20.5 MTR/); await p.fill('#w-why', 'Used up at the site'); await a.save(/was saved/); assert.equal(g.table('Challans')[0].status, 'Closed'); await a.end();
 });
 
-test('ADM-33 to ADM-37, R-ST-02 Store: add, edit in the row, issue, accept Gate entries, labels and CSV', async () => {
+test('R-AD-01, ADM-33 to ADM-37, R-ST-02 Store: add, edit in the row, issue, accept Gate entries, labels and CSV', async () => {
   const a = await admin({}, g => { seed(g, 'store', HELMET); seed(g, 'gate', ['Material_Inward', { date: day(0), party: 'Vendor', itemCode: 'SP-001', description: 'Test helmet', qty: 5, unit: 'NOS' }], ['Material_Inward', { date: day(0), party: 'Vendor', description: 'No code', qty: 1, unit: 'NOS' }], ['Material_Outward', { date: day(0), party: 'Site', itemCode: 'SP-001', description: 'Test helmet', qty: 2, unit: 'NOS' }]); }), { p, g } = a; await a.go('store');
   assert.match(await p.textContent('#ga-all'), /\(2\)/); await a.says(() => p.click('#ga-all'), /2 accepted/); assert.equal(stock(g, 'SP-001'), 23); assert.equal(await p.locator('#ga-list tr[data-i]').count(), 1, 'the unmatched entry stays');
   await a.row('#ga-list', 'No code').locator('text=Correct').click(); await p.fill('#gc-item', 'SP-001'); await p.fill('#gc-why', 'Code was missing'); await a.save(/was saved/); assert.equal(stock(g, 'SP-001'), 24);
@@ -166,7 +166,7 @@ test('ADM-15, ADM-19 to ADM-21 vault: add, filter, edit in the row, archive with
   await p.click('#va-test'); await p.waitForSelector('.ad-check'); assert.equal(await p.locator('.ad-check .bad').count(), 0); assert.equal(await p.locator('.ad-check .ok').count(), 5); await a.end();
 });
 
-test('ADM-14, R-AC-01, R-AC-07 seats: disable, unlock, new first PIN and own PIN', async () => {
+test('NEW-02, ADM-14, R-AC-01, R-AC-07 seats: disable, unlock, new first PIN and own PIN', async () => {
   const a = await admin({}, g => { for (let i = 0; i < 5; i++) g.post({ action: 'signIn', username: 'store.desk', pin: '700000', operator: 'X' }); }), { p, g } = a; await a.go('seats'); await p.waitForSelector('[data-seat=gate] [data-do=off]');
   assert.equal(await p.locator('[data-seat=admin] [data-do=off], [data-seat=admin] [data-do=pin]').count(), 0, 'Admin cannot shut itself out');
   await p.click('[data-seat=gate] [data-do=off]'); await a.save(/Main Gate seat was updated/); assert.equal(g.as('gate', 'changes', { since: {} }).ok, false); await p.click('[data-seat=gate] [data-do=on]'); await a.save(/updated/); assert.ok(g.signIn('gate').ok);
@@ -174,7 +174,7 @@ test('ADM-14, R-AC-01, R-AC-07 seats: disable, unlock, new first PIN and own PIN
   await p.click('#se-pin'); await p.fill('#cp-old', g.pins.admin); await p.fill('#cp-1', '605182'); await p.fill('#cp-2', '605182'); await a.save(/new PIN is saved/); await p.click('#lock'); await signIn(p, g, 'admin', '605182'); await open(p); await a.end();
 });
 
-test('ADM-16 to ADM-18, R-AC-13 audit log: filters, check, CSV and Admin backup without secrets', async () => {
+test('R-AD-07, SHR-14, ADM-16 to ADM-18, R-AC-13 audit log: filters, check, CSV and Admin backup without secrets', async () => {
   const a = await admin(), { p, g } = a; await a.go('audit'); await p.waitForSelector('#au-list tr[data-i]');
   await p.fill('#au-user', 'gate.desk'); await p.click('#au-form [type=submit]'); await p.waitForFunction(() => { const r = [...document.querySelectorAll('#au-list tr[data-i]')]; return r.length && r.every(x => /gate\.desk/.test(x.textContent)); });
   const [f] = await Promise.all([p.waitForEvent('download'), p.click('#au-csv')]), csv = readFileSync(await f.path(), 'utf8'); assert.match(csv, /gate\.desk/); assert.doesNotMatch(csv, /store\.desk/);
@@ -197,7 +197,7 @@ test('ADM-03, ADM-09, ADM-12, ADM-13, NEW-36 system: idle time, backup, connecti
   seed(g, 'store', HELMET); await a.says(() => p.click('#sy-sync'), /Up to date/); assert.equal(await p.evaluate(() => window.BALSONS.records.list('Tools').length), 3); await a.says(() => p.click('#sy-reload'), /loaded again/); assert.equal(await p.evaluate(() => window.BALSONS.records.list('Tools').length), 3); await a.end();
 });
 
-test('DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and Expiry Radar', async () => {
+test('R-AD-03, DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and Expiry Radar', async () => {
   const a = await admin({}, g => seed(g, 'gate', ['Vehicles', { vehicle: 'OD02ZT4455', timeIn: new Date().toISOString() }])), { p, g } = a;
   await p.fill('#find', 'BHLS-OR-D-001'); await p.waitForSelector('#hits button'); assert.match(await p.textContent('#hits button >> nth=0'), /BHLS-OR-D-001/); await p.fill('#find', 'zt4455'); await p.waitForFunction(() => /Vehicle/.test(document.querySelector('#hits').textContent)); await p.keyboard.press('Escape'); assert.ok(await p.isHidden('#hits'));
   await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(4 + 1 + 2 + 0 + 4)); assert.equal(await count('tbd'), '1');

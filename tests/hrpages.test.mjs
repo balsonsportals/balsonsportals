@@ -55,7 +55,7 @@ test('HR-01, HR-02 registration link in 10 languages, and the sample roles', asy
   const n = g.table('Employees').length; await a.says(() => p.click('#h-roles'), /sample workers/); assert.equal(g.table('Employees').length, n + 4); assert.equal(last(g, 'Employees').dailyRate, 850); await a.end();
 });
 
-test('HR-10, HR-11, HR-12 workers: add, edit in the row and in the window, TBD, search, cards, change several, exit', async () => {
+test('NEW-16, NEW-17, NEW-19, NEW-26, R-HR-01, HR-10, HR-11, HR-12 workers: add, edit in the row and in the window, TBD, search, cards, change several, exit', async () => {
   const a = await hr(), { p, g } = a; await a.go('daily'); await p.click('#d-new'); await a.fill('.bp-win', { name: 'Divya Example', trade: 'Rigger', dept: 'Rigging & Crane', phone: MOBILE, aadhaar: AADHAAR, blood: 'B+', bank: 'Sample Bank', account: '001234567890', ifsc: 'TEST0123456' });
   assert.match(await a.save(/was saved/), /BHLS-OR-D-002/); const e = last(g, 'Employees'); assert.equal(e.dailyRate, 'TBD'); assert.deepEqual(g.table('Compliance').slice(-2).map(c => [c.empId, c.type, c.status]), [[e.empId, 'Police', 'Pending'], [e.empId, 'Medical', 'Pending']]);
   assert.match(await a.row('#d-list', e.empId).innerText(), /TBD/); await a.row('#d-list', e.empId).locator('[title="Change Daily Rate"]').click(); await p.fill('#c-dailyRate', '900'); await a.says(() => p.press('#c-dailyRate', 'Enter'), /saved/); assert.equal(last(g, 'Employees').dailyRate, 900);

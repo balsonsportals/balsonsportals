@@ -41,7 +41,7 @@ function checkMovement_(c) {
   delete c.data.warning;
   if (c.operation !== 'create') { fixed_(c, ['empId']); return; }
   const w = known_('Employees', c.data.empId, 'Worker');
-  const inside = rows_('Worker_Movements').filter(function (m) { return m.status === 'Inside'; }), same = inside.filter(function (m) { return m.empId === w.empId; })[0];
+  const inside = rowsWhere_('Worker_Movements', 'status', function (v) { return v === 'Inside'; }), same = inside.filter(function (m) { return m.empId === w.empId; })[0];
   if (same && c.data.status !== 'Left') refuse_(w.name + ' is inside already since ' + same.movementId + '. Check the worker out first.', 'IN_USE');
   const con = w.contractorId ? findRow_('Contractors', 'contractorId', w.contractorId) : null, mates = {};
   if (con) rows_('Employees').forEach(function (e) { if (e.contractorId === con.contractorId) mates[e.empId] = true; });
@@ -77,8 +77,9 @@ function gateDay_(b, me) {
   const day = C.clean({ type: 'd' }, b.date), out = {};
   if (!day || C.problem({ type: 'd', heading: 'The day' }, day) || day > C.todayIndia()) throw fail_('BAD_INPUT', 'Choose a day that is not in the future.');
   const shown = function (table, list) { const names = readable_(table, me.seat); return list.map(function (r) { return view_(table, r, me.seat, names); }); };
-  ['Material_Inward', 'Material_Outward'].forEach(function (t) { out[t] = shown(t, live_(t, 'date', day)); });
-  ['Vehicles', 'Visitors'].forEach(function (t) { out[t] = shown(t, rows_(t).filter(function (r) { return r.status !== 'Cancelled' && indiaDay_(r.timeIn) === day; })); });
+  const on = function (t, name, same) { return shown(t, rowsWhere_(t, name, same).filter(function (r) { return r.status !== 'Cancelled'; })); };
+  ['Material_Inward', 'Material_Outward'].forEach(function (t) { out[t] = on(t, 'date', function (v) { return v === day; }); });
+  ['Vehicles', 'Visitors'].forEach(function (t) { out[t] = on(t, 'timeIn', function (v) { return indiaDay_(v) === day; }); });
   return { day: out };
 }
 /** One file with every record of the Gate, for the computer of the Gate. */

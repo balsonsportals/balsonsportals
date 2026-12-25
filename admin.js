@@ -18,13 +18,13 @@
 
   // ---------------------------------------------------------------- Menu
   const MENU = [
-    ['Command', 'home'], ['360° Dossier', 'dossier'],
+    ['Command', 'home'], ['360° Dossier', 'dossier'], ['Monthly summary', 'summary'],
     ['Portals', [['HR', 'hr'], ['Main Gate', 'gate'], ['Challan v4', 'challan'], ['Store', 'store']]],
     ['Approvals', [['Payroll and contractor bills', 'approvals'], ['Statutory rate table', 'rates']]],
-    ['Vault & Security', [['Document vault', 'vault'], ['Expiry Radar', 'radar'], ['Seats', 'seats'], ['Audit log', 'audit']]],
+    ['Vault & Security', [['Document vault', 'vault'], ['Expiry Radar', 'radar'], ['Seats', 'seats'], ['Audit log', 'audit'], ['Data of one person', 'person']]],
     ['Tools', [['Scan a QR code', () => U.scan()], ['Camera to Vault', () => U.camera()], ['Sign-Off Pad', () => U.sign()], ['Links and waiting entries', () => U.links()], ['System health', 'system'], ['Device check', 'check.html']]]
   ];
-  const HEADS = { home: 'Command centre', dossier: '360° Dossier', hr: 'HR quick screen', gate: 'Main Gate quick screen', challan: 'Challan v4', store: 'Store quick screen', approvals: 'Approvals', rates: 'Statutory rate table', vault: 'Document vault', radar: 'Expiry Radar', seats: 'Seats', audit: 'Audit log', system: 'System health and connection' };
+  const HEADS = { home: 'Command centre', dossier: '360° Dossier', hr: 'HR quick screen', gate: 'Main Gate quick screen', challan: 'Challan v4', store: 'Store quick screen', approvals: 'Approvals', rates: 'Statutory rate table', vault: 'Document vault', radar: 'Expiry Radar', seats: 'Seats', audit: 'Audit log', summary: 'Monthly summary', person: 'Data of one person', system: 'System health and connection' };
   const run = x => { if (typeof x === 'function') x(); else if (/\.html$/.test(x)) location.href = x; else location.hash = x; };
   function drawMenu() {
     const flat = MENU.flatMap(m => Array.isArray(m[1]) ? m[1] : [m]);
@@ -285,7 +285,7 @@
 
   // ---------------------------------------------------------------- Store quick screen
   const waitingGate = () => { const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref)); return live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !m.passId && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))); };
-  const tool = id => id && live('Tools').find(t => t.itemId === id), same = C.sameUnit;
+  const tool = id => { const t = id && R.find('Tools', 'itemId', id); return t && t.status !== 'Cancelled' && !t._refused ? t : null; }, same = C.sameUnit;
   const fits = m => { const t = tool(m.itemCode); return !!t && same(m.unit, t.uom) && (m.way === 'In' || t.qty === C.TBD || t.qty >= m.qty); };
   const labels = new Set();
   VIEWS.store = {
@@ -440,7 +440,7 @@
   }
 
   // ---------------------------------------------------------------- Audit log
-  let log = [], next = null, total = 0, actions = null;
+  let log = [], next = null, total = 0, looked = 0, actions = null;
   const auditWish = () => ({ seat: $('au-seat').value, username: U.val('au-user'), eventType: $('au-action').value, from: $('au-from').value, to: $('au-to').value, find: U.val('au-find') });
   async function loadAudit(more) {
     const b = Object.assign(auditWish(), { size: 100, before: more ? next : undefined, withActions: !actions });
@@ -449,7 +449,7 @@
       const r = await X.call('auditLog', b, 120000); if (!$('au-list')) return;
       if (r.actions) { actions = r.actions; } log = more ? log.concat(r.rows) : r.rows; next = r.next; total = r.total;
       if (actions && $('au-action').options.length < 2) $('au-action').insertAdjacentHTML('beforeend', actions.map(a => '<option>' + esc(a) + '</option>').join(''));
-      $('au-note').textContent = log.length + ' of ' + num(total) + ' events shown, newest first.'; $('au-more').hidden = !next;
+      looked = (more ? looked : 0) + r.seen; $('au-note').textContent = num(log.length) + ' events shown, newest first. ' + (next ? num(looked) + ' of ' + num(total) + ' events were searched so far.' : 'Every event in this range was searched.'); $('au-more').hidden = !next;
       W.grid($('au-list'), { table: 'Audit_Log', rows: log, page: 1e6, empty: 'No event matches.', cols: [{ name: 'time' }, { name: 'seat', html: e => esc(D.LABEL[e.seat] || e.seat) + '<br><span class="bp-muted">' + esc(e.username) + '</span>' }, { name: 'operator' }, { name: 'action', html: e => '<b>' + esc(e.action.replace(/_/g, ' ')) + '</b>' }, { name: 'record' }, { name: 'detail' }] });
     } catch (e) { if ($('au-note')) $('au-note').textContent = e.code === 'OFFLINE' ? 'The audit log opens only with internet.' : e.message; }
   }
@@ -484,6 +484,36 @@
       refresh();
     },
     draw: () => drawHealth($('sy-health'))
+  };
+
+  // ---------------------------------------------------------------- Monthly summary
+  const paperOf = (title, reference, a) => P.sheet({ title: title, sub: 'Made on ' + a.madeAt + ' India time', reference: reference, sections: a.sections });
+  VIEWS.summary = {
+    open: el => {
+      const now = today().slice(0, 7), before = new Date(Date.UTC(+now.slice(0, 4), +now.slice(5) - 2, 1)).toISOString().slice(0, 7); let shown = null, code = '';
+      el.innerHTML = '<div class="bp-note">Workforce, Main Gate, Store and dates to watch, for one month. The figures come from the records on the server.</div>' + card('Choose the month', '<form id="ms-form"><div class="bp-field"><label for="ms-month">Month</label><input id="ms-month" type="month" max="' + now + '" value="' + before + '" required></div><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Show the summary</button></form>') + '<div id="ms-out"></div>' + card('Saved summaries', '<div id="ms-list"></div>');
+      U.onSubmit($('ms-form'), $('ms-form').querySelector('.bp-msg'), async () => {
+        const a = shown = await X.call('monthlySummary', { month: U.val('ms-month') }, 3 * 60000), title = 'Monthly summary ' + P.monthName(a.month); code = X.uid();
+        $('ms-out').innerHTML = card(title + (a.complete ? '' : ', month not finished'), a.sections.map(([h, x]) => '<h3>' + esc(h) + '</h3>' + (Array.isArray(x) ? '<dl class="ad-kv">' + x.map(p => '<div><dt>' + esc(p[0]) + '</dt><dd>' + esc(p[1]) + '</dd></div>').join('') + '</dl>' : '<div class="ad-plain">' + P.table(x.heads, x.rows, x.none) + '</div>')).join('') + '<div class="bp-row">' + button('ms-save', 'Save as PDF in Executive Summaries', '') + button('ms-print', 'Print') + '</div><p class="bp-msg calm" id="ms-msg" role="status"></p>');
+        $('ms-print').onclick = () => P.show(paperOf(title, a.month, a));
+        $('ms-save').onclick = async () => { $('ms-save').disabled = true; $('ms-msg').textContent = 'Saving\u2026'; try { const s = await X.call('monthlySummary', { month: shown.month, save: true, code: code }, 3 * 60000); if (s.rows) await R.take(s.rows); $('ms-msg').textContent = 'Saved as ' + s.saved + ' in the Admin vault, folder Executive Summaries.'; draw(); } catch (e) { $('ms-msg').textContent = e.message; $('ms-save').disabled = false; } };
+      });
+    },
+    draw: () => W.grid($('ms-list'), { table: 'Vault_Documents', rows: newest(live('Vault_Documents').filter(d => d.department === 'admin' && d.folder === 'executive'), 'createdAt'), page: 12, empty: 'No summary is saved yet.', cols: [{ name: 'title', html: d => '<b>' + esc(d.title) + '</b><br><span class="bp-num">' + esc(d.documentId) + '</span>' }, { name: 'operator', label: 'Saved by' }, { name: 'createdAt', label: 'Saved on', html: d => esc(when(d.createdAt)) }], actions: () => [['Open', (r, b) => U.openFile(b, r.recordId)]] })
+  };
+
+  // ---------------------------------------------------------------- Data of one person
+  const personFields = (id, why) => '<div class="bp-field"><label for="' + id + '-who">Worker, visitor pass or vehicle entry number</label><input id="' + id + '-who" autocomplete="off" maxlength="40" required></div><div class="bp-field"><label for="' + id + '-why">' + why + '</label><input id="' + id + '-why" maxlength="300" required></div>' + U.field(id + '-pin', 'PIN of the Admin seat', { pin: true });
+  VIEWS.person = {
+    open: el => {
+      el.innerHTML = '<div class="bp-note">Use this when a person asks for a copy of their data, or asks to have it removed. Both steps are written to the audit log. Wrong details are corrected in the HR or Main Gate Portal.</div><div class="ad-two">' +
+        card('Give a copy', '<p>The copy shows full identity and bank numbers. Give it only to the person it is about.</p><form id="pe-copy">' + personFields('pc', 'Who asked for it, and when') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Show the copy</button></form>') +
+        card('Erase the details', '<p>For a worker who has left and is fully paid, a visitor or a driver. Contact, identity and bank details, papers and photos go. Pay and muster records of the last 8 financial years stay, with the name and the PAN, UAN and ESIC numbers. This cannot be undone.</p><form id="pe-erase">' + personFields('px', 'Who asked for it, and when') + '<div class="bp-field"><label for="px-word">Type ERASE to confirm</label><input id="px-word" autocomplete="off" maxlength="10" required></div><div class="bp-msg" role="alert"></div><button class="bp-btn danger" type="submit">Erase</button></form><p class="bp-msg calm" id="pe-done" role="status"></p>') + '</div>';
+      U.onSubmit($('pe-copy'), $('pe-copy').querySelector('.bp-msg'), async () => { const a = await X.call('personExport', { person: U.val('pc-who'), reason: U.val('pc-why'), pin: U.val('pc-pin') }, 3 * 60000); $('pe-copy').reset(); P.show(paperOf('Data of ' + (a.name || a.person), a.person, a)); });
+      let code = '', last = '';
+      U.onSubmit($('pe-erase'), $('pe-erase').querySelector('.bp-msg'), async () => { const who = U.val('px-who'); if (who !== last) { last = who; code = X.uid(); } const a = await X.call('personErase', { person: who, reason: U.val('px-why'), pin: U.val('px-pin'), confirm: U.val('px-word'), code: code }, 3 * 60000); await R.take(a.rows); $('pe-erase').reset(); last = ''; $('pe-done').textContent = a.done; });
+    },
+    draw: () => {}
   };
 
   // ---------------------------------------------------------------- Start

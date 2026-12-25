@@ -23,6 +23,7 @@ class Sheet {
   insertColumnsAfter(_, n) { this.maxCols += n; }
   getLastRow() { for (let r = this.cells.length; r > 0; r--) if ((this.cells[r - 1] || []).some(v => v !== '' && v !== undefined)) return r; return 0; }
   getLastColumn() { return Math.max(0, ...this.cells.map(r => { let n = (r || []).length; while (n && (r[n - 1] === '' || r[n - 1] === undefined)) n--; return n; })); }
+  deleteColumns(from, n) { this.cells.forEach(r => r && r.splice(from - 1, n)); this.maxCols -= n; }
   setFrozenRows() {}
   getRange(r, c, h = 1, w = 1) {
     if (r < 1 || c < 1 || h < 1 || w < 1 || r + h - 1 > this.maxRows || c + w - 1 > this.maxCols) throw new Error(`Range out of bounds on ${this.name}: ${r},${c},${h},${w}`);
@@ -85,7 +86,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   // Lets a test stop the script in the middle, as Google does after 6 minutes.
   const guard = sh => new Proxy(sh, { get(t, k) {
     if (k !== 'getRange') { const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; }
-    return (...a) => { const r = rawSet.apply(t, a), set = r.setValues; r.setValues = v => { if (++g.writes > g.failAfterWrites) throw new Error('Exceeded maximum execution time'); return set(v); }; return r; };
+    return (...a) => { const r = rawSet.apply(t, a), set = r.setValues, get = r.getValues; if (g.onRead) r.getValues = () => { g.onRead(t.name, (a[2] || 1) * (a[3] || 1)); return get(); }; r.setValues = v => { if (++g.writes > g.failAfterWrites) throw new Error('Exceeded maximum execution time'); return set(v); }; return r; };
   } });
   const guarded = b => ({ ...b, getSheetByName: n => { const s = b.getSheetByName(n); return s ? guard(s) : null; }, insertSheet: n => guard(b.insertSheet(n)), deleteSheet: s => b.deleteSheet(b.getSheetByName(s.getName())) });
 
@@ -102,7 +103,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
       getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (_, t) => toSigned(crypto.createHash('sha256').update(t, 'utf8').digest()), computeHmacSha256Signature: (t, k) => toSigned(crypto.createHmac('sha256', k).update(t, 'utf8').digest()),
       formatDate(d, zone, f) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new RealDate(d.getTime())).map(x => [x.type, x.value])); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute); },
-      base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (body, type, name) => ({ bytes: typeof body === 'string' ? toSigned(Buffer.from(body, 'utf8')) : body, type, name })
+      base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (body, type, name) => ({ bytes: typeof body === 'string' ? toSigned(Buffer.from(body, 'utf8')) : body, type, name, setName(n) { this.name = n; return this; }, getAs(t) { return Object.assign({}, this, { type: t, bytes: toSigned(Buffer.from('%PDF-1.4 ')).concat(this.bytes) }); } })
     },
     DriveApp: { Access: { PRIVATE: 'PRIVATE', ANYONE: 'ANYONE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, createFolder: n => makeFolder(n, rootFolder),
       getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },

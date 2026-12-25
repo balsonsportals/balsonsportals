@@ -107,6 +107,20 @@ function findRow_(table, name, value) {
   const i = column_(table, name).indexOf(value);
   return i === -1 ? null : rowAt_(table, i + 2);
 }
+/** Many rows with few calls. Rows that stand near each other are read as one block, but never the whole table for two rows that stand far apart. */
+function rowsAt_(table, rows) {
+  const cols = D.columns(table), sh = sheet_(table), list = rows.slice().sort(function (a, b) { return a - b; }), out = [];
+  for (let i = 0; i < list.length;) {
+    let k = i;
+    while (k + 1 < list.length && list[k + 1] - list[k] <= 200) k++;
+    const block = sh.getRange(list[i], 1, list[k] - list[i] + 1, cols.length).getValues();
+    for (let n = i; n <= k; n++) out.push(toObject_(cols, block[list[n] - list[i]], list[n]));
+    i = k + 1;
+  }
+  return out;
+}
+/** The records whose value in one column fits. Only that column and the fitting rows are read, so that one month or one worker stays quick in a table of many years. */
+function rowsWhere_(table, name, fits) { const at = []; column_(table, name).forEach(function (v, i) { if (fits(v)) at.push(i + 2); }); return rowsAt_(table, at); }
 function append_(table, recs) {
   if (!recs.length) return;
   const cols = D.columns(table), sh = sheet_(table);

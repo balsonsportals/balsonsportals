@@ -63,6 +63,7 @@ function effectOf_(db, code, n) { return findRow_(D.HISTORY(db), 'entryCode', co
 // ---- HR
 function checkEmployee_(c) {
   const e = next_(c);
+  if (c.rec && c.rec.erasedAt) refuse_('The details of ' + c.rec.empId + ' were erased on request. Register the person again for new work.');
   if (c.operation !== 'create' && (c.operation === 'cancel' || (c.data.status === 'Exited' && c.rec.status !== 'Exited'))) {
     const n = openTools_()[c.rec.empId] || 0, tools = n + (n === 1 ? ' tool' : ' tools');
     if (n && !(c.operation === 'update' && c.me.seat === 'admin' && text_(c.reason, 500).length >= 3)) refuse_('Hold Exit: ' + c.rec.name + ' still has ' + tools + ' on loan from Store.' + (c.operation === 'update' ? ' Only Admin can allow an exception, with a reason.' : ''), 'HOLD_EXIT');

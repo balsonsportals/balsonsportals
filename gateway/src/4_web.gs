@@ -8,7 +8,8 @@ const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', '
   'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
   'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits', 'HSE_Gaps'];
-const MAX_ENTRIES = 25, PAGE_ROWS = 400, MAX_FILE = 10 * 1024 * 1024;
+const MAX_ENTRIES = 25, PAGE_ROWS = 1000, SCAN_ROWS = 6000,       // records sent, and records looked at, in one answer
+  MAX_FILE = 10 * 1024 * 1024;
 const SAVE_MS = 15000;                                          // after this time a request answers with what is saved, so that other seats get their turn
 
 const ACTIONS = {
@@ -28,7 +29,7 @@ const ACTIONS = {
   gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
-  decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], adminExport: ['admin', adminExport_, true],
+  decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], monthlySummary: ['admin', monthlySummary_, false], personExport: ['admin', personExport_, true], personErase: ['admin', personErase_, true], adminExport: ['admin', adminExport_, true],
   runBackup: ['admin', function (b, me) { const r = dailyBackup(); withLock_(function () { audit_(me, 'BACKUP_RUN', '', r.detail); }); return r; }, false],
   runDigest: ['admin', function (b, me) { const r = dailyDigest(); withLock_(function () { audit_(me, 'DIGEST_RUN', '', r.detail); }); return r; }, false]
 };
@@ -117,7 +118,7 @@ function view_(table, rec, seat, names) {
 function changes_(b, me) {
   const since = b.since || {}, epochs = b.epochs || {}, full = Array.isArray(b.full) ? b.full : [], out = { rows: [], since: {}, epochs: {}, reset: [], more: false };
   const needed = {};
-  let room = PAGE_ROWS;
+  let room = PAGE_ROWS, scan = SCAN_ROWS;
   D.DEPARTMENTS.forEach(function (db) {
     const head = Number(prop_('REV_' + db) || 0), epoch = prop_('EPOCH_' + db);
     let from = Number(since[db]) || 0;
@@ -125,28 +126,30 @@ function changes_(b, me) {
     out.epochs[db] = epoch; out.since[db] = from;
     const tables = tablesOf_(db).filter(function (t) { return readable_(t, me.seat); });
     if (from >= head || !tables.length) { out.since[db] = head; return; }
-    if (room <= 0) { out.more = true; return; }
+    if (room <= 0 || scan <= 0) { out.more = true; return; }
     let list = [];
     tables.forEach(function (t) { column_(t, 'rev').forEach(function (r, i) { if (r > from) list.push([r, t, i + 2]); }); });
     list.sort(function (x, y) { return x[0] - y[0]; });
-    const cut = list.length > room;
-    if (cut) list = list.slice(0, room);
-    const byTable = {};
+    // A device that loads from the start gets no old finished records. They do not count as sent, so that a year of them costs a few requests and not hundreds.
+    const fresh = from === 0 || full.indexOf(db) !== -1, most = fresh ? scan : Math.min(scan, room);
+    let cut = list.length > most;
+    if (cut) list = list.slice(0, most);
+    const byTable = {}, found = [];
     list.forEach(function (x) { (byTable[x[1]] = byTable[x[1]] || []).push(x[2]); });
     Object.keys(byTable).forEach(function (t) {
-      const names = readable_(t, me.seat), rows = byTable[t], cols = D.columns(t);
-      const first = Math.min.apply(null, rows), last = Math.max.apply(null, rows);
-      const block = sheet_(t).getRange(first, 1, last - first + 1, cols.length).getValues();
-      const limit = D.TABLES[t].days && (from === 0 || full.indexOf(db) !== -1) ? Date.now() - D.TABLES[t].days * 86400000 : 0;
-      rows.forEach(function (r) {
-        const rec = toObject_(cols, block[r - first], r);
+      const names = readable_(t, me.seat), limit = fresh && D.TABLES[t].days ? Date.now() - D.TABLES[t].days * 86400000 : 0;
+      rowsAt_(t, byTable[t]).forEach(function (rec) {
         if (limit && Date.parse(rec.updatedAt) < limit && !stillNeeded_(t, rec, needed)) return;
         const v = view_(t, rec, me.seat, names);
-        if (v) out.rows.push([t, v]);
+        if (v) found.push([rec.rev, [t, v]]);
       });
     });
-    room -= list.length;
-    out.since[db] = cut ? list[list.length - 1][0] : head;
+    found.sort(function (x, y) { return x[0] - y[0]; });
+    let last = cut ? list[list.length - 1][0] : head;
+    if (found.length > room) { found.length = room; last = found[room - 1][0]; cut = true; }
+    found.forEach(function (x) { out.rows.push(x[1]); });
+    room -= found.length; scan -= list.length;
+    out.since[db] = last;
     if (cut) out.more = true;
   });
   if (me.seat === 'hr' && String(b.toolsRev) !== prop_('REV_store')) { out.openTools = openTools_(); out.toolsRev = prop_('REV_store'); }
@@ -159,7 +162,14 @@ function changes_(b, me) {
 /** An old record that still matters: it is open, its date is watched, it belongs to an open challan, or Store has not decided about it. seen: what was read already in this request. */
 function stillNeeded_(table, rec, seen) {
   if (['Open', 'Partially Returned', 'Inside'].indexOf(rec.status) !== -1 || C.isWatched(table, rec)) return true;
-  if (['Challan_Items', 'Material_Inward', 'Material_Outward'].indexOf(table) === -1 || rec.status === 'Cancelled') return false;
+  if (['Challan_Items', 'Material_Inward', 'Material_Outward', 'Gate_Acceptance'].indexOf(table) === -1 || rec.status === 'Cancelled') return false;
+  if (table === 'Gate_Acceptance') {                              // it goes with its Gate entry, so that a decided entry never looks open again
+    if (!seen.moved) {
+      seen.moved = {};
+      ['Material_Inward', 'Material_Outward'].forEach(function (t) { const ref = column_(t, 'ref'), from = Date.now() - D.TABLES[t].days * 86400000; column_(t, 'updatedAt').forEach(function (u, i) { if (Date.parse(u) >= from) seen.moved[ref[i]] = true; }); });
+    }
+    return !!seen.moved[rec.gateRef];
+  }
   if (!seen.open) {
     const ref = column_('Challans', 'ref'), decided = column_('Gate_Acceptance', 'status');
     seen.open = {}; seen.decided = {};
@@ -193,7 +203,9 @@ function historyOf_(b, me) {
   const t = D.TABLES[b.table];
   if (!t || t.internal || (t.db !== me.seat && me.seat !== 'admin' && !t.rowSeat)) throw fail_('NOT_ALLOWED', 'Your seat cannot see this history.');
   if (t.rowSeat && me.seat !== 'admin') { const r = findRow_(b.table, 'recordId', String(b.recordId)); if (!r || r[t.rowSeat] !== me.seat) throw fail_('NOT_ALLOWED', 'Your seat cannot see this history.'); }
-  const list = rows_(D.HISTORY(t.db)).filter(function (h) { return h.recordId === b.recordId && h.table === b.table; }).slice(-100);
+  const at = [];
+  column_(D.HISTORY(t.db), 'recordId').forEach(function (r, i) { if (r === b.recordId) at.push(i + 2); });
+  const list = rowsAt_(D.HISTORY(t.db), at.slice(-100)).filter(function (h) { return h.table === b.table; });
   return { history: list.map(function (h) {
     const ch = {};
     Object.keys(h.changes || {}).forEach(function (k) { const c = D.field(b.table, k); if (!c || !c.secret) ch[k] = c && c.private && me.seat === 'admin' ? '(private)' : h.changes[k]; });
@@ -501,16 +513,31 @@ function logEvents_(b, me) {
   auditMany_(list.map(function (e) { return { seat: me.seat, username: me.username, operator: e.operator || me.operator, action: e.action, record: e.record, detail: text_(e.detail, 600) + ' (made on the device at ' + text_(e.at, 30) + ')', entryCode: e.code }; }));
   return { noted: list.length };
 }
-/** Newest first, one page at a time. b.before is the last number of the page before. Dates are days in India. */
+/**
+ * Newest first, one page at a time. b.before is the last number of the page before. Dates are days in India.
+ * The log grows by about 100,000 rows a year, so it is read from the end in steps, and one request looks at 20,000 rows at most.
+ * next: where the next request continues. seen: how many events were looked at so far in this request. total: the size of the whole log.
+ */
+const LOG_STEP = 2500, LOG_MOST = 20000;
 function auditLog_(b) {
-  const find = text_(b.find, 60).toLowerCase(), before = Number(b.before) || Infinity;
+  const find = text_(b.find, 60).toLowerCase(), cols = D.columns('Audit_Log'), sh = sheet_('Audit_Log'), total = Math.max(0, sh.getLastRow() - 1), size = Math.max(1, Math.min(1000, Number(b.size) || 200));
   const day = function (t) { return new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10); };
-  const all = rows_('Audit_Log').filter(function (r) {
+  const wanted = function (r) {
     return (!b.seat || r.seat === b.seat) && (!b.username || r.username === b.username) && (!b.eventType || r.action === b.eventType) && (!b.from || day(r.time) >= b.from) && (!b.to || day(r.time) <= b.to) &&
       (!find || [r.operator, r.record, r.detail].join(' ').toLowerCase().indexOf(find) !== -1);
-  });
-  const size = Math.max(1, Math.min(1000, Number(b.size) || 200)), rest = all.filter(function (r) { return r.seq < before; }), page = rest.slice(-size).reverse();
-  return { total: all.length, next: rest.length > size ? page[page.length - 1].seq : null, actions: b.withActions ? column_('Audit_Log', 'action').filter(function (x, i, l) { return l.indexOf(x) === i; }).sort() : undefined,
+  };
+  const page = [], start = Math.min(total, Number(b.before) > 0 ? Number(b.before) - 1 : total);
+  let at = start, early = false;                                    // sheet row n + 1 holds event n
+  while (at > 0 && page.length < size && start - at < LOG_MOST && !early) {
+    const from = Math.max(1, at - LOG_STEP + 1), lines = sh.getRange(from + 1, 1, at - from + 1, cols.length).getValues();
+    for (let i = lines.length - 1; i >= 0 && page.length < size; i--) {
+      const r = toObject_(cols, lines[i], 0);
+      if (b.from && day(r.time) < b.from) { early = true; break; }    // events stand in the order of time, so nothing older can match
+      if (wanted(r)) page.push(r);
+      at = from + i - 1;
+    }
+  }
+  return { total: total, seen: start - at, next: at > 0 && !early ? at + 1 : null, actions: b.withActions ? column_('Audit_Log', 'action').filter(function (x, i, l) { return l.indexOf(x) === i; }).sort() : undefined,
     rows: page.map(function (r) { return { seq: r.seq, time: r.time, seat: r.seat, username: r.username, operator: r.operator, action: r.action, record: r.record, detail: r.detail }; }) };
 }
 function health_() {

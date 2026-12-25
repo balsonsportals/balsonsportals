@@ -72,3 +72,13 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 14px; paddi
   #bp-bar { bottom: calc(66px + env(safe-area-inset-bottom)); } #bp-toast { bottom: 140px; }
 }
 @media print { .ad-top, .ad-nav, .ad-tabs { display: none; } }
+
+/* Figures of the monthly summary: the name on the left, the figure on the right. */
+#ms-out h3 { margin: 18px 0 6px; }
+.ad-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 28px; margin: 0; }
+.ad-kv div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #e2e8f0; }
+.ad-kv dt { color: #475569; }
+.ad-kv dd { margin: 0; font-weight: 700; text-align: right; }
+.ad-plain { overflow-x: auto; margin-bottom: 16px; }
+.ad-plain table { width: 100%; border-collapse: collapse; }
+.ad-plain td, .ad-plain th { padding: 7px 8px 7px 0; border-bottom: 1px solid #e2e8f0; text-align: left; }

@@ -80,7 +80,7 @@
       f('basic', 'm', 'Basic', P), f('da', 'm', 'DA', P), f('hra', 'm', 'HRA', P), f('conveyance', 'm', 'Conveyance', P), f('allowance', 'm', 'Allowance', P), f('tds', 'm', 'TDS', P),
       f('dailyRate', 'q', 'Daily Rate', P), f('bata', 'm', 'Food Allowance', P), f('otRate', 'q', 'Overtime Rate', P), f('contractorId', 's', 'Contractor', { link: 'Contractors' }), f('workOrderId', 's', 'Work Order', { link: 'Work_Orders' }),
       late('father', 's', 'Father or Guardian', P), late('dob', 'd', 'Date of Birth', P), late('gender', 's', 'Gender', P), late('address', 'l', 'Address', P), late('qualification', 's', 'Qualification', P),
-      late('advance', 'm', 'Advance Instalment', P), late('otherCut', 'm', 'Canteen, Mess and Other', P), late('leaveYear', 'n', 'Leave Days Per Year'), late('cardReprint', 'b', 'Card To Reprint'), late('cardCode', 's', 'Card Check Code'), late('regId', 's', 'Registration No')] },
+      late('advance', 'm', 'Advance Instalment', P), late('otherCut', 'm', 'Canteen, Mess and Other', P), late('leaveYear', 'n', 'Leave Days Per Year'), late('cardReprint', 'b', 'Card To Reprint'), late('cardCode', 's', 'Card Check Code'), late('regId', 's', 'Registration No'), late('erasedAt', 't', 'Details Erased At')] },
     Compliance: { db: 'hr', key: 'complianceId', series: 'CMP', fields: [
       f('complianceId', 's', 'Compliance No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('type', 's', 'Type', { one: ['Police', 'Medical', 'Safety', 'Trade'], req: true }), status(['Pending', 'Verified', 'Rejected', 'Cancelled']),
       f('reference', 's', 'Reference'), f('issue', 'd', 'Issue Date'), f('expiry', 'd', 'Expiry Date'), f('remarks', 'l', 'Remarks', P), f('documentId', 's', 'File'), late('result', 's', 'Result', { one: ['Applied', 'Fit', 'Fit with restriction'] })] },
@@ -155,7 +155,7 @@
     Tool_Passes: { db: 'store', key: 'passId', series: 'PASS', share: { gate: ['passId', 'itemId', 'qty', 'issuedTo', 'status', 'challanNo', 'returned', 'due', 'purpose'] }, fields: [
       f('passId', 's', 'Pass No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('issuedTo', 's', 'Issued To', REQ), status(['At gate', 'Out', 'Returned', 'Accepted', 'Cancelled']), f('challanNo', 's', 'Challan No'), f('returned', 't', 'Returned At'), f('accepted', 't', 'Accepted At'),
       late('due', 'd', 'Expected Back'), late('purpose', 'l', 'Purpose'), late('acceptedQty', 'n', 'Quantity Accepted'), late('condition', 's', 'Condition', { one: CONDITIONS }), late('note', 'l', 'Note')] },
-    Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', share: { gate: ['gateRef', 'status'] }, fields: [
+    Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', days: 90, share: { gate: ['gateRef', 'status'] }, fields: [
       f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code', { link: 'Tools' }), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason')] },
     Stock_Counts: { db: 'store', key: 'countId', series: 'CNT', fields: [
       f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled']), late('expected', 'q', 'In The List'), late('sheet', 's', 'Count Sheet')] },
@@ -249,7 +249,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.8', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.9', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

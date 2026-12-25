@@ -52,7 +52,7 @@ test('ST-14 a return is counted once, also when it is sent twice or stopped in t
   }
 });
 
-test('R-ST-06 an expired certificate stops the issue, the tool pass and the crew kit, and a renewal opens them again', () => {
+test('SHR-09, R-ST-06 an expired certificate stops the issue, the tool pass and the crew kit, and a renewal opens them again', () => {
   const g = readyGoogle(), id = add(g, { category: 'Lifting & Rigging Equipment', certRequired: true, certDueDate: day(-1) }), kit = () => one(g, 'store', 'Kits', 'create', { name: 'Kit ' + code().slice(0, 4), kitItems: [id] });
   const pass = () => one(g, 'store', 'Tool_Passes', 'create', { itemId: id, qty: 1, issuedTo: 'Sample Works', due: day(5) });
   no(loan(g, id), /expired/); no(pass(), /expired/); no(kit(), /expired.*cannot be put into a kit/); assert.equal(qty(g, id), 5);
@@ -61,14 +61,14 @@ test('R-ST-06 an expired certificate stops the issue, the tool pass and the crew
   saved(loan(g, id)); saved(pass()); saved(kit()); assert.equal(qty(g, id), 3);
 });
 
-test('R-ST-02 TBD cannot be issued, sent out or put in a kit, and a count opens it', () => {
+test('SHR-09, R-ST-02 TBD cannot be issued, sent out or put in a kit, and a count opens it', () => {
   const g = readyGoogle(), id = add(g, { qty: 'TBD' });
   no(loan(g, id), /TBD/); no(one(g, 'store', 'Tool_Passes', 'create', { itemId: id, qty: 1, issuedTo: 'X', due: day(5) }), /TBD/); no(one(g, 'store', 'Kits', 'create', { name: 'K', kitItems: [id] }), /TBD/);
   mode(g, 'Storekeeper'); saved(change(g, 'store', 'Tools', item(g, id), { qty: 4 })); const t = item(g, id); assert.equal(t.qtyConfirmedBy, 'Test store'); assert.ok(t.qtyConfirmedAt);
   no(change(g, 'store', 'Tools', t, { qty: 9 }), /Full access/); mode(g, 'Full access'); no(change(g, 'store', 'Tools', t, { qty: 'TBD' }), /reason/); saved(change(g, 'store', 'Tools', t, { qty: 'TBD' }, { reason: 'Count is in doubt' })); assert.equal(item(g, id).qtyConfirmedBy, '');
 });
 
-test('NEW-29 a tool pass goes out with its challan, comes back with it, and is accepted into the stock once', () => {
+test('SHR-09, SHR-10, NEW-29 a tool pass goes out with its challan, comes back with it, and is accepted into the stock once', () => {
   const g = readyGoogle(), id = add(g, { qty: 5 });
   const pass = (more = {}) => one(g, 'store', 'Tool_Passes', 'create', { itemId: id, qty: 2, issuedTo: 'Sample Works', due: day(5), ...more });
   no(pass({ due: '' }), /expected back/); no(pass({ due: day(-1) }), /past/); no(pass({ qty: 9 }), /Only 5/);

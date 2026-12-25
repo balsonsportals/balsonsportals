@@ -127,7 +127,7 @@ function restoreOneBackup() {
         const now = rows_('Counters').filter(function (x) { return x.series === c.series; })[0];
         if (!now) append_('Counters', [c]); else if (now.nextNumber < c.nextNumber) { now.nextNumber = c.nextNumber; updateRow_('Counters', now); }
       });
-      const last = rows_('Audit_Log').pop();
+      const end = sheet_('Audit_Log').getLastRow(), last = end > 1 ? rowAt_('Audit_Log', end) : null;
       setJson_('AUDIT_HEAD', last ? { seq: last.seq, hash: last.hash } : { seq: 0, hash: 'START' });
       D.DEPARTMENTS.forEach(function (s) { delProp_('SESSION_' + s); });
     }
@@ -304,6 +304,7 @@ function ensureTable_(book, table) {
   const heads = D.columns(table).map(function (c) { return c.heading; });
   let sh = book.getSheetByName(table);
   if (!sh) sh = book.insertSheet(table);
+  if (sh.getMaxColumns() > heads.length && sh.getLastColumn() <= heads.length) sh.deleteColumns(heads.length + 1, sh.getMaxColumns() - heads.length);      // empty columns count against the 10 million cells of a Google Sheet
   if (sh.getMaxColumns() < heads.length) sh.insertColumnsAfter(sh.getMaxColumns(), heads.length - sh.getMaxColumns());
   const width = sh.getLastColumn();
   const have = width ? sh.getRange(1, 1, 1, width).getValues()[0].map(String) : [];

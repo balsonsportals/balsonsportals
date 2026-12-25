@@ -124,7 +124,7 @@ const crop = (pos) => `<span style="position:absolute;${pos};width:4mm;height:4m
 const html = `<div style="width:138mm;margin:5mm auto 7mm;page-break-inside:avoid;break-inside:avoid;font-family:Inter,Arial,sans-serif;">
 <div style="display:flex;justify-content:space-between;align-items:center;font-size:6pt;font-weight:700;color:#475569;margin-bottom:3mm;padding:0 2mm;">
 <span>&#9986; CUT ALONG OUTER DASHED LINE (LAMINATION POUCH SIZE)</span>
-<span>ID: <strong style="color:#003B47;font-family:'JetBrains Mono',monospace;">${esc(e.empId)}</strong></span>
+<span>ID: <strong style="color:#003B47;font-family:'JetBrains Mono',monospace;">${esc(e.empId)}</strong>, printed ${esc(when(B.session.now()))}</span>
 </div>
 <div style="position:relative;padding:3mm;border:0.45mm dashed #334155;background:#fff;box-sizing:border-box;">
 ${crop('top:-2.2mm;left:-2.2mm;border-top:0.5mm solid #000;border-left:0.5mm solid #000')}

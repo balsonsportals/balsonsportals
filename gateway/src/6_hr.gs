@@ -34,7 +34,7 @@ const CODE_LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function cardCode_(recordId) { return hmac_('card|' + recordId, prop_('DEVICE_SECRET')).slice(0, 12).match(/../g).map(function (h) { return CODE_LETTERS[parseInt(h, 16) % 32]; }).join(''); }
 const ON_CARD = ['name', 'trade', 'dept', 'site', 'blood', 'phone', 'emergency'];
 function workerExtras_(c) {
-  serverOnly_(c, ['cardCode', 'regId']);
+  serverOnly_(c, ['cardCode', 'regId', 'erasedAt']);
   if (c.operation === 'create') { c.data.cardCode = cardCode_(c.code); return; }
   if (!c.rec.cardCode) c.data.cardCode = cardCode_(c.rec.recordId);
   if (c.data.cardReprint === undefined && ON_CARD.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; })) c.data.cardReprint = true;
@@ -138,7 +138,8 @@ function markDays_(b, me) {
   mayWrite_(table, 'update', me);
   if (!list.length || list.length > 600) throw fail_('BAD_INPUT', 'Send 1 to 600 marks at a time.');
   const x = markContext_(table), have = {}, add = [], change = [], refused = [], seen = {};
-  rows_(table).forEach(function (r) { have[r[key]] = r; });
+  const asked = {}; list.forEach(function (m) { asked[C.clean({ type: 'd' }, (m || {}).date)] = true; });
+  rowsWhere_(table, 'date', function (v) { return asked[v]; }).forEach(function (r) { have[r[key]] = r; });
   list.forEach(function (m, i) {
     try {
       const d = { empId: text_(m.empId, 60), date: date_(m.date, 'The date'), mark: text_(m.mark, 4) }, id = d.date + '|' + d.empId, rec = have[id];
@@ -185,7 +186,7 @@ function leaveOpen_(l, w) {
   const runs = rows_('Pay_Runs');
   Y.dates(l.from, l.to).map(function (d) { return d.slice(0, 7); }).forEach(function (m) { if (runs.some(function (r) { return r.payRunId === m + '|' + w.category && IN_ADMIN.indexOf(r.status) !== -1; })) refuse_('The payroll of ' + m + ' is already with Admin or locked. The leave cannot change that month.', 'LOCKED_MONTH'); });
 }
-function marksOf_(l) { const out = {}; rows_('Attendance').forEach(function (a) { if (a.empId === l.empId && a.date >= l.from && a.date <= l.to) out[a.date] = a; }); return out; }
+function marksOf_(l) { const out = {}; rowsWhere_('Attendance', 'empId', function (v) { return v === l.empId; }).forEach(function (a) { if (a.date >= l.from && a.date <= l.to) out[a.date] = a; }); return out; }
 /** The status before the cancellation, also when the entry is finished after an interruption. */
 function leaveWas_(c) {
   if (c.was) return c.was.status;
@@ -274,7 +275,7 @@ function submitPay_(b, me) {
   const chain = category === 'Daily', early = chain && runs.filter(function (r) { return r.month < month && r.status !== 'Approved'; })[0], later = chain && runs.filter(function (r) { return r.month > month && IN_ADMIN.indexOf(r.status) !== -1; })[0];
   if (early) refuse_('First finish ' + early.month + ', which is ' + early.status.toLowerCase() + '. Its closing balances are the start of ' + month + '.');
   if (later) refuse_(later.month + ' is already with Admin or approved.');
-  const pfCap = b.pfCap === undefined ? !(run && run.pfCap === false) : b.pfCap !== false, all = rows_('Pay_Lines'), have = {}, rates = rows_('Rate_Table'), marks = rows_('Attendance').filter(function (a) { return a.date.slice(0, 7) === month; }), given = {};
+  const pfCap = b.pfCap === undefined ? !(run && run.pfCap === false) : b.pfCap !== false, all = rows_('Pay_Lines'), have = {}, rates = rows_('Rate_Table'), marks = rowsWhere_('Attendance', 'date', function (v) { return v.slice(0, 7) === month; }), given = {};
   all.forEach(function (l) { if (l.payRunId === id && l.status !== 'Cancelled') have[l.empId] = l; });
   rows_('Daily_Advances').forEach(function (a) { if (a.month === month && a.status !== 'Cancelled' && a.amount) (given[a.empId] = given[a.empId] || {})[a.day] = a.amount; });
   const paidLater = {}, settled = function (empId, l) { return (Array.isArray(l.payments) && l.payments.length > 0) || (chain && !!l.recordId && !!paidLater[empId]); };
@@ -362,10 +363,12 @@ function afterContractor_(c) {
   const d = findRow_('Agency_Drafts', 'agencyDraftId', c.rec.agencyDraftId);
   if (d) effect_(c, 0, 'Agency_Drafts', d.recordId, function (x) { return x.status === 'Sent to HR' ? { status: 'Completed' } : {}; });
 }
+/** The man-days of one work order. */
+function musterOf_(workOrderId) { return rowsWhere_('Contract_Muster', 'workOrderId', function (v) { return v === workOrderId; }); }
 function checkWorkOrder_(c) {
   const o = next_(c), id = (c.rec || {}).workOrderId;
   if (c.operation === 'cancel') {
-    if (live_('Contract_Bills', 'workOrderId', id).length || rows_('Contract_Muster').some(function (m) { return m.workOrderId === id && m.mark; })) refuse_(c.rec.number + ' already has man-days or bills. Close it instead.');
+    if (live_('Contract_Bills', 'workOrderId', id).length || musterOf_(id).some(function (m) { return m.mark; })) refuse_(c.rec.number + ' already has man-days or bills. Close it instead.');
     return;
   }
   const con = known_('Contractors', o.contractorId, 'Contractor');
@@ -374,7 +377,7 @@ function checkWorkOrder_(c) {
   if (rows_('Work_Orders').some(function (x) { return x.status !== 'Cancelled' && x.recordId !== (c.rec || {}).recordId && x.contractorId === o.contractorId && Y.same(x.number, o.number); })) refuse_('Work order ' + o.number + ' of ' + con.agency + ' is already recorded.', 'IN_USE');
 }
 function checkTradeRate_(c) {
-  const r = next_(c), used = !c.rec ? false : rows_('Contract_Muster').some(function (m) { return m.closed && m.workOrderId === c.rec.workOrderId && Y.same(m.trade, c.rec.trade) && m.date >= c.rec.startDate; });
+  const r = next_(c), used = !c.rec ? false : musterOf_(c.rec.workOrderId).some(function (m) { return m.closed && Y.same(m.trade, c.rec.trade) && m.date >= c.rec.startDate; });
   if (used) refuse_('This rate already applies to a closed period. Add a new rate with its own start date.');
   if (c.operation === 'cancel') return;
   if (c.rec) fixed_(c, ['workOrderId']);
@@ -388,8 +391,8 @@ function closeMuster_(b, me) {
   const code = codeOf_(b), o = known_('Work_Orders', text_(b.workOrderId, 40), 'Work order'), from = date_(b.from, 'The first day'), to = date_(b.to, 'The last day'), period = from + ' to ' + to;
   if (to < from) refuse_('The last day cannot be before the first day.', 'BAD_INPUT');
   if (to > C.todayIndia()) refuse_('A period can be closed when its last day has come.', 'BAD_INPUT');
-  const rows = rows_('Contract_Muster').filter(function (m) { return m.workOrderId === o.workOrderId && m.mark && m.date >= from && m.date <= to; }), mine = rows.filter(function (m) { return m.period === period; }), open = rows.filter(function (m) { return !m.closed; });
-  const over = rows_('Contract_Muster').filter(function (m) { if (m.workOrderId !== o.workOrderId || !m.closed || m.period === period) return false; const d = m.period.split(' to '); return d[0] <= to && d[1] >= from; })[0];
+  const all = musterOf_(o.workOrderId), rows = all.filter(function (m) { return m.mark && m.date >= from && m.date <= to; }), mine = rows.filter(function (m) { return m.period === period; }), open = rows.filter(function (m) { return !m.closed; });
+  const over = all.filter(function (m) { if (!m.closed || m.period === period) return false; const d = m.period.split(' to '); return d[0] <= to && d[1] >= from; })[0];
   if (over) refuse_('A part of these days is already closed as ' + over.period + '.', 'IN_USE');
   if (!open.length) { if (mine.length) return { period: period, rows: shown_('Contract_Muster', mine, me) }; refuse_('No man-day is marked for ' + o.number + ' from ' + from + ' to ' + to + '.'); }
   const done = storeMany_('Contract_Muster', open.map(function (m) { return { rec: m, data: { closed: true, period: period } }; }), code, me, 'Period closed');
@@ -402,7 +405,7 @@ function reopenMuster_(b, me) {
   if (why.length < 3) throw fail_('BAD_INPUT', 'Give a reason for opening the period again.');
   const bill = live_('Contract_Bills', 'workOrderId', id).filter(function (x) { return x.period === period; })[0];
   if (bill) refuse_('Bill ' + bill.billId + ' was made from this period. Cancel that bill first.');
-  const done = storeMany_('Contract_Muster', rows_('Contract_Muster').filter(function (m) { return m.workOrderId === id && m.period === period; }).map(function (m) { return { rec: m, data: { closed: false, period: '' } }; }), code, me, why);
+  const done = storeMany_('Contract_Muster', musterOf_(id).filter(function (m) { return m.period === period; }).map(function (m) { return { rec: m, data: { closed: false, period: '' } }; }), code, me, why);
   audit_(me, 'MUSTER_REOPENED', id, period + '. Reason: ' + why, code);
   return { rows: shown_('Contract_Muster', done, me) };
 }
@@ -422,7 +425,7 @@ function makeBill_(b, me) {
   if (period.length < 4) throw fail_('BAD_INPUT', 'Say which period the bill is for.');
   const twice = live_('Contract_Bills', 'workOrderId', o.workOrderId).filter(function (x) { return x.period === period; })[0];
   if (twice) refuse_('Bill ' + twice.billId + ' was already made for this period. A man-day cannot be billed twice.', 'IN_USE');
-  const muster = lump ? [] : rows_('Contract_Muster').filter(function (m) { return m.workOrderId === o.workOrderId && m.closed && m.period === period; });
+  const muster = lump ? [] : musterOf_(o.workOrderId).filter(function (m) { return m.closed && m.period === period; });
   if (!lump && !muster.length) refuse_('Close this period before you make its bill.');
   const r = Y.billLines(muster, live_('Work_Order_Rates', 'workOrderId', o.workOrderId));
   if (r.problems.length) refuse_('The bill cannot be made yet. ' + r.problems.slice(0, 6).join(' '), 'BAD_INPUT');

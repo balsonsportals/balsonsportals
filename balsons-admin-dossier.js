@@ -71,7 +71,7 @@
       S.push(['Store item', pairs('Tools', r, ['itemId', 'name', 'category', 'spec', 'uom', 'bin', 'minPar', 'hsn', 'unitPrice', 'buyOrRent', 'qtyConfirmedBy', 'qtyConfirmedAt', 'certNo', 'agency', 'certDueDate', 'notes'])]);
       S.push(['Held by', { heads: ['Loan', 'Worker', 'Quantity', 'Issued', 'Due'], rows: open.map(l => [l.loanId, person(l.empId), C.held(l), when(l.issued), P.dmy(l.due)]), none: 'Nobody holds this item.' }]);
       S.push(['Tool passes', { heads: ['Pass', 'Quantity', 'Issued to', 'Status', 'Challan'], rows: passes.map(p => [p.passId, p.qty, p.issuedTo, p.status, p.challanNo]), none: 'No tool pass is open.' }]);
-      S.push(['Accepted from the Gate', { heads: ['Gate entry', 'Quantity', 'Status', 'Time'], rows: gate.map(a => [a.gateRef, a.qty, a.status, a.createdAt ? when(a.createdAt) : '']), none: 'No Gate entry was accepted for this item.' }]);
+      S.push(['Accepted from the Gate', { heads: ['Gate entry', 'Quantity', 'Status', 'Time'], rows: gate.map(a => [a.gateRef, a.qty, a.status, a.createdAt ? when(a.createdAt) : '']), none: 'No Gate entry was accepted for this item. This device keeps the last 90 days.' }]);
     } else if (x.table === 'Challans') {
       const items = all('Challan_Items', 'ref', r.ref).sort((a, b) => a.line - b.line), back = all('Material_Inward', 'challan', r.ref), a = r.sender || {}, b = r.receiver || {};
       figures = [['Status', r.status], ['Type', r.type], ['Expected back', P.dmy(r.expectedBack) || 'Not set'], ['Still to come', r.type === 'Returnable' ? P.unitTotals(items.map(i => ({ qty: C.pending(i), unit: i.unit }))) || '0' : 'Not returnable']];

@@ -24,7 +24,7 @@ const restart = async (d, g, seat) => { const p = await d.page(); p.setDefaultTi
 const end = async (...list) => { for (const d of list) { assert.deepEqual(d.errors, []); assert.deepEqual(d.outside, []); await d.ctx.close(); } };
 
 describe('Links and offline work', { concurrency: 4 }, () => {
-test('R-LK-02 a change of one department shows in the others by itself, without a button', async () => {
+test('SHR-08, R-GT-03, R-LK-02 a change of one department shows in the others by itself, without a button', async () => {
   const g = readyGoogle(); make(g, 'store', 'Tools', { itemId: 'HF-001', category: 'Hardware & Fasteners', name: 'Test wrench', uom: 'EA', qty: 10 });
   const at = {}; for (const s of ['admin', 'hr', 'gate', 'store']) at[s] = await on(g, s, { fast: true });
   const has = (s, table, key, value, name, want) => at[s].p.waitForFunction(x => { const r = window.BALSONS.records.list(x[0]).find(y => y[x[1]] === x[2]); return r && r[x[3]] === x[4]; }, [table, key, value, name, want]);
@@ -36,7 +36,7 @@ test('R-LK-02 a change of one department shows in the others by itself, without 
   await end(...Object.values(at).map(x => x.d));
 });
 
-test('R-AD-02 known dates: the Radar puts each one in its group, and the Dossier marks the same records', async () => {
+test('R-AD-03, R-AD-02 known dates: the Radar puts each one in its group, and the Dossier marks the same records', async () => {
   const g = readyGoogle(); knownDates(g); const { d, p } = await on(g, 'admin'); await go(p, 'radar');
   const kinds = await p.$$eval('#ra-kind option', x => x.map(e => e.value).filter(Boolean)), rows = () => p.locator('#ra-list tr[data-i]').count(), tiles = await p.innerText('#ra-tiles'); assert.equal(kinds.length, 14);
   for (const [group, head] of [['expired', 'Expired or overdue'], ['7', 'Within 7 days'], ['15', 'Within 15 days'], ['30', 'Within 30 days']]) {
@@ -72,7 +72,7 @@ test('R-OF-03 50 entries of all kinds in the Gate portal: restart, a second devi
   g.table('Challan_Items').forEach(l => assert.ok(row(g, 'Challans', 'ref', l.ref))); assert.equal(g.table('Clashing_Edits_GATE').length, 0); assert.equal((await status(other.p)).waiting, 0); await end(d, other.d);
 });
 
-test('R-OF-03 clashing edits: the first one stands, both are kept, and a person chooses in the Links window on a phone', async () => {
+test('NEW-20, R-OF-03 clashing edits: the first one stands, both are kept, and a person chooses in the Links window on a phone', async () => {
   const g = readyGoogle(); for (const n of ['One', 'Two', 'Three']) make(g, 'gate', 'Visitors', { name: 'Visitor ' + n, host: 'Test Host', timeIn: now(), company: 'Old firm' });
   const { d, p } = await on(g, 'gate', { device: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 } }), v = n => row(g, 'Visitors', 'name', 'Visitor ' + n); await d.net(false);
   for (const n of ['One', 'Two', 'Three']) await p.evaluate(([id, c]) => window.BALSONS.records.save('Visitors', 'update', { company: c }, { recordId: id }), [v(n).recordId, 'Gate firm ' + n]);
