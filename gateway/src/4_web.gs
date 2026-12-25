@@ -259,14 +259,16 @@ function saveOne_(e, code, me, codes, chain) {
   if (['create', 'update', 'cancel'].indexOf(operation) === -1) throw fail_('BAD_INPUT', 'Unknown kind of change.');
 
   // Was this entry already handled? The history knows, and so does the record itself if the script stopped in between.
-  if (!codes[db]) {
-    codes[db] = {};
+  // A new record whose code stands nowhere in its table was not handled before: the long history is not read for it.
+  const recordId = operation === 'create' ? code : String(e.recordId || '');
+  let rec = findRow_(table, 'recordId', recordId);
+  if (!codes[db]) codes[db] = {};
+  if ((rec || operation !== 'create') && !codes[db][' read']) {
+    codes[db][' read'] = true;
     column_(D.HISTORY(db), 'entryCode').forEach(function (c, i) { codes[db][c] = i + 2; });
     column_(D.CLASHES(db), 'entryCode').forEach(function (c) { codes[db]['clash ' + c] = true; });
   }
   if (codes[db]['clash ' + code]) return { state: 'clash', recordId: String(e.recordId) };
-  const recordId = operation === 'create' ? code : String(e.recordId || '');
-  let rec = findRow_(table, 'recordId', recordId);
   const data = {};
   Object.keys(e.data || {}).forEach(function (k) {
     const c = t.fields.filter(function (x) { return x.name === k; })[0];

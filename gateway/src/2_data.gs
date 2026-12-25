@@ -121,10 +121,12 @@ function rowsAt_(table, rows) {
 }
 /** The records whose value in one column fits. Only that column and the fitting rows are read, so that one month or one worker stays quick in a table of many years. */
 function rowsWhere_(table, name, fits) { const at = []; column_(table, name).forEach(function (v, i) { if (fits(v)) at.push(i + 2); }); return rowsAt_(table, at); }
+/** Adds rows at the end and returns the number of the first one. Asking the sheet for its last row after writing would cost a quarter of a second. */
 function append_(table, recs) {
-  if (!recs.length) return;
-  const cols = D.columns(table), sh = sheet_(table);
-  writeRange_(sh, sh.getLastRow() + 1, cols, recs.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
+  if (!recs.length) return 0;
+  const cols = D.columns(table), sh = sheet_(table), at = sh.getLastRow() + 1;
+  writeRange_(sh, at, cols, recs.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
+  return at;
 }
 function updateRow_(table, rec) {
   const cols = D.columns(table);
@@ -197,7 +199,7 @@ function insert_(table, data, code, me, madeAt) {
 function store_(table, rec, changes, operation, code, me, reason, madeAt) {
   const db = D.TABLES[table].db, t = now_();
   Object.assign(rec, { recordId: rec.recordId || code, version: (rec.version || 0) + 1, rev: nextRev_(db), entryCode: code, createdAt: rec.createdAt || t, updatedAt: t, seat: me.seat, operator: me.operator });
-  if (rec._row) updateRow_(table, rec); else { append_(table, [rec]); rec._row = sheet_(table).getLastRow(); }
+  if (rec._row) updateRow_(table, rec); else rec._row = append_(table, [rec]);
   history_(table, rec, changes, operation, code, me, reason, madeAt);
   return rec;
 }
@@ -231,8 +233,7 @@ function insertMany_(table, list, me, reason, madeAt) {
     used[r[t.key]] = true;
     Object.assign(r, { recordId: list[i].code, version: 1, rev: rev + i, entryCode: list[i].code, createdAt: time, updatedAt: time, seat: me.seat, operator: me.operator });
   });
-  const first = sheet_(table).getLastRow() + 1;
-  append_(table, recs);
+  const first = append_(table, recs);
   recs.forEach(function (r, i) { r._row = first + i; });
   append_(D.HISTORY(t.db), recs.map(function (r, i) { return historyLine_(table, r, Object.assign({}, list[i].data), 'create', r.entryCode, me, reason, madeAt); }));
   return recs;

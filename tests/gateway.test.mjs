@@ -316,6 +316,16 @@ test('R-LK-03 a clash keeps both versions, and the owner chooses', () => {
   assert.equal(g.as('gate', 'clashes').clashes.length, 0);
 });
 
+test('R-LK-04 a new record is saved without reading the long history, and an older change behind it in the same request is still known', () => {
+  const g = readyGoogle(), made = entry('Visitors', 'create', visitor()), first = entry('Visitors', 'update', { company: 'A' }, { recordId: made.code, base: 1 }), second = entry('Visitors', 'update', { company: 'B' }, { recordId: made.code, base: 2 });
+  for (const e of [made, first, second]) assert.equal(saveOne(g, 'gate', e).state, 'saved');
+  g.run(`READ_ = []; const real = column_; column_ = function (t, n) { READ_.push(t); return real(t, n); };`);
+  const lone = saveOne(g, 'gate', entry('Visitors', 'create', visitor())); assert.equal(lone.state, 'saved'); assert.ok(!g.run('READ_.join()').includes('Change_History'), g.run('READ_.join()'));
+  const next = entry('Visitors', 'create', visitor()), r = g.as('gate', 'save', { entries: [next, first, next, second, made] }).results;
+  assert.deepEqual(r.map(x => x.state), ['saved', 'already', 'already', 'already', 'already']);
+  assert.equal(g.table('Visitors').find(v => v.recordId === made.code).company, 'B'); assert.equal(g.table('Change_History_GATE').filter(h => h.recordId === next.code).length, 1);
+});
+
 test('Several offline changes to one record follow each other without a clash, also after a lost reply', () => {
   const g = readyGoogle(), made = entry('Visitors', 'create', visitor());
   const change = (data, base) => entry('Visitors', 'update', data, { recordId: made.code, base });
