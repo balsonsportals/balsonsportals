@@ -118,6 +118,7 @@ This card is non-transferable and remains the property of ${esc(L.shortName)}. M
 <div style="text-align:center;min-width:21mm;">
 <div style="font-size:6.8pt;font-weight:900;color:#003B47;border-bottom:0.4mm solid #003B47;padding-bottom:0.4mm;letter-spacing:0.03em;">HR MANAGER</div>
 <div style="font-size:4.4pt;font-weight:700;color:#475569;margin-top:0.4mm;letter-spacing:0.04em;">AUTHORISED SIGNATORY</div>
+${contact.hrPhone ? `<div style="font-size:5.4pt;font-weight:800;color:#0f172a;margin-top:0.5mm;white-space:nowrap;">HR: ${esc(contact.hrPhone)}</div>` : ''}
 </div>
 </div>
 </div>
