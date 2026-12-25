@@ -22,7 +22,7 @@
     const add = (table, rec, id, title, sub, state, flags, search) => out.push({ table: table, rec: rec, recordId: rec.recordId, id: id || '', title: title, sub: sub, state: state, flags: flags, level: flags.reduce((n, f) => Math.max(n, RANK[f[0]]), 0), type: TYPES[table][0], tbd: table === 'Tools' && rec.qty === C.TBD, text: [id, title, sub, state[1], search].concat(flags.map(f => f[1])).join(' ') });
     live('Employees').forEach(e => {
       const mine = held(e.empId), gone = e.status === 'Exited', flags = [];
-      if (mine.length) flags.push(['bad', mine.reduce((n, l) => n + C.held(l), 0) + ' tools not returned: hold the exit']);
+      const n = mine.reduce((sum, l) => sum + C.held(l), 0); if (n) flags.push(['bad', n + (n === 1 ? ' tool' : ' tools') + ' not returned: hold the exit']);
       if (!gone) { certs(e.empId).forEach(c => { flags.push(...due('Compliance', c.recordId, c.type)); if (c.status === 'Rejected') flags.push(['bad', c.type + ' rejected']); }); ['Police', 'Medical'].forEach(t => { const c = certs(e.empId).find(x => x.type === t); if (!c || c.status === 'Pending') flags.push(['warn', t + (c ? ' pending' : ' has no record')]); }); }
       add('Employees', e, e.empId, e.name, [P.CATEGORY[e.category], e.trade, e.dept].filter(Boolean).join(', '), [e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'bad', e.status], flags, e.contractorId);
     });

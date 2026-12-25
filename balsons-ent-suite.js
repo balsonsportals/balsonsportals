@@ -277,7 +277,7 @@
     el.innerHTML = '<h3 style="margin-top:18px">Changed in two places (' + list.length + ')</h3><ul class="bp-list">' + list.map(c => '<li><b>' + esc(c.key) + '</b>, by ' + esc(c.operator) + ' (' + esc(D.LABEL[c.seat]) + ') at ' + esc(when(c.madeAt)) +
       '<table style="width:100%;margin:8px 0;border-collapse:collapse"><tr style="text-align:left"><th>Field</th><th>Now</th><th>Other version</th></tr>' + Object.keys(c.other).map(k => '<tr><td>' + esc(k === 'cancel' ? 'Cancel this record' : (D.field(c.table, k) || {}).heading) + '</td><td>' + esc(show((c.now || {})[k])) + '</td><td>' + esc(show(c.other[k])) + '</td></tr>').join('') + '</table>' +
       '<div class="bp-row"><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="now">Keep the present one</button><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="other">Use the other version</button></div></li>').join('') + '</ul>';
-    el.querySelectorAll('[data-c]').forEach(b => { b.onclick = async () => { b.disabled = true; try { await X.call('settleClash', { code: b.dataset.c, keep: b.dataset.k }); toast('Your choice is saved.'); await R.sync(); } catch (e) { toast(e.message); b.disabled = false; } }; });
+    el.querySelectorAll('[data-c]').forEach(b => { b.onclick = async () => { b.disabled = true; try { await X.call('settleClash', { code: b.dataset.c, keep: b.dataset.k }); await R.sync(); toast('Your choice is saved.'); } catch (e) { toast(e.message); b.disabled = false; } }; });
   }
   async function reloadAll() {
     toast('Loading every record again\u2026');
