@@ -5,7 +5,7 @@
   /** Opens a list with the search already filled in. */
   const look = (view, field, text, show) => { S.run(view); setTimeout(() => { const f = U.$(field); if (!f) return; f.value = text; if (show) U.$(show).value = ''; S.draw(); }, 80); };
   S.start({
-    portal: 'store',
+    portal: 'store', keep: root.BALSONS_TYPICAL.files(),
     menu: [['Dashboard', 'home'], ['Catalogue', 'items'], ['Issue and return', [['Issue a tool', 'issue'], ['Crew kits', 'kits'], ['Loans and returns', 'loans'], ['Tool passes', 'passes']]], ['Gate entries', 'gate'],
       ['Control', [['Certificates', 'certs'], ['Tools at each site', 'sites'], ['Stock count', 'count'], ['Safety items', 'safety']]], ['Buying', [['Quotes', 'quotes'], ['Requests sent', 'rfqs'], ['Rent or buy', 'rentals'], ['Reorder list', 'reorder']]],
       ['Tools', [['Scan a QR code', () => U.scan()], ['Camera to Vault', () => U.camera()], ['Document vault', () => U.vault()], ['Sign-Off Pad', () => U.sign()], ['Working mode', () => U.mode(), 'store'], ['Links and waiting entries', () => U.links()], ['Activity log', 'log', 'store'], ['Backup, import and reset', 'data', 'store'], ['Admin Portal', 'index.html', 'admin'], ['Device check', 'check.html']]], ['Manual & Help/FAQ', 'help']],

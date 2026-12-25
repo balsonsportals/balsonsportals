@@ -51,7 +51,9 @@
   function check() {
     if (sending) return;
     const t = T.typedItem('is-item'), w = T.typedPerson('is-emp'), box = $('is-lock'), lock = t && C.lockedWhy(t), qty = Number($('is-qty').value);
-    $('is-item-i').innerHTML = t ? '<b>' + esc(t.name) + '</b>, in store ' + (t.qty === C.TBD ? 'TBD' : esc(num(t.qty) + ' ' + t.uom)) : ''; $('is-emp-i').innerHTML = w ? '<b>' + esc(w.name) + '</b>' + (w.dept ? ', ' + esc(w.dept) : '') + (w.status !== 'Active' ? ' ' + tag('bad', w.status) : '') : '';
+    $('is-item-i').innerHTML = t ? '<span class="st-thumb">' + T.face(t) + '</span><b>' + esc(t.name) + '</b>, in store ' + (t.qty === C.TBD ? 'TBD' : esc(num(t.qty) + ' ' + t.uom)) : '';
+    const pic = $('is-item-i').querySelector('button'); if (pic) pic.onclick = () => T.showPicture(t); T.showFaces($('is-item-i'));
+    $('is-emp-i').innerHTML = w ? '<b>' + esc(w.name) + '</b>' + (w.dept ? ', ' + esc(w.dept) : '') + (w.status !== 'Active' ? ' ' + tag('bad', w.status) : '') : '';
     const more = t && !lock ? C.issueProblem(t, w || null, qty) : lock;
     box.innerHTML = more ? '<div class="bp-note bad"><b>Locked.</b> ' + esc(more) + (C.certState(t) === 'expired' ? ' <button type="button" class="bp-link" data-go="item:' + esc(t.itemId) + '">Renew the certificate</button>' : '') + '</div>' : t && C.certState(t) === 'missing' ? '<div class="bp-note warn">This item needs a certificate, and no date is entered yet.</div>' : '';
     $('is-go').disabled = !!more;

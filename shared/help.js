@@ -60,7 +60,7 @@
       draw: () => {}
     };
   }
-  /** Called once after the sign-in: fetches the pictures of this seat quietly, a while after the records. */
-  const prepare = seat => setTimeout(() => { if (navigator.onLine !== false) keep(pictures(seat)); }, 20000);
+  /** Called once after the sign-in: fetches the pictures of this seat quietly, a while after the records. `more`: other pictures that the portal needs. */
+  const prepare = (seat, more) => setTimeout(() => { if (navigator.onLine !== false) keep((more || []).concat(pictures(seat))); }, 20000);
   B.help = { view: view, prepare: prepare };
 })(self);

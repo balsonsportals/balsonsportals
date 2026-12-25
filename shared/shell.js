@@ -118,7 +118,7 @@
     VIEWS[view].open(el.lastElementChild, arg); draw(); el.querySelectorAll('.ad-tabrow').forEach(r => { const t = r.querySelector('[aria-selected="true"]'); if (t && t.offsetLeft + t.offsetWidth > r.clientWidth) r.scrollLeft = t.offsetLeft - 40; }); drawMenu.mark(); root.scrollTo(0, 0); document.title = HEADS[view] + ' \u00b7 BALSONS ' + D.LABEL[portal];
   }
   const add = (name, head, v) => { HEADS[name] = head; VIEWS[name] = v; };
-  /** o: portal, menu, quick (buttons on a phone), find: { text, run }, scan(code), scanDirect(code): true when a scanned code opens at once, everyDraw() */
+  /** o: portal, menu, quick (buttons on a phone), find: { text, run }, scan(code), scanDirect(code): true when a scanned code opens at once, keep: pictures to keep for work without internet, everyDraw() */
   function start(o) {
     portal = o.portal; menu = o.menu; drawing = o.everyDraw; add('help', 'Manual & Help/FAQ', B.help.view(portal));
     B.start({ portal: portal, scan: o.scan, scanDirect: o.scanDirect, ready: () => {
@@ -131,7 +131,7 @@
       $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) run(b.dataset.go); const s = e.target.closest('[data-sync]'); if (s) busy(s, syncNow); });
       let mode = (X.me() || {}).mode; ['entered', 'changed'].forEach(n => X.on(n, () => { const now = (X.me() || {}).mode; if (now && now !== mode) { mode = now; go(); } }));
       let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });
-      root.addEventListener('hashchange', go); go(); B.help.prepare(portal);
+      root.addEventListener('hashchange', go); go(); B.help.prepare(portal, o.keep);
     } });
   }
   /** A list or form that draws itself again must not lose what a person typed. Call it before the drawing, and call the answer after it. `about` says what the form is about: typed text is dropped when that changes. */

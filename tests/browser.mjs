@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { assemble } from '../tools/assemble.mjs';
 
 const GATEWAY = 'https://script.google.com/macros/s/TEST-ADDRESS/exec';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 export async function serve() {
   const dir = mkdtempSync(join(tmpdir(), 'site-'));
   assemble('TEST', dir, GATEWAY);
