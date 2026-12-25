@@ -355,7 +355,7 @@ function newSetupCode_() {
 }
 
 /** Figures for trying the payroll in TEST. LIVE starts with an empty rate table. */
-const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2 };
+const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2, wageRule: 0, dailyCover: 0 };
 /** A few invented records, so that TEST has something to show. LIVE never gets them. */
 function sampleRecords_(made) {
   const day = function (n) { return new Date(Date.parse(C.todayIndia() + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); };

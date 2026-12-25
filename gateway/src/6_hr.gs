@@ -290,7 +290,7 @@ function submitPay_(b, me) {
     const r = Y[category === 'Daily' ? 'daily' : 'monthly'](w, month, marks, { rates: rates, pfCap: pfCap, advances: given[w.empId], opening: opening || 0, other: l.other || 0 });
     r.missing.forEach(function (n) { missing[n] = true; });
     const byHr = l.status === 'Held' && /^HR: /.test(l.note), hrNote = String(l.note || '').split(' | ')[0], why = (byHr ? [hrNote] : []).concat(w.status === 'Hold' ? ['The worker is on hold in the HR list.'] : [], before && before.status === 'Held' ? ['The month ' + before.payRunId.slice(0, 7) + ' is still held.'] : [], r.hold), hold = why.length > 0, paid = l.paid || 0;
-    const data = { payRunId: id, empId: w.empId, opening: opening, earnings: { items: r.earnings, gross: r.gross, days: r.days, pfLimit: r.limit || '', site: w.site || '', trade: w.trade || '' }, deductions: { items: r.deductions, employer: r.employer || '', cut: r.cut, advances: given[w.empId] || '' },
+    const data = { payRunId: id, empId: w.empId, opening: opening, earnings: { items: r.earnings, gross: r.gross, days: r.days, pfLimit: r.limit || '', basis: r.basis || '', site: w.site || '', trade: w.trade || '' }, deductions: { items: r.deductions, employer: r.employer || '', cut: r.cut, advances: given[w.empId] || '' },
       net: hold ? '' : r.net, paid: paid, closing: hold ? opening : Y.paise((r.net || 0) - paid), other: l.other === undefined ? '' : l.other, status: hold ? 'Held' : 'Active', note: why.join(' | ') };
     if (hold) held++; else total += r.net;
     if (l.recordId) change.push({ rec: l, data: data }); else add.push({ data: data, code: code + '-' + i });
