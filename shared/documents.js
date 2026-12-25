@@ -159,7 +159,7 @@ ${back}
   }
 
   // ---------------------------------------------------------------- Challan v4
-  const CHALLAN_CSS = '.chl-qr{position:absolute;left:50%;transform:translate(-50%,0);width:12mm;height:12mm;margin-top:-1mm}.chl-sheet{width:190mm;min-height:272mm;margin:0 auto;background:#fff;color:#111827;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;position:relative}.chl-stamp{border:2px solid #dc2626;color:#dc2626;font-weight:800;font-size:11px;padding:5px 14px;border-radius:5px;transform:rotate(-3deg);display:inline-block;background:rgba(254,242,242,.35);letter-spacing:.01em}' +
+  const CHALLAN_CSS = '.chl-qr{position:absolute;left:50%;transform:translate(-50%,0);width:12mm;height:12mm;margin-top:-1mm}.chl-sheet{width:189mm;min-height:272mm;margin:0 auto;background:#fff;color:#111827;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;position:relative}.chl-stamp{border:2px solid #dc2626;color:#dc2626;font-weight:800;font-size:11px;padding:5px 14px;border-radius:5px;transform:rotate(-3deg);display:inline-block;background:rgba(254,242,242,.35);letter-spacing:.01em}' +
     '.chl-table{width:100%;border-collapse:collapse;font-size:10.5px}.chl-table th{border:0;border-top:2px solid #111827;border-bottom:2px solid #111827;padding:5px 6px;font-weight:800;text-transform:uppercase;font-size:9.5px;letter-spacing:.03em}.chl-table td{border:0;border-bottom:1px solid #111827;padding:5.5px 6px;height:25px;vertical-align:middle}.chl-table tr.chl-total td{border-top:2px solid #111827;border-bottom:2px solid #111827;font-weight:800;background:#f8fafc}';
   function challan(c, items) {
     const L = letterhead(), isRet = c.type !== 'Non-Returnable', sender = c.sender || L.from, receiver = c.receiver || L.to;
