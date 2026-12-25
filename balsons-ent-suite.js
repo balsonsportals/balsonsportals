@@ -464,11 +464,18 @@
       asked = true; w.postMessage('use-new-version');
     } });
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (asked) location.reload(); });
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    const seen = new WeakSet();
+    const follow = w => { if (!w || seen.has(w)) return; seen.add(w); w.addEventListener('statechange', () => {
+      if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w);
+      if (w.state === 'redundant') setTimeout(register, 3 * 60000);      // the servers did not have all files of the release yet, so it is asked for again
+    }); };
+    const register = () => navigator.serviceWorker.register('sw.js').then(reg => {
+      follow(reg.installing); if (seen.has(reg)) { reg.update().catch(() => {}); return; } seen.add(reg);
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-      reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
+      reg.addEventListener('updatefound', () => follow(reg.installing));
       setInterval(() => reg.update().catch(() => {}), 30 * 60000);
     }, () => { /* shown on the check page */ });
+    register();
   }
   async function install() { if (!installer) { toast('Open the browser menu and choose Install app or Add to Home screen.'); return; } installer.prompt(); await installer.userChoice; installer = null; }
 
