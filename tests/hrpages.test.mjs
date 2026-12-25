@@ -127,6 +127,7 @@ test('NEW-14, NEW-15 found in the trial: lists fill themselves on a new device, 
     const d = await W.device(browser, g, site.base + 'hr.html#contract:' + at), p = await d.page(); p.setDefaultTimeout(8000); await signIn(p, g, 'hr'); await open(p); await W.settled(p);
     const id = { statement: '#ks-con', advances: '#ka [name=contractorId]', bills: '#kb-con', orders: '#ko-con', 'muster:day': '#cm-wo' }[at]; await p.waitForFunction(x => document.querySelector(x).options.length > 1, id); assert.equal(await p.locator(id + ' option[value$="-001"]').count(), 1, at);
     if (at === 'statement') { assert.equal(await p.inputValue(id), 'CON-001'); const t = await p.innerText('#ks'); assert.match(t, /Advance NEFT[^]*Bill x[^]*Payment NEFT/); assert.doesNotMatch(t, /\t-\d/, 'no advance below zero'); assert.deepEqual(await p.evaluate(() => [7534.4, 22500, 0.05, 0, 100000.999].map(window.BALSONS.docs.words)), ['Rupees Seven Thousand Five Hundred Thirty Four and Forty Paise Only', 'Rupees Twenty Two Thousand Five Hundred Only', 'Rupees Zero and Five Paise Only', 'Rupees Zero Only', 'Rupees One Lakh One Only']); }
+    if (at === 'bills') { await p.click('#kb-new'); await p.fill('#nb-for', 'Stage one'); await p.click('.bp-win [type=submit]'); await p.waitForSelector('#kb-add', { state: 'attached' }); assert.match(await p.innerText('#kb'), /Stage one[^]*Advance recovery\s+₹ 0/); }
     assert.deepEqual(d.errors, []); await d.ctx.close();
   }
 });

@@ -416,6 +416,11 @@ function openAdvances_(contractorId) { return live_('Contract_Advances', 'contra
 function recoverable_(contractorId, billId) {
   return Y.paise(openAdvances_(contractorId).reduce(function (n, a) { return n + a.balance; }, 0) - live_('Contract_Bills', 'contractorId', contractorId).filter(function (x) { return x.status === 'Checked' && x.billId !== billId; }).reduce(function (n, x) { return n + (x.recovery || 0); }, 0));
 }
+/** What the plans of the open advances take from a bill of this amount: never more than is still open, and never more than the bill itself. */
+function recoveryFor_(bill, amount) {
+  const room = Y.billTotals([{ amount: amount }], Object.assign({}, bill, { recovery: 0 })).net;
+  return Math.max(0, Y.paise(Math.min(Y.planned(openAdvances_(bill.contractorId), amount), recoverable_(bill.contractorId, bill.billId || ''), room)));
+}
 /** Builds a draft bill from a closed period, or an empty one for lump-sum work. */
 function makeBill_(b, me) {
   onlyHr_(me);
@@ -431,8 +436,7 @@ function makeBill_(b, me) {
   if (r.problems.length) refuse_('The bill cannot be made yet. ' + r.problems.slice(0, 6).join(' '), 'BAD_INPUT');
   const end = (period.match(/(\d{4}-\d{2}-\d{2})$/) || [])[1] || C.todayIndia(), rates = rows_('Rate_Table'), rate = function (k) { const x = Y.rateOn(rates, k, end); return x ? x.value : ''; };
   const data = { workOrderId: o.workOrderId, contractorId: o.contractorId, period: period, gstPercent: o.taxTreatment === 'GST added to the bill' ? rate('gst') : o.taxTreatment ? 0 : '', tdsPercent: rate('tds'), retentionPercent: o.retentionPercent === '' ? 0 : o.retentionPercent, otherDeductions: 0, payments: [] };
-  const gross = Y.billTotals(r.lines, data).amount;
-  data.recovery = Math.min(Y.planned(openAdvances_(o.contractorId), gross), Math.max(0, recoverable_(o.contractorId, '')));
+  data.recovery = recoveryFor_(data, Y.billTotals(r.lines, data).amount);
   const bill = insertMany_('Contract_Bills', [{ data: Object.assign(data, Y.billTotals(r.lines, data)), code: code }], me, '', '')[0];
   insertMany_('Bill_Lines', r.lines.map(function (l, i) { return { data: Object.assign({ billId: bill.billId }, l), code: code + '-' + i }; }), me, '', '');
   audit_(me, 'BILL_MADE', bill.billId, period + ', ' + bill.manDays + ' man-days, amount ' + bill.amount, code);
@@ -490,7 +494,10 @@ function checkBillLine_(c) {
 }
 function afterBillLine_(c) {
   const bill = findRow_('Contract_Bills', 'billId', c.rec.billId);
-  if (bill) effect_(c, 0, 'Contract_Bills', bill.recordId, function (x) { return Y.billTotals(live_('Bill_Lines', 'billId', x.billId), x); });
+  if (bill) effect_(c, 0, 'Contract_Bills', bill.recordId, function (x) {
+    const lines = live_('Bill_Lines', 'billId', x.billId), recovery = (x.recovery || 0) === recoveryFor_(x, x.amount || 0) ? recoveryFor_(x, Y.billTotals(lines, x).amount) : x.recovery;      // an amount that HR typed stays
+    return Object.assign({ recovery: recovery }, Y.billTotals(lines, Object.assign({}, x, { recovery: recovery })));
+  });
 }
 function checkAdvance_(c) {
   serverOnly_(c, ['balance']);
