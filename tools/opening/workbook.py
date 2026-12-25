@@ -78,5 +78,10 @@ for name, cols in SPEC:
                 v.add(f'{letter}2:{letter}{ROWS + 1}')
     s.row_dimensions[1].height = 34
     s.freeze_panes = 'C2' if grid else ('D2' if name == 'Workers' else 'B2')
+for s in wb:
+    s.page_setup.orientation = 'landscape'
+    s.page_setup.paperSize = 9
+    s.page_setup.fitToWidth, s.page_setup.fitToHeight = 1, 0
+    s.sheet_properties.pageSetUpPr.fitToPage = True
 wb.save(sys.argv[1])
 print(sys.argv[1], [n for n, _ in SPEC])
