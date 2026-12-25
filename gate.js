@@ -56,7 +56,15 @@
   async function fillUp() {
     if (filling || !isGate() || !X.connected() || navigator.onLine === false) return;
     filling = true;
-    try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now(); } finally { filling = false; }
+    try { for (const s of RESERVED) await R.topUp(s, LEAST); lastFill = Date.now(); } catch (e) { lastFill = Date.now() - 45000; setTimeout(fillUp, 15000); } finally { filling = false; readiness(); }      // an answer that was lost is asked for again soon
+  }
+  /** Says on the dashboard if this device can go offline now: a number of each kind, and the page files. */
+  async function readiness() {
+    if (!$('h-offline') || !isGate()) return;
+    const empty = (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length), reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration().catch(() => null) : null, box = $('h-offline');
+    if (!box) return;
+    box.innerHTML = empty ? '<div class="bp-note warn">Not ready for work without internet yet. ' + (X.connected() && navigator.onLine !== false ? 'Stay connected for a minute, this device is still getting its numbers.' : 'This device has no numbers. A paper gets its number when the connection is back.') + '</div>'
+      : !reg || !reg.active ? '<div class="bp-note warn">You can enter without internet as long as this page stays open. The page files are not kept yet, so do not close it.</div>' : '<p class="bp-muted gt-ready">' + tag('ok', 'Ready for work without internet') + '</p>';
   }
   X.on('records', () => { if (X.me() && R.status().lastSync && !R.status().busy && Date.now() - lastFill > 60000) fillUp(); });
 
@@ -84,7 +92,7 @@
   S.add('home', 'Main Gate', {
     open: el => {
       el.innerHTML = S.syncRow(whole() ? button('h-guard', 'Start Guard mode') : '') + (whole() ? '' : guardNote) +
-        '<div class="gt-quick">' + [['Inward', 'inward', 'move'], ['Outward', 'outward', 'move'], ['Worker check-in', 'workers', 'person'], ['Visitor', 'visitors', 'person'], ['Vehicle', 'vehicles', 'truck'], ['Challan', 'newchallan', 'paper']].map(x => '<button type="button" data-go="' + x[1] + '">' + U.icon(x[2]) + '<span>' + x[0] + '</span></button>').join('') + '</div><div id="h-do"></div><div id="h-tiles"></div><div id="h-late"></div><div id="h-tpi"></div><div class="ad-two">' +
+        '<div class="gt-quick">' + [['Inward', 'inward', 'move'], ['Outward', 'outward', 'move'], ['Worker check-in', 'workers', 'person'], ['Visitor', 'visitors', 'person'], ['Vehicle', 'vehicles', 'truck'], ['Challan', 'newchallan', 'paper']].map(x => '<button type="button" data-go="' + x[1] + '">' + U.icon(x[2]) + '<span>' + x[0] + '</span></button>').join('') + '</div><div id="h-offline" aria-live="polite"></div><div id="h-do"></div><div id="h-tiles"></div><div id="h-late"></div><div id="h-tpi"></div><div class="ad-two">' +
         card('Material in the last ' + OUT_DAYS + ' days', '<div id="h-chart"></div>') + card('Latest entries', '<ul class="bp-list" id="h-last"></ul>') + '</div>';
       if ($('h-guard')) $('h-guard').onclick = () => U.mode();
     },
@@ -92,6 +100,7 @@
       const m = now(), all = m.inward.concat(m.outward), cat = (...c) => all.filter(x => c.includes(x.category)).length, on = list => list.filter(x => x.date === today()).length, open = m.challans.filter(isOpen), over = late(), st = R.status(), todo = [];
       const tpi = m.inward.filter(x => x.tpiDue && days(x.tpiDue) <= 30).sort((a, b) => a.tpiDue < b.tpiDue ? -1 : 1), old = [m.moves, m.visitors, m.vehicles].reduce((n, l) => n + l.filter(stale).length, 0), pass = m.passes.filter(p => p.status === 'At gate').length, draft = m.outward.filter(o => o.category === 'Returnable' && !o.challan).length;
       if (st.refused) todo.push([st.refused + ' entr' + (st.refused === 1 ? 'y' : 'ies') + ' not accepted', '!links']); if (R.clashCount) todo.push([R.clashCount + ' changed in two places', '!links']); if (pass) todo.push([pass + ' tool pass' + (pass === 1 ? '' : 'es') + ' from Store', 'challans:passes']); if (old) todo.push([old + ' not marked out on an earlier day', 'inside']); if (draft) todo.push([draft + ' returnable without a challan', 'outward']);
+      readiness();
       $('h-do').innerHTML = todo.length ? '<div class="ad-todo"><b>To do</b>' + todo.map(x => '<button type="button" data-go="' + esc(x[1]) + '">' + esc(x[0]) + '</button>').join('') + '</div>' : '';
       const conIn = new Set(inside(m.moves).map(x => (m.worker[x.empId] || {}).contractorId).filter(Boolean)).size;
       $('h-tiles').innerHTML = S.tiles([['Workers inside', num(inside(m.moves).length), 'Check in or out', 'workers'], ['Visitors inside', num(inside(m.visitors).length), '', 'visitors'], ['Vehicles inside', num(inside(m.vehicles).length), '', 'vehicles'], ['Active contractors', num(Object.values(m.con).filter(c => c.status === 'Active').length), conIn + ' with workers inside', 'contractors'],
