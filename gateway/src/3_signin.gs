@@ -10,6 +10,13 @@ function seatRow_(seat) {
   return sheet_('Seats').getRange(2, 1, D.DEPARTMENTS.length, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); }).filter(function (s) { return s.seat === seat; })[0] || null;
 }
 
+/** What a save must know about a seat, kept in the settings until a row of Seats is written. It holds nothing about the PIN. */
+function seatNow_(seat) {
+  let all = json_('SEATS', null);
+  if (!all) { all = {}; rows_('Seats').forEach(function (s) { all[s.seat] = { username: s.username, status: s.status, mustChange: s.mustChange }; }); setJson_('SEATS', all); }
+  return all[seat] || null;
+}
+
 /** Salted SHA-256, combined with a secret that is not in the database. A copy of the sheet alone cannot be used to guess PINs. */
 function hashPin_(salt, pin) {
   if (!prop_('PIN_SECRET')) throw fail_('SETUP_NEEDED', 'Run setupFreshEnvironment() first.');
@@ -138,7 +145,7 @@ function session_(b, action) {
     waiting = !!s;
   }
   if (!s || s.until < Date.now()) throw fail_('SIGN_IN_REQUIRED', 'Your sign-in has ended. Please sign in again. Entries that are waiting stay on this device.');
-  const seat = seatRow_(name);
+  const seat = action === 'save' ? seatNow_(name) : seatRow_(name);
   if (!seat || seat.status !== 'Active') throw fail_('SIGN_IN_REQUIRED', 'This seat is disabled. Please contact Admin.');
   return { seat: name, username: seat.username, operator: s.operator, deviceId: s.deviceId, mode: s.mode, mustChange: seat.mustChange, until: s.until, onlyWaiting: waiting, endedAt: s.endedAt || 0 };
 }

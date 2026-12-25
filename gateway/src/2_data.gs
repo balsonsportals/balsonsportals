@@ -146,6 +146,7 @@ function ready_(table) { const end = end_(table); if (!end.most) end.most = shee
 /** Adds rows at the end and returns the number of the first one. Asking the sheet for its last row after writing would cost a quarter of a second. */
 function append_(table, recs) {
   if (!recs.length) return 0;
+  if (table === 'Seats') delProp_('SEATS');
   const cols = D.columns(table), sh = sheet_(table), end = ready_(table), at = end.last + 1, last = end.last + recs.length;
   if (last > end.most) { const more = Math.max(200, last - end.most); sh.insertRowsAfter(end.most, more); end.most += more; }
   writeRange_(sh, at, cols, recs.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
@@ -153,6 +154,7 @@ function append_(table, recs) {
   return at;
 }
 function updateRow_(table, rec) {
+  if (table === 'Seats') delProp_('SEATS');
   const cols = D.columns(table);
   writeRange_(sheet_(table), rec._row, cols, [cols.map(function (c) { return rec[c.name]; })]);
 }
@@ -185,9 +187,16 @@ function numberText_(prefix, n, digits) { return prefix + ('00000000' + n).slice
 /** A number printed offline is accepted only from a block that this seat had reserved. */
 function reservedNumberOk_(code, value, me) {
   const m = String(value).match(/^(.*?)(\d+)$/);
-  if (!m) return false;
-  return rows_('Number_Blocks').some(function (b) { return b.series === m[1] && b.seat === me.seat && Number(m[2]) >= b.from && Number(m[2]) <= b.to && numberText_(b.series, Number(m[2]), D.SERIES[code].digits) === value; });
+  if (!m || numberText_(m[1], Number(m[2]), D.SERIES[code].digits) !== value) return false;
+  const n = Number(m[2]), fits = function (b) { return b.series === m[1] && b.seat === me.seat && n >= b.from && n <= b.to; };
+  if (json_('BLOCKS_' + me.seat, []).some(fits)) return true;
+  const block = rows_('Number_Blocks').filter(fits)[0];
+  if (block) keepBlock_(block);
+  return !!block;
 }
+/** The newest blocks of a seat also stand in the settings, so that a save need not ask the Admin database for them. */
+function keepBlock_(b) { setJson_('BLOCKS_' + b.seat, json_('BLOCKS_' + b.seat, []).concat({ series: b.series, from: b.from, to: b.to, seat: b.seat }).slice(-40)); }
+function newBlock_(block) { append_('Number_Blocks', [block]); keepBlock_(block); }
 
 // ---------------------------------------------------------------------------
 // Records. Every change gets a change number and a line in the history.
@@ -223,7 +232,8 @@ function insert_(table, data, code, me, madeAt) {
 function store_(table, rec, changes, operation, code, me, reason, madeAt) {
   const db = D.TABLES[table].db, t = now_();
   Object.assign(rec, { recordId: rec.recordId || code, version: (rec.version || 0) + 1, rev: nextRev_(db), entryCode: code, createdAt: rec.createdAt || t, updatedAt: t, seat: me.seat, operator: me.operator });
-  if (HELD_) (rec._row ? [] : [table]).concat(D.HISTORY(db), 'Audit_Log').forEach(ready_);      // asked now, before the first writing
+  if (HELD_) (rec._row ? [] : [table]).concat(D.HISTORY(db)).forEach(ready_);      // asked now, before the first writing
+  if (HELD_ && json_('AUDIT_HEAD', { seq: 0 }).seq) auditEnd_();
   if (rec._row) updateRow_(table, rec); else rec._row = append_(table, [rec]);
   history_(table, rec, changes, operation, code, me, reason, madeAt);
   return rec;
@@ -308,11 +318,14 @@ function auditHash_(r) {
 function audit_(me, action, record, detail, code, time) {
   auditMany_([{ seat: me.seat, username: me.username, operator: me.operator, action: action, record: record, detail: detail, entryCode: code, time: time }]);
 }
+function auditEnd_() { return ENDS_.Audit_Log || (ENDS_.Audit_Log = { last: 0, most: sheet_('Audit_Log').getMaxRows() }); }
 function auditMany_(events) {
   if (!events.length) return;
   const head = json_('AUDIT_HEAD', { seq: 0, hash: 'START' });
-  // Rows that were written just before an interruption, when the head was not kept any more. Only a row with the right keyed hash is taken over.
-  if (HELD_) for (let row = head.seq + 2, last = end_('Audit_Log').last; row <= last; row++) {
+  // The first question to a database costs up to half a second. While entries are saved the place of the next row is known from the head: row 1 holds the headings.
+  // Otherwise rows are looked for that were written just before an interruption, when the head was not kept any more. Only a row with the right keyed hash is taken over.
+  if (HELD_ && head.seq) auditEnd_().last = head.seq + 1;
+  else for (let row = head.seq + 2, last = end_('Audit_Log').last; row <= last; row++) {
     const r = rowAt_('Audit_Log', row);
     if (r.seq !== head.seq + 1 || r.previousHash !== head.hash || !same_(r.hash, auditHash_(r))) break;
     head.seq = r.seq; head.hash = r.hash;
