@@ -8,12 +8,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const home = join(dirname(fileURLToPath(import.meta.url)), '..');
 const COUNT = { ADM: 37, DOS: 6, HR: 36, PUB: 8, SHR: 16, GT: 26, ST: 27, NEW: 40, 'R-AC': 15, 'R-SH': 11, 'R-AD': 7, 'R-HR': 13, 'R-CE': 10, 'R-GT': 8, 'R-ST': 10, 'R-LK': 4, 'R-OF': 6, 'R-CL': 7, 'R-HO': 7, 'R-NF': 10, 'R-MN': 8, 'R-DP': 4 };
-const PHASE8 = 'Phase 8: manual, PDFs and quick-cards, Gate G8';
 /** number: how it is proven instead. */
 export const BY_HAND = {
   'R-SH-01': 'This check', 'R-AC-15': 'The owner shows the setting of the Google account', 'R-HO-01': 'Opening the address of the site', 'R-HO-05': 'Rollback drill in TEST',
   'R-NF-01': 'Timed on the site phone', 'R-NF-02': 'Timed on 4G at the gate', 'R-NF-04': 'Timed in Google TEST', 'R-NF-05': 'Scans on the site phone', 'R-NF-07': 'Device test list',
-  'R-NF-10': 'Not built. P1: the owner decides about a later date', 'NEW-40': PHASE8, ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['R-MN-0' + n, PHASE8]))
+  'R-NF-10': 'Not built. P1: the owner decides about a later date', 'R-MN-07': 'Signed sheets of the operators who used only the manual, Gate G8'
 };
 export const NUMBERS = Object.entries(COUNT).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + '-' + String(i + 1).padStart(2, '0')));
 /** { number: [names of the tests] }. files: { name: text }. */
@@ -33,5 +32,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const files = testFiles(), bad = problems(files), hit = testsOf(files);
   if (process.argv.includes('--list')) console.log(JSON.stringify(NUMBERS.map(n => ({ number: n, tests: hit[n] || [], byHand: BY_HAND[n] || '' })), null, 1));
   else if (bad.length) { console.error(bad.join('\n')); process.exitCode = 1; }
-  else console.log(`${NUMBERS.length} numbers: ${NUMBERS.length - Object.keys(BY_HAND).length} have a test, ${Object.keys(BY_HAND).length} are proven by hand or come in Phase 8.`);
+  else console.log(`${NUMBERS.length} numbers: ${NUMBERS.length - Object.keys(BY_HAND).length} have a test, ${Object.keys(BY_HAND).length} are proven by hand.`);
 }

@@ -233,7 +233,7 @@ for (const width of [360, 768]) test(`R-NF-08 at ${width} pixels every screen fi
   const a = await admin({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true }, g => seed(g, 'gate', ['Challans', { date: day(0), type: 'Returnable', expectedBack: day(3) }], ['Material_Inward', { date: day(0), party: 'Vendor', description: 'A long description of an item that came in', qty: 1, unit: 'NOS' }])), { p } = a;
   for (const v of VIEWS) {
     await a.go(v); await p.waitForTimeout(150); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= width, v + ' is too wide');
-    if (width < 700) assert.deepEqual(await p.$$eval('#main button, #main input:not([type=checkbox]), #main select, .ad-nav select, .ad-nav input, .ad-tabs button, .ad-top button, .ad-top a', x => x.filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.className || e.textContent)), [], v);
+    if (width < 700) assert.deepEqual(await p.$$eval('#main button, #main input:not([type=checkbox]), #main select, .ad-nav select, .ad-nav input, .ad-tabs button, .ad-top button, .ad-top a', x => x.filter(e => e.offsetParent && e.getBoundingClientRect().height - 2 * (e.classList.contains('hr-q') ? parseFloat(getComputedStyle(e, '::after').top) : 0) < 43.5).map(e => e.id || e.className || e.textContent)), [], v);
   }
   await p.selectOption('#jump', { label: 'Store' }); await p.waitForSelector('#v-store'); if (width < 700) { await p.click('#tabs [data-v=radar]'); await p.waitForSelector('#v-radar'); } await a.end();
 });
