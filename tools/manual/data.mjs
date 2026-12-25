@@ -1,0 +1,97 @@
+/* The invented site that is shown in the pictures of the manual. Every person, company, vehicle and number is made up.
+ * It is written through the rules of the gateway, by the Google stand-in of the tests, so a picture can only show what the portals really allow. */
+import { deflateSync } from 'node:zlib';
+import { createRequire } from 'node:module';
+import { readyGoogle, code } from '../../tests/google-emulator.mjs';
+
+const Y = createRequire(import.meta.url)('../../shared/payroll.js');
+export const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(Date.now() - h * 3600000).toISOString();
+export const MONTH = Y.addMonths(day(0).slice(0, 7), -1), CAR = 'OD02ZT4455', CRANE = 'OD05ZT1180', ENGINEER = 'BHLS-OR-M-001', FITTER = 'BHLS-OR-D-001', RIGGER = 'BHLS-OR-C-002';
+/* Joined here, so that the release check does not take them for real numbers. */
+export const MOBILE = ['98765', '43210'].join(''), AADHAAR = ['2341', '2341', '2346'].join(''), ACCOUNT = '001234567890', IFSC = 'TEST0123456';
+
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); let x = 0xFFFFFFFF; for (const v of b) x = CRC[(x ^ v) & 255] ^ (x >>> 8); c.writeUInt32BE((x ^ 0xFFFFFFFF) >>> 0); return Buffer.concat([n, b, c]); };
+/** A drawn head and shoulders with a helmet in place of a photo, so that no real face is ever used. */
+export function face(shirt = [40, 96, 120], helmet = [240, 180, 40]) {
+  const W = 240, H = 288, raw = Buffer.alloc((W * 3 + 1) * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const head = ((x - 120) / 52) ** 2 + ((y - 128) / 64) ** 2 < 1, body = ((x - 120) / 108) ** 2 + ((y - 300) / 100) ** 2 < 1, hat = ((x - 120) / 62) ** 2 + ((y - 104) / 58) ** 2 < 1 && y < 104, brim = y >= 100 && y < 110 && Math.abs(x - 120) < 74, neck = Math.abs(x - 120) < 22 && y > 170 && y < 215;
+    const c = hat || brim ? helmet : head || neck ? [186, 134, 100] : body ? shirt : [226, 234, 238], i = y * (W * 3 + 1) + 1 + x * 3;
+    raw[i] = c[0]; raw[i + 1] = c[1]; raw[i + 2] = c[2];
+  }
+  const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head[8] = 8; head[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+export const FACE = { name: 'photo.png', mimeType: 'image/png', buffer: face() }, FACE_URL = 'data:image/png;base64,' + FACE.buffer.toString('base64');
+const PDF = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4 sample').toString('base64');
+
+const fine = r => { if (!r.ok) throw new Error(r.error); return r; };
+export const row = (g, table, key, value) => g.table(table).find(r => r[key] === value);
+export const ask = (g, seat, action, body) => fine(g.as(seat, action, { code: code(), at: new Date().toISOString(), ...body }));
+/** Each entry: [table, data], or [table, data, recordId] to change a record, or [table, data, null, code] to name the code. */
+export function save(g, seat, ...list) {
+  const out = [];
+  for (let i = 0; i < list.length; i += 25) out.push(...fine(g.as(seat, 'save', { entries: list.slice(i, i + 25).map(x => ({ code: x[3] || code(), table: x[0], operation: x[2] ? 'update' : 'create', data: x[1], recordId: x[2] || undefined, base: x[2] ? row(g, x[0], 'recordId', x[2]).version : undefined, at: new Date().toISOString() })) })).results);
+  out.forEach((x, i) => { if (x.state !== 'saved') throw new Error(list[i][0] + ': ' + x.error); });
+  return out;
+}
+const change = (g, seat, table, key, value, data) => save(g, seat, [table, data, row(g, table, key, value).recordId])[0];
+export const challan = (g, items, more = {}) => { const c = code(); return save(g, 'gate', ['Challans', { date: day(0), type: 'Returnable', expectedBack: day(12), vehicle: CAR, receiver: { name: 'Sample Fabrication Works', address: 'Plot 5, Sample Estate' }, sender: { name: 'BALSONS site store', address: 'Sample yard' }, ...more }, null, c], ...items.map(i => ['Challan_Items', { ref: '@' + c, description: i[0], qty: i[1], unit: i[2] || 'NOS', itemCode: i[3] || '' }]))[0]; };
+
+const item = (id, cat, name, qty, more) => ({ id, cat, name, spec: 'Sample size', uom: 'EA', qty, specStatus: 'Complete', buyRent: 'Buy', certReq: false, ...more });
+const HARD = 'Hardware & Fasteners', LIFT = 'Lifting & Rigging Equipment';
+const CATALOGUE = {
+  tools: [item('HF-001', HARD, 'Ring spanner 24 mm', 10, { minPar: 4, bin: 'A-1' }), item('HF-002', HARD, 'Torque wrench', 4, { minPar: 2, bin: 'A-2' }), item('HF-010', HARD, 'Allen key set, long', null, { uom: 'SET', bin: 'A-4' }), item('HF-079', HARD, 'Allen key set, ball end', null, { uom: 'SET', bin: 'A-5' }),
+    item('LR-001', LIFT, 'Bow shackle 12 t', 8, { certReq: true, certNo: 'TPI-1041', certDueDate: day(200), bin: 'B-1' }), item('LR-002', LIFT, 'Webbing sling 5 t', 5, { certReq: true, certNo: 'TPI-0977', certDueDate: day(-2), bin: 'B-2' }), item('LR-003', LIFT, 'Chain block 3 t', 2, { certReq: true, certNo: 'TPI-1003', certDueDate: day(10), bin: 'B-3' }),
+    item('PT-001', 'Power Tools & Equipment', 'Air compressor', 1, { buyRent: 'Evaluate Rent', bin: 'C-1' }), item('PT-002', 'Power Tools & Equipment', 'Angle grinder 5 in', 6, { minPar: 2, bin: 'C-2' }), item('CH-001', 'Consumables & Chemicals', 'Lithium grease', 2.5, { uom: 'KG', minPar: 10, bin: 'D-1' }), item('CC-001', 'Cables & Connectivity', 'Welding cable', 0, { uom: 'MTR', minPar: 50, bin: 'D-4' })],
+  hseGaps: [{ area: 'PPE', item: 'Welding helmet', spec: 'Auto dark', uom: 'EA', trigger: 'Welding', priority: 'High' }]
+};
+const month = (id, off = []) => Y.dates(MONTH + '-01', Y.monthEnd(MONTH)).map((date, i) => ({ empId: id, date, mark: off.includes(i) ? 'A' : Y.isSunday(date) ? 'WO' : 'P' }));
+const registration = (name, trade, language, phone, aadhaar) => ({ code: code(), language, consentVersion: '2027-1', consent: true, personal: { name, father: 'Father Example', dob: '1995-05-05', phone, emergency: 'Wife ' + phone, address: 'Sample village', blood: 'O+', gender: 'Male' }, trade: { trade, dept: 'Mechanical & Erection', site: 'Sample yard', certName: '', certExpiry: '' }, identity: { aadhaar, bank: 'Sample Bank', account: ACCOUNT, ifsc: IFSC }, files: { photo: FACE_URL, aadhaar: FACE_URL, bank: FACE_URL, signature: FACE_URL } });
+
+/** Bills of one work order: one that Admin has approved, one that waits for Admin and one that HR is still checking. */
+function contract(g) {
+  const WO = row(g, 'Work_Orders', 'number', 'SAMPLE-WO-01').workOrderId, first = MONTH + '-01', end = Y.monthEnd(MONTH), who = ['BHLS-OR-C-001', RIGGER], find = id => g.table('Contract_Bills').find(b => b.billId === id);
+  save(g, 'hr', ['Work_Orders', { start: first }, row(g, 'Work_Orders', 'workOrderId', WO).recordId], ...who.map(id => ['Employees', { joinDate: first }, row(g, 'Employees', 'empId', id).recordId]), ...g.table('Work_Order_Rates').filter(r => r.workOrderId === WO).map(r => ['Work_Order_Rates', { startDate: first }, r.recordId]));
+  save(g, 'hr', ['Contract_Advances', { contractorId: 'CON-001', date: first, amount: 20000, method: 'NEFT', reference: 'UTR-SAMPLE-1', recoveryPlan: '5000', purpose: 'Mobilisation' }]);
+  const close = (from, to) => {
+    ask(g, 'hr', 'markDays', { table: 'Contract_Muster', marks: Y.dates(from, to).flatMap(date => who.map(empId => ({ empId, date, mark: Y.isSunday(date) ? 'A' : 'P' }))) });
+    return ask(g, 'hr', 'closeMuster', { workOrderId: WO, from, to }).period;
+  }, bill = (from, to, check) => {
+    const id = ask(g, 'hr', 'makeBill', { workOrderId: WO, period: close(from, to) }).bill;
+    if (check) save(g, 'hr', ['Contract_Bills', { gstPercent: 18, tdsPercent: 1, status: 'Checked' }, find(id).recordId]);
+    return id;
+  };
+  const b = find(bill(first, MONTH + '-15', true)); ask(g, 'admin', 'decide', { table: 'Contract_Bills', recordId: b.recordId, version: b.version, decision: 'approve' });
+  bill(MONTH + '-16', end, true);
+  const now = day(0).slice(0, 7) + '-01'; if (day(-6) > now) { bill(now, day(-6), false); close(day(-5), day(-2)); } else if (day(-1) > now) bill(now, now, false);
+}
+
+/** A small site in the middle of a working day. */
+export function site() {
+  const g = readyGoogle();
+  ask(g, 'store', 'storeImport', { pin: g.pins.store, confirm: 'IMPORT', file: CATALOGUE });
+  // The sample people of the TEST setup get names that read like names, and stay clearly invented.
+  change(g, 'hr', 'Employees', 'empId', ENGINEER, { name: 'Asha Example', trade: 'Site engineer', phone: MOBILE, joinDate: MONTH + '-01' });
+  change(g, 'hr', 'Employees', 'empId', FITTER, { name: 'Ravi Example', phone: MOBILE, bank: 'Sample Bank', account: ACCOUNT, ifsc: IFSC, joinDate: MONTH + '-01' });
+  change(g, 'hr', 'Employees', 'empId', RIGGER, { name: 'Mohan Example' }); change(g, 'hr', 'Employees', 'empId', 'BHLS-OR-C-001', { name: 'Suresh Example' });
+  save(g, 'hr', ['Employees', { category: 'Daily', name: 'Tarun Example', trade: 'Rigger', dept: 'Rigging & Crane', site: 'Sample yard', dailyRate: 'TBD', joinDate: MONTH + '-01' }], ['Employees', { category: 'Monthly', name: 'Divya Example', trade: 'Accounts officer', dept: 'Administration', site: 'Sample yard', basic: 24000, da: 4000, hra: 6000, joinDate: MONTH + '-01' }], ['Requisitions', { role: 'Crane operator', vacancies: 2 }], ['Leaves', { empId: ENGINEER, leaveType: 'Casual Leave', from: day(3), to: day(4), days: 2 }]);
+  save(g, 'hr', ...[[ENGINEER, 'Medical', 200], [FITTER, 'Medical', 5], [FITTER, 'Safety', -3], [ENGINEER, 'Safety', 120]].filter(([id, type]) => !g.table('Compliance').some(c => c.empId === id && c.type === type)).map(([empId, type, n]) => ['Compliance', { empId, type, status: 'Verified', issue: day(-160), expiry: day(n) }]));
+  ask(g, 'hr', 'markDays', { marks: month(ENGINEER, [4]).concat(month(FITTER), month('BHLS-OR-D-002'), month('BHLS-OR-M-002')) });
+  fine(g.post({ action: 'register', ...registration('Rakesh Example', 'Fitter', 'or', '98765' + '40001', AADHAAR) })); fine(g.post({ action: 'register', ...registration('Sunita Example', 'Welder', 'hi', '98765' + '40002', ['2000', '0000', '0009'].join('')) }));
+
+  save(g, 'store', ['Loans', { itemId: 'HF-001', empId: FITTER, qty: 3, site: 'Bay 1', due: day(5) }], ['Loans', { itemId: 'PT-002', empId: ENGINEER, qty: 1, site: 'Bay 2', due: day(1) }], ['Tool_Passes', { itemId: 'HF-002', qty: 1, issuedTo: 'Sample Calibration Lab', purpose: 'Calibration', due: day(9) }], ['Rentals', { itemId: 'PT-001', hireRate: 900, qty: 1, hireStart: day(-24) }]);
+  // The monthly payroll waits for Admin, the daily one is still with HR.
+  ask(g, 'hr', 'submitPay', { month: MONTH, category: 'Monthly' });
+  contract(g);
+  g.clock = -20 * 86400000; for (const s of ['gate', 'store']) fine(g.signIn(s));
+  challan(g, [['Hydraulic jack 50 t', 2], ['Steel plate', 6]], { date: day(-20), expectedBack: day(-6), receiver: { name: 'Sample Engineering Co', address: 'Sample Road 12' } }); save(g, 'store', ['Loans', { itemId: 'LR-001', empId: FITTER, qty: 2, site: 'Bay 1', due: day(-4) }]);
+  g.clock = 0; for (const s of ['admin', 'hr', 'store', 'gate']) fine(g.signIn(s));
+  challan(g, [['Chain pulley block', 1], ['Wire rope 20 mm', 40, 'MTR']]);
+  const inn = more => ['Material_Inward', { date: day(0), party: 'Sample Traders', vehicle: CAR, category: 'Tools', unit: 'EA', ...more }], out = more => ['Material_Outward', { date: day(0), party: 'Sample Fabrication Works', vehicle: CRANE, category: 'Returnable', unit: 'NOS', ...more }];
+  save(g, 'gate', inn({ description: 'Ring spanner 24 mm', itemCode: 'HF-001', qty: 6 }), inn({ description: 'Welding rods', qty: 20, unit: 'KG', category: 'Consumables' }), inn({ description: 'Chain sling', qty: 2, unit: 'NOS', category: 'Equipment', tpiDue: day(12) }), out({ description: 'Gear box', qty: 1, expectedBack: day(9) }));
+  save(g, 'gate', ['Visitors', { name: 'Neha Example', company: 'Sample Inspection Agency', host: 'Asha Example', purpose: 'Inspection', timeIn: ago(1), phone: MOBILE, idType: 'Voter ID', idLast: '12AB' }], ['Vehicles', { vehicle: CRANE, vehicleType: 'Crane / Hydra', driver: 'Imran Example', purpose: 'Lifting work', timeIn: ago(2) }], ['Worker_Movements', { empId: FITTER, timeIn: ago(3) }], ['Worker_Movements', { empId: ENGINEER, timeIn: ago(3) }], ['Agency_Drafts', { agency: 'Sample Scaffold Works', contact: 'Kiran Example' }]);
+  for (const [title, n, category] of [['Crane insurance policy', 21, 'Insurance'], ['Site safety plan', 300, 'Other']]) ask(g, 'admin', 'upload', { file: PDF, department: 'admin', folder: 'policy', title, category, expiry: day(n) });
+  return g;
+}

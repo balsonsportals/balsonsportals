@@ -55,7 +55,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 14px; paddi
 #hr-list .act { white-space: normal; min-width: 150px; } #hr-list td:first-child, #do-list .bp-num { white-space: nowrap; }
 
 @media (max-width: 1180px) { .ad-side { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .ad-menu { display: none; } .ad-jump { display: block; flex: 1; } .ad-find { flex: 1; width: auto; margin: 0; }
 }
 @media (max-width: 720px) {

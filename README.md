@@ -18,6 +18,8 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `check.html`, `check.js`, `check.css` | The device check page |
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, toolbar, windows and design used by every portal |
 | `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `shell.js` (menu and screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
+| `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
+| `help/` | The pictures of the help, the two manual PDFs and the three quick-cards. The offline manual is made from them when the site is built |
 | `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs` and `8_gate.gs` hold the rules of each table. `tools/build-gateway.mjs` joins them into four files |
 | `config/` | The published gateway address for TEST and for LIVE |
 | `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site |
@@ -32,6 +34,15 @@ npm test              # gateway, shared parts and pages
 npm run site          # builds the TEST site in dist/
 node tools/build-gateway.mjs TEST owner@example.com gateway.local letterhead.json   # four files to paste
 ```
+
+After a change of a screen or of a help text:
+
+```
+node tools/manual/shots.mjs            # takes all pictures again, or only: node tools/manual/shots.mjs hr:bills
+node tools/manual/books.mjs            # makes the PDFs and the quick-cards again
+```
+
+The pictures come from an invented site (`tools/manual/data.mjs`). A test stops a version whose PDFs are older than its texts or pictures.
 
 `letterhead.json` holds the company address, tax numbers and signatory for the printed documents. It is private and stays out of this repository. The pages receive it from the gateway after sign-in.
 
