@@ -335,9 +335,20 @@ test('A lone save asks Google everything before it writes, writes the settings o
     assert.deepEqual(after.filter(c => !/ set\w+$/.test(c)), [], 'asked after the first writing');
     assert.equal(calls.filter(c => c === 'settings setProperties').length, 1); assert.equal(calls[calls.length - 1], 'settings setProperties');
     assert.ok(!calls.some(c => /^(Change_History|Clashing).* getValues$/.test(c)), calls.join());
-    assert.ok(calls.length <= 17, calls.length + ' calls: ' + calls.join());
+    assert.ok(!calls.some(c => /^(Seats|Number_Blocks|Audit_Log) get(Values|LastRow)$/.test(c)), 'the Admin database is only written to: ' + calls.join());
+    assert.ok(calls.length <= 13, calls.length + ' calls: ' + calls.join());
   }
   assert.equal(g.as('admin', 'checkAudit').intact, true);
+});
+
+test('A save follows the seat at once: disabled, a PIN that must be changed, and a number of another seat', () => {
+  const g = readyGoogle(), [no1, no2] = g.as('gate', 'reserveNumbers', { series: 'VIS', count: 2 }).numbers, make = passNo => g.as('gate', 'save', { entries: [entry('Visitors', 'create', visitor({ passNo }))] });
+  assert.equal(make(no1).results[0].state, 'saved'); assert.equal(make(no1).results[0].state, 'refused'); assert.match(make(no2.replace(/\d+$/, '900')).results[0].error, /not reserved/);
+  assert.equal(g.as('admin', 'save', { entries: [entry('Visitors', 'create', visitor({ passNo: no2 }))] }).results[0].state, 'refused');
+  g.run("SEATS_ = seatRow_('gate'); SEATS_.status = 'Disabled'; updateRow_('Seats', SEATS_)"); assert.equal(make(no2).code, 'SIGN_IN_REQUIRED');
+  g.run("SEATS_.status = 'Active'; SEATS_.mustChange = true; updateRow_('Seats', SEATS_)"); assert.equal(make(no2).code, 'CHANGE_PIN');
+  g.run("SEATS_.mustChange = false; updateRow_('Seats', SEATS_)"); assert.equal(make(no2).results[0].state, 'saved');
+  assert.doesNotMatch(g.props.SEATS, /pin|salt/i);
 });
 
 test('When Google fails at the very end of a save, the entry can be sent again, no device misses it, and the audit log stays whole', () => {
@@ -347,8 +358,9 @@ test('When Google fails at the very end of a save, the entry can be sent again, 
   assert.equal(saveOne(g, 'gate', e).state, 'already'); assert.equal(saveOne(g, 'gate', next).state, 'saved');
   const got = seen(g.as('gate', 'changes', { since: start.since, epochs: start.epochs })); assert.ok(got.includes(e.code) && got.includes(next.code), got.join());
   assert.equal(g.table('Visitors').filter(v => v.recordId === e.code).length, 1); assert.equal(g.as('admin', 'checkAudit').intact, true);
-  const log = g.sheet('admin', 'Audit_Log'), last = log.cells[log.getLastRow() - 1].slice(); last[0]++; log.cells[log.getLastRow()] = last;       // a row that somebody typed is not taken over
-  saveOne(g, 'gate', entry('Visitors', 'create', visitor())); assert.equal(g.as('admin', 'checkAudit').intact, false);
+  const log = g.sheet('admin', 'Audit_Log'), last = log.cells[log.getLastRow() - 1].slice(); last[0]++; log.cells[log.getLastRow()] = last;       // a row that somebody typed does not become a part of the log
+  assert.equal(g.as('admin', 'checkAudit').intact, false); saveOne(g, 'gate', entry('Visitors', 'create', visitor())); assert.equal(g.as('admin', 'checkAudit').intact, true);
+  log.cells[log.getLastRow() - 2][5] = 'CHANGED'; assert.equal(g.as('admin', 'checkAudit').intact, false);
 });
 
 test('Several offline changes to one record follow each other without a clash, also after a lost reply', () => {

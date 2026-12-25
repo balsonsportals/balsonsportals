@@ -40,7 +40,7 @@ test('An older TEST database gets the new columns, card codes and samples at the
   for (const t of Object.keys(D.TABLES)) { const n = D.columns(t).filter(c => c.late).length; if (n) g.sheet(D.TABLES[t].db, t).cells.forEach(r => r && r.splice(D.columns(t).length - n)); }
   g.sheet('hr', 'Employees').cells.splice(4); g.sheet('hr', 'Work_Order_Rates').cells.splice(1); g.sheet('admin', 'Rate_Table').cells.splice(1); delete g.props.SCHEMA;
   assert.equal(fine(g.post({ action: 'ping' })).version, D.VERSION); assert.equal(g.props.SCHEMA, D.VERSION);
-  const list = g.table('Employees'); assert.equal(list.length, 4); assert.ok(list.every(e => /^[2-9A-Z]{6}$/.test(e.cardCode))); assert.equal(new Set(list.map(e => e.cardCode)).size, 4); assert.equal(g.table('Rate_Table').length, 12);
+  const list = g.table('Employees'); assert.equal(list.length, 4); assert.ok(list.every(e => /^[2-9A-Z]{6}$/.test(e.cardCode))); assert.equal(new Set(list.map(e => e.cardCode)).size, 4); assert.equal(g.table('Rate_Table').length, 14);
   const n = audit(g, 'DATABASES_UPDATED').length; fine(g.post({ action: 'ping' })); assert.equal(audit(g, 'DATABASES_UPDATED').length, n);
   assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
 });
@@ -89,6 +89,23 @@ test('R-HR-06 monthly payroll: worked out by the server, locked by Admin, paid, 
   const pay = { payRunId: id, date: day(0), method: 'NEFT', reference: 'UTR1', lines: [{ slipNo: l.slipNo, amount: m.net }] }, c = { code: code() }; bad(ask(g, 'payWages', { ...pay, lines: [{ slipNo: l.slipNo, amount: m.net + 1 }] }), /still due/); fine(ask(g, 'payWages', { ...pay, ...c })); fine(ask(g, 'payWages', { ...pay, ...c })); assert.equal(Y.due(row(g, 'Pay_Lines', l.slipNo)), 0);
   bad(decide(g, 'Pay_Runs', id, 'reopen'), /what HR/); fine(decide(g, 'Pay_Runs', id, 'reopen', 'Release a held worker')); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); assert.equal(row(g, 'Pay_Lines', l.slipNo).net, m.net, 'a paid line keeps its figures'); assert.equal(row(g, 'Pay_Runs', id).totalNet, m.net);
   assert.equal(audit(g, 'PAYROLL_REOPENED').length, 1);
+});
+
+test('R-HR-06, R-HR-08 the two rules of the rate table: Labour Code wages, and PF and ESIC for daily workers', () => {
+  // The expected figures come from formulas in a workbook that was written apart from this program ("Recommended_pay_and_bill_figures.xlsx").
+  const M = '2026-11', value = { pfWorker: 12, pfPension: 8.33, pfLimit: 25000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 0, paidHoliday: 1, wageRule: 1, dailyCover: 1 };
+  const rates = v => Object.entries(v).map(([k, x]) => ({ name: D.RATES[k], value: x, status: 'Confirmed', startDate: '2026-01-01' })), marks = (ex = {}, ot = {}) => Y.dates(M + '-01', M + '-30').map((date, i) => ({ empId: 'E', date, mark: ex[i + 1] || (Y.isSunday(date) ? 'WO' : 'P'), otHours: ot[i + 1] || '' }));
+  const pay = (kind, w, m, o, v = value) => { const r = Y[kind]({ empId: 'E', ...w }, M, m || marks(), { rates: rates(v), ...o }); assert.deepEqual(r.missing, []); return { r, all: [r.basis ? r.basis.wages : null, r.deductions[0][1], r.deductions[1][1], r.net].concat(r.employer ? r.employer.map(x => x[1]) : []) }; };
+  assert.deepEqual(pay('monthly', { basic: 9000, da: 2000, hra: 2500, conveyance: 800, allowance: 700 }).all, [11700, 1404, 88, 13508, 975, 429, 59, 381]);
+  const high = { basic: 20000, da: 4000, hra: 8000, conveyance: 1600, allowance: 2400 }, none = 'Not applicable \u2013 wages above 21,000';
+  assert.deepEqual(pay('monthly', high).all, [26400, 3000, 0, 33000, 2083, 917, 125, none]); assert.deepEqual(pay('monthly', high, null, { pfCap: false }).all, [26400, 3168, 0, 32832, 2083, 1085, 125, none]);
+  assert.deepEqual(pay('monthly', { basic: 12000, da: 2900, hra: 3500, conveyance: 1500, allowance: 1000, otRate: 152.88 }, marks({ 12: 'PH' }, { 10: 4, 11: 4 })).all, [15900, 1908, 120, 20095, 1324, 584, 80, 517], 'overtime does not end the ESIC of a worker');
+  // house rent above half of the pay: the part above it counts
+  assert.equal(pay('monthly', { basic: 8000, hra: 12000 }).r.basis.wages, 10000);
+  assert.deepEqual(pay('daily', { dailyRate: 650 }).all, [16250, 1950, 122, 14178, 1354, 596, 81, 529]);
+  const mixed = [{ dailyRate: 720, bata: 60, otRate: 180 }, marks({ 6: 'HD', 19: 'HD', 12: 'PH' }, { 3: 2, 24: 4 })]; assert.deepEqual(pay('daily', ...mixed).all.slice(0, 4), [17280, 2074, 130, 17536]);
+  const off = pay('daily', ...mixed, {}, { ...value, dailyCover: 0 }).r; assert.equal(off.employer, null); assert.equal(off.net, off.gross); assert.equal(off.deductions.length, 3);
+  const open = { ...value }; delete open.dailyCover; assert.deepEqual(Y.daily({ empId: 'E', dailyRate: 650 }, M, marks(), { rates: rates(open) }).missing, [D.RATES.dailyCover], 'the rule is never guessed');
 });
 
 test('NEW-26, R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {

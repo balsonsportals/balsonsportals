@@ -406,7 +406,7 @@ function reserveNumbers_(b, me) {
   if (!s || (s.reserve || []).indexOf(me.seat) === -1) throw fail_('NOT_ALLOWED', 'Your seat cannot reserve these numbers.');
   if (!(count >= 1 && count <= 50)) throw fail_('BAD_INPUT', 'Reserve 1 to 50 numbers at a time.');
   const n = takeNumbers_(b.series, {}, count), numbers = [];
-  append_('Number_Blocks', [{ series: n.prefix, from: n.from, to: n.to, seat: me.seat, deviceId: me.deviceId, reservedAt: now_(), returned: [] }]);
+  newBlock_({ series: n.prefix, from: n.from, to: n.to, seat: me.seat, deviceId: me.deviceId, reservedAt: now_(), returned: [] });
   for (let i = n.from; i <= n.to; i++) numbers.push(numberText_(n.prefix, i, s.digits));
   audit_(me, 'NUMBERS_RESERVED', b.series, numbers[0] + ' to ' + numbers[numbers.length - 1]);
   return { numbers: numbers };

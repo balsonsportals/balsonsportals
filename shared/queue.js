@@ -4,7 +4,7 @@
   'use strict';
   const B = root.BALSONS, S = B.storage, X = B.session, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
   const BATCH = 25, EVERY = 30000;                                    // a change of another department is here within a minute
-  let tables = {}, waiting = [], unreadable = 0, busy = null, again = false, lastSync = 0, lastError = '', index = {};
+  let tables = {}, waiting = [], unreadable = 0, busy = null, next = null, again = false, lastSync = 0, lastError = '', index = {};
   const changed = () => { index = {}; X.emit('records'); };
   const seat = () => X.me().seat;
 
@@ -254,11 +254,15 @@
     X.setIdle(r.idleMinutes);
     changed();
   }
-  /** Send first, then receive. Returns true when both were confirmed. */
-  async function sync() {
-    await send();
-    if (lastError) return false;
-    try { await receive(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { changed(); }
+  /** Send first, then receive. Returns true when both were confirmed. Calls that come while the sending still goes on share one receiving: after a long wait they would all ask the server at the same moment. */
+  function sync() {
+    if (next) { if (busy) again = true; return next; }
+    const mine = next = (async () => {
+      try { await send(); } finally { next = null; }
+      if (lastError) return false;
+      try { await receive(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { changed(); }
+    })();
+    return mine;
   }
   /** Loads every record again from the gateway. What is still waiting to be sent stays. */
   async function reload() {

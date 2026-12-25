@@ -97,7 +97,7 @@ test('HR-06 the workbook with the starting records goes into an empty LIVE in on
   assert.equal(saved(save(g, 'hr', 'Employees', 'create', { category: 'Daily', name: 'New Example' })).key, 'BHLS-OR-D-014'); assert.equal(saved(save(g, 'hr', 'Contractors', 'create', { agency: 'Third Works' })).key, 'CON-003');
   const w = who('BHLS-OR-D-012'); assert.equal(g.post({ action: 'verify', id: w.empId, check: w.cardCode }).name, 'Asha Example'); g.run('dailyBackup()'); assert.match(g.run('checkEverything()'), /EVERY LINE PASSED/);
   // the opening balance goes into the first wages
-  for (const [k, v] of [['paidHoliday', 1]]) saved(save(g, 'admin', 'Rate_Table', 'create', { name: D.RATES[k], value: v, startDate: '2026-01-01', source: 'Accountant', confirmedBy: 'Accountant', status: 'Confirmed' }));
+  for (const [k, v] of [['paidHoliday', 1], ['dailyCover', 0]]) saved(save(g, 'admin', 'Rate_Table', 'create', { name: D.RATES[k], value: v, startDate: '2026-01-01', source: 'Accountant', confirmedBy: 'Accountant', status: 'Confirmed' }));
   const p = g.as('hr', 'submitPay', { code: code(), month: MONTH, category: 'Daily' }); assert.ok(p.ok, p.error); const l = all('Pay_Lines').find(y => y.empId === 'BHLS-OR-D-012'); assert.equal(l.opening, 1250.5); assert.equal(l.net, Y.paise(1250.5 + l.earnings.gross - 500));
 });
 test('HR-06 a second file with starting records never mixes with other people', () => {

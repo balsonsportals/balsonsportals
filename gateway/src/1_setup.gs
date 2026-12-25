@@ -121,6 +121,7 @@ function restoreOneBackup() {
       const end = sheet_('Audit_Log').getLastRow(), last = end > 1 ? rowAt_('Audit_Log', end) : null;
       setJson_('AUDIT_HEAD', last ? { seq: last.seq, hash: last.hash } : { seq: 0, hash: 'START' });
       D.DEPARTMENTS.forEach(function (s) { delProp_('SESSION_' + s); });
+      delProp_('SEATS');
     }
     audit_({ seat: 'system', operator: 'Google account owner' }, 'BACKUP_RESTORED', DB_NAME[db], backup.getName());
     return 'RESTORED: ' + backup.getName() + '\n' + lines.join('\n') + '\nRESULT: EVERY TABLE MATCHES THE BACKUP';
@@ -354,7 +355,7 @@ function newSetupCode_() {
 }
 
 /** Figures for trying the payroll in TEST. LIVE starts with an empty rate table. */
-const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2 };
+const SAMPLE_RATES = { pfWorker: 12, pfPension: 8.33, pfLimit: 15000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 200, professionalTaxFrom: 21000, paidHoliday: 1, gst: 18, tds: 2, wageRule: 0, dailyCover: 0 };
 /** A few invented records, so that TEST has something to show. LIVE never gets them. */
 function sampleRecords_(made) {
   const day = function (n) { return new Date(Date.parse(C.todayIndia() + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); };

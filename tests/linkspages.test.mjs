@@ -116,6 +116,13 @@ test('R-OF-02 a slow Google does not hold the operator up: quick answer at the G
   d.slow = { save: 2500 }; const real = g.post; g.post = b => { const q = JSON.parse(b); if (q.action !== 'save') return real(b); return { ok: true, results: q.entries.map(e => ({ code: e.code, state: 'refused', error: 'Test refusal.' })) }; };
   await visitor('Late refusal'); await p.waitForFunction(() => /VIS-\d+ was not accepted: Test refusal\./.test(document.querySelector('#bp-toast').innerText)); assert.equal((await status(p)).refused, 1); await end(d);
 });
+// Found while 100 saves were timed in real Google: one save hung for 6 minutes, the page asked for news every 30 seconds behind it, and 13 requests then left in the same second.
+test('R-OF-03 rounds that wait behind a slow save ask the server once, not all together', async () => {
+  const g = readyGoogle(), { d, p } = await on(g, 'gate'), asked = []; const real = g.post; g.post = b => { if (typeof b === 'string') asked.push(JSON.parse(b).action); return real(b); };
+  d.slow = { save: 1500 }; const done = await p.evaluate(async () => { const R = window.BALSONS.records, first = R.save('Visitors', 'create', { name: 'Behind a slow save', host: 'Test Host', timeIn: new Date().toISOString(), status: 'Inside' }), rounds = []; for (let i = 0; i < 12; i++) { rounds.push(R.sync()); await new Promise(ok => setTimeout(ok, 50)); } return [(await first).state, (await Promise.all(rounds)).every(x => x === true)]; });
+  assert.deepEqual(done, ['saved', true]); assert.ok(asked.filter(x => x === 'changes').length <= 2, asked.join(' ')); assert.equal(asked.filter(x => x === 'save').length, 1); assert.equal((await status(p)).waiting, 0);
+  assert.equal(g.as('gate', 'save', { entries: [entry('Visitors', 'create', { name: 'Made elsewhere', host: 'Test Host', timeIn: new Date().toISOString(), status: 'Inside' })] }).results[0].state, 'saved'); await p.evaluate(() => window.BALSONS.records.sync()); assert.ok(await p.evaluate(() => window.BALSONS.records.list('Visitors').some(v => v.name === 'Made elsewhere'))); await end(d);
+});
 test('R-OF-02 log events and files that follow an entry do not delay its answer, and two seats of one browser do not wait for each other', async () => {
   // Both pages stand on the sign-in page before anyone signs in, as on the PC of the office.
   const g = readyGoogle(), d = await W.device(browser, g, site.base + 'store.html'), p = await d.page(), h = await d.ctx.newPage(), timed = (page, table, data) => page.evaluate(async ([t, x]) => { const at = Date.now(), r = await window.BALSONS.records.save(t, 'create', x); return [r.state, Date.now() - at]; }, [table, data]);
