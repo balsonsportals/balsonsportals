@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** Phase 9, getting ready for LIVE (gateway 2027.14). All four seats have their own portal.
+**State:** Phase 9, getting ready for LIVE (gateway 2027.15). All four seats have their own portal.
 
 | Path | Contents |
 |---|---|

@@ -198,8 +198,8 @@
     if (!l.length) return 'No worker is in this list.';
     let missing = '';
     try { await photos(l.map(e => e.empId)); } catch (x) { missing = ' The photos could not be loaded.'; }
-    if (!X.connected() && l.some(e => !faces[e.empId])) missing = ' Without a connection the cards have no photo.';
-    const c = live('Compliance'), cards_ = l.map(e => P.idCard(e, c.filter(x => x.empId === e.empId), faces[e.empId])), again = l.filter(e => e.cardReprint);
+    if (!X.connected() && l.some(e => !faces[e.empId], e.category === 'Contract' ? H.agency(e.contractorId) : '')) missing = ' Without a connection the cards have no photo.';
+    const c = live('Compliance'), cards_ = l.map(e => P.idCard(e, c.filter(x => x.empId === e.empId), faces[e.empId], e.category === 'Contract' ? H.agency(e.contractorId) : '')), again = l.filter(e => e.cardReprint);
     P.show(Object.assign(l.length === 1 ? cards_[0] : P.several(cards_, l.length + ' ID cards', 2), { printed: () => { if (again.length) R.saveAll(again.map(e => ['Employees', 'update', { cardReprint: false }, { recordId: e.recordId }])); } }));
     return missing ? missing.trim() : undefined;
   }

@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.14",
+ "version": "2027.15",
  "files": {
   "common": {
    "signin": [
@@ -79,7 +79,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-rates-2.webp", "w": 636, "h": 518 }
    ],
    "vault": [
-    { "file": "admin-vault-1.webp", "w": 1048, "h": 407 }
+    { "file": "admin-vault-1.webp", "w": 1048, "h": 413 }
    ],
    "radar": [
     { "file": "admin-radar-1.webp", "w": 1048, "h": 476 }
@@ -228,7 +228,7 @@ self.BALSONS_PICTURES = {
    ],
    "labels": [
     { "file": "store-labels-1.webp", "w": 1048, "h": 690 },
-    { "file": "store-labels-2.webp", "w": 916, "h": 423 }
+    { "file": "store-labels-2.webp", "w": 916, "h": 422 }
    ],
    "issue": [
     { "file": "store-issue-1.webp", "w": 1048, "h": 977 }
@@ -244,7 +244,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1048, "h": 678 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1048, "h": 319 }
+    { "file": "store-gate-1.webp", "w": 1048, "h": 256 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1048, "h": 647 }
