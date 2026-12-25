@@ -1,5 +1,4 @@
 /* BALSONS v2027 HR Portal */
-.hr-q { width: 26px; height: 26px; margin-left: 4px; padding: 0; border: 1px solid var(--teal-500); border-radius: 50%; background: #fff; color: var(--teal-900); font: 700 14px/1 var(--font); cursor: pointer; vertical-align: 2px; position: relative; } .hr-q::after { content: ''; position: absolute; inset: -9px; }
 .hr-badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 3px 5px; border-radius: 10px; background: #C83233; color: #fff; font: 700 12px/1.1 var(--font); text-align: center; } .hr-badge[hidden] { display: none; }
 .hr-short { max-height: 260px; overflow: auto; }
 .hr-gap { margin-top: 12px; }
@@ -25,7 +24,6 @@
 .hr-brush { position: sticky; top: 56px; z-index: 5; padding: 8px 0; background: #fff; } .hr-brush [aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--teal-600); }
 .hr-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; } .hr-days label { display: block; font-size: 13px; color: var(--muted); } .hr-days input { width: 100%; min-height: 44px; padding: 6px; border: 1px solid #8FA5AB; border-radius: 8px; font: 16px var(--font); text-align: right; } .hr-days input:disabled { background: #EDF1F2; }
 .hr-status { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; border-radius: 10px; background: var(--teal-50); } .hr-status p { margin: 0; flex: 1 1 260px; }
-.hr-help h3 { margin: 18px 0 6px; font-size: 16px; } .hr-help details { border-bottom: 1px solid var(--line); } .hr-help summary { min-height: 48px; padding: 12px 0; font-weight: 600; cursor: pointer; } .hr-help ol, .hr-help ul { margin: 0 0 14px; padding-left: 22px; } .hr-help li { margin: 5px 0; } .hr-help mark { background: #FBE3B4; }
 
 @media (max-width: 720px) {
   .hr-day li { grid-template-columns: minmax(0, 1fr) 82px; } .hr-day li .hr-marks { grid-column: 1 / -1; order: 3; } .hr-marks button { flex: 1; }

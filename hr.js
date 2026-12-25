@@ -277,7 +277,7 @@
   });
   const STAGES = ['Open', 'Collecting candidates', 'Interviews', 'Offer made', 'Joined'];
   S.add('vacancies', 'Open vacancies', {
-    open: el => { el.innerHTML = '<div class="ad-side">' + card('Add a vacancy', S.formHtml('rq', W.input('Requisitions', 'role') + W.input('Requisitions', 'vacancies') + W.input('Requisitions', 'stage', { options: STAGES }) + W.input('Requisitions', 'note', { wide: true }), 'Add')) + card('Vacancies', '<div id="rq-list"></div>') + '</div>'; W.form($('rq'), { what: 'The vacancy', build: () => [['Requisitions', 'create', W.read($('rq'), 'Requisitions', ['role', 'vacancies', 'stage', 'note'])]] }); },
+    open: el => { el.innerHTML = '<div class="ad-side">' + card('Add a vacancy', S.formHtml('rq', W.input('Requisitions', 'role') + W.input('Requisitions', 'vacancies') + W.input('Requisitions', 'stage', { options: STAGES }) + W.input('Requisitions', 'note', { wide: true }), 'Add'), '', 'vacancies') + card('Vacancies', '<div id="rq-list"></div>') + '</div>'; W.form($('rq'), { what: 'The vacancy', build: () => [['Requisitions', 'create', W.read($('rq'), 'Requisitions', ['role', 'vacancies', 'stage', 'note'])]] }); },
     draw: () => W.grid($('rq-list'), { table: 'Requisitions', rows: S.newest(live('Requisitions')), empty: 'No vacancy is recorded.', cols: [{ name: 'requisitionId', html: r => '<span class="bp-num">' + esc(r.requisitionId || 'No number yet') + '</span>' }, { name: 'role', edit: true }, { name: 'vacancies', num: true, edit: true }, { name: 'stage', edit: { options: STAGES } }, { name: 'status', edit: { options: ['Open', 'Closed'] } }, { name: 'note', edit: true }], actions: r => [['Cancel', () => W.cancel('Requisitions', r)]] })
   });
 

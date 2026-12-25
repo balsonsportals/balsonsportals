@@ -216,6 +216,23 @@ test('R-HO-04 a new version is offered and does not reload by itself', async () 
   update.server.close(); await d.ctx.close();
 });
 
+test('R-HO-04 a release of which the servers still give out an old file is not stored, and the old version stays whole until the rest is there', async () => {
+  const update = await W.serve(), at = f => join(update.dir, f), old = readFileSync(at('store.html')), swOld = readFileSync(at('sw.js'), 'utf8'), g = readyGoogle();
+  const { createHash } = await import('node:crypto'), { writeFileSync } = await import('node:fs'), mark = b => createHash('sha256').update(b).digest('hex').slice(0, 10), fresh = Buffer.concat([old, Buffer.from('<!-- new -->')]);
+  const next = swOld.replace(/(const VERSION = '[^']+)'/, "$1x'").replace(mark(old), mark(fresh)); assert.notEqual(next, swOld); assert.ok(next.includes(mark(fresh)));
+  const kept = p => p.evaluate(async () => { const out = {}; for (const k of (await caches.keys()).filter(x => !/ help$/.test(x))) out[k.split(' ').pop()] = (await (await (await caches.open(k)).match(new URL('store.html', location.href).href)).text()).includes('<!-- new -->'); return out; });
+  // A new device in the middle of a release: nothing is stored, and the next visit stores everything.
+  writeFileSync(at('sw.js'), next); const a = await device(g, {}, update.base + 'gate.html'), p = await a.page(); await p.waitForTimeout(1500);
+  assert.equal(await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return !!(r && (r.active || r.waiting)); }), false); assert.deepEqual(await kept(p), {});
+  writeFileSync(at('store.html'), fresh); await p.reload(); await p.evaluate(() => navigator.serviceWorker.ready.then(() => true)); assert.deepEqual(Object.values(await kept(p)), [true]); await a.ctx.close();
+  // A device that has the old version already keeps it, is offered nothing, and gets the new one when all files are there.
+  writeFileSync(at('store.html'), old); writeFileSync(at('sw.js'), swOld); const b = await device(g, {}, update.base + 'gate.html'), q = await b.page(); await q.evaluate(() => navigator.serviceWorker.ready.then(() => true)); await q.reload();
+  const again = () => q.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).then(() => true, () => false));
+  writeFileSync(at('sw.js'), next); await again(); await q.waitForTimeout(1500); assert.deepEqual(Object.values(await kept(q)), [false]); assert.doesNotMatch(await q.evaluate(() => (document.querySelector('#bp-toast') || {}).textContent || ''), /new version/);
+  writeFileSync(at('store.html'), fresh); await again(); await q.waitForFunction(() => /new version is ready/.test((document.querySelector('#bp-toast') || {}).textContent)); assert.deepEqual(Object.values(await kept(q)).sort(), [false, true]);
+  update.server.close(); await b.ctx.close();
+});
+
 test('R-GT-01, R-NF-08 on a 360-pixel phone nothing runs off the screen and buttons are large enough', async () => {
   const g = readyGoogle(), d = await device(g, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }), p = await d.page();
   const wide = () => p.evaluate(() => document.documentElement.scrollWidth); const small = () => p.$$eval('button, .bp-btn, input:not([hidden]):not([type=file])', x => x.filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.textContent));
