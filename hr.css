@@ -32,4 +32,4 @@
 }
 .bp-btn[aria-pressed="true"], .bp-btn.soft[aria-pressed="true"]:hover { background: var(--c-900); color: #fff; }
 .bp-row + .ad-filter { margin-top: 12px; }
-.hr-check { display: flex; align-items: center; gap: 6px; min-width: 164px; } .hr-check .bp-tag { white-space: normal; } .hr-check + .hr-check { margin-top: 4px; } .hr-check small { flex: 0 0 50px; color: var(--muted); font-size: 13px; }
+.hr-check { display: flex; align-items: center; gap: 6px; min-width: 157px; } .hr-check .bp-tag { white-space: normal; } .hr-check + .hr-check { margin-top: 4px; } .hr-check small { flex: 0 0 50px; color: var(--muted); font-size: 13px; }
