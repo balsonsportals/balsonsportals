@@ -170,13 +170,15 @@
     td.replaceChildren(holder);
     const i = holder.querySelector('input, select, textarea'), msg = holder.querySelector('.bp-bad');
     const leave = () => { over = true; td.innerHTML = before; const x = td.querySelector('button'); if (x) x.focus(); X.emit('records'); };
+    /** The list waits with its new drawing while somebody types in it. The other columns of a row that was just typed show the new state at once. */
+    const again = (tr, own) => { const now = R.list(o.table).find(x => x.recordId === r.recordId); if (now) o.cols.forEach((x, k) => { const cell = tr.children[k + (o.pick ? 1 : 0)]; if (cell && cell !== own && x.html && !x.edit) cell.innerHTML = x.html(now) || '<span class="bp-muted">\u2014</span>'; }); };
     /** A column with next: Enter sends the value and opens the same column of the next row at once. The answer comes as a message. */
     const onward = () => {
       const v = read(holder, table, [c.name])[c.name], tr = td.parentElement; if (v === '' || c.reason && c.reason(r, v)) { save(); return; }
       let list; try { list = c.entries ? c.entries(r, v, '') : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId }]]; } catch (e) { msg.textContent = e.message; return; }
       over = true; td.innerHTML = '<b>' + esc(v) + '</b>'; let n = tr.nextElementSibling; while (n && !n.querySelector('[data-k="' + b.dataset.k + '"]')) n = n.nextElementSibling;
       if (n) n.querySelector('[data-k="' + b.dataset.k + '"]').click(); else { U.clean(); X.emit('records'); }
-      send(list).then(a => U.toast(U.outcome(a[0], (r.itemId || c.label) + ' ' + v)), e => U.toast((r.itemId || '') + ' was not saved. ' + e.message)).then(() => X.emit('records'));
+      send(list).then(a => { U.toast(U.outcome(a[0], (r.itemId || c.label) + ' ' + v)); again(tr, td); }, e => U.toast((r.itemId || '') + ' was not saved. ' + e.message)).then(() => X.emit('records'));
     };
     const save = async () => {
       if (over) return;

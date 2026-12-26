@@ -188,3 +188,15 @@ test('The payment day follows the acceptance: 45 days, and 15 for a small enterp
   no(one(g, 'purchase', 'Vendors', { name: 'Too long', size: 'Small', agreement: true, payDays: 60 }), /within 45 days/); no(one(g, 'purchase', 'Vendors', { name: ' LARGE' }), /in the list already/); no(one(g, 'purchase', 'Vendors', { name: 'New', gstin: '21ABC' }), /GSTIN/); vendor(g); no(one(g, 'purchase', 'Vendors', { name: 'Twin', gstin: ODISHA }), /with this GSTIN/);
   const v = row(g, 'Vendors', 'name', 'Large'); no(cancel(g, 'purchase', 'Vendors', v), /not paid/); saved(change(g, 'purchase', 'Vendors', v, { status: 'Blocked' })); no(one(g, 'purchase', 'Purchase_Orders', { date: day(0), kind: 'Goods', vendorId: v.vendorId }), /blocked/);
 });
+
+test('Work on a tool is not compared with the price of buying it, and sending it leaves the quote open', () => {
+  const g = open(), v = vendor(g), id = tool(g); quotes(g, id, [50, 60, 70]); const r = draft(g, v, [{ itemId: id, description: 'Load test', qty: 2, rate: 900 }], { kind: 'Repair or testing' });
+  no(step(g, r, 'submit'), /fewer than 3 quotes/); saved(change(g, 'purchase', 'Purchase_Orders', order(g, r), { quoteReason: 'One laboratory' })); sent(g, r); assert.equal(order(g, r).aboveLowest || '', ''); assert.ok(!lines(g, r)[0].offers); assert.equal(row(g, 'Quotes', 'itemId', id).status, 'Open');
+});
+test('PUR-24 the morning e-mail names the orders that wait, and the monthly figures hold what was approved, passed and paid', () => {
+  const g = open(), w = whole(g), id = tool(g, { name: 'Test shackle' }), two = draft(g, w.vendorId, [{ itemId: id, qty: 2, rate: 100 }], { quoteReason: 'Only one vendor' }); fine(step(g, two, 'submit')); accept(g, arrive(g, w.line, 10)); fine(billStep(g, bill(g, w.id, [[w.line, 10, 100, 18]]))); saved(pay(g, { billId: g.table('Vendor_Bills')[0].billId, orderId: w.id, vendorId: w.vendorId, amount: 180 }));
+  g.mails.length = 0; fine(g.as('admin', 'runDigest', { code: code() })); const text = g.mails[0].body; assert.match(text, /ORDERS THAT WAIT FOR YOUR APPROVAL/); assert.ok(text.includes(two) && text.includes('Alpha Sample Tools, Rs 236') && !text.includes(w.id));
+  const part = m => fine(g.as('admin', 'monthlySummary', { month: m })).sections.find(s => s[0] === 'Purchase in the month')[1], now = part(day(0).slice(0, 7)), get = n => now.find(x => x[0] === n)[1];
+  assert.match(String(get('Orders approved')), /^1, .*1,180/); assert.match(String(get('Vendor bills passed')), /^1, .*1,180/); assert.match(String(get('Payments and advances')), /^1, .*180/); assert.equal(get('Orders waiting for Admin today'), 1); assert.match(String(get('Vendor bills left to pay today')), /^1, .*1,000/);
+  assert.ok(!fine(readyGoogle().as('admin', 'monthlySummary', { month: day(0).slice(0, 7) })).sections.some(s => s[0] === 'Purchase in the month'), 'nothing about Purchase before its seat is open');
+});

@@ -1,4 +1,4 @@
-/* Feature check of Document 05: a release stops when a feature of Document 06 or a requirement of Document 02 has no test.
+/* Feature check of Document 05: a release stops when a feature of Document 06 or 07, a requirement of Document 02 or a rule of Document 07 has no test.
  * The tests themselves must all pass before anything is published, so a number in the name of a test is a number with a passing test.
  * What only a person, a phone or the real site can show is listed here by name, with the place where the result is written. Nothing else may be missing.
  * Use: node tools/coverage.mjs, or with --list for the tests of each number. */
@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const home = join(dirname(fileURLToPath(import.meta.url)), '..');
-const COUNT = { ADM: 37, DOS: 6, HR: 36, PUB: 8, SHR: 16, GT: 26, ST: 27, NEW: 40, 'R-AC': 15, 'R-SH': 11, 'R-AD': 7, 'R-HR': 13, 'R-CE': 10, 'R-GT': 8, 'R-ST': 10, 'R-LK': 4, 'R-OF': 6, 'R-CL': 7, 'R-HO': 7, 'R-NF': 10, 'R-MN': 8, 'R-DP': 4 };
+const COUNT = { ADM: 37, DOS: 6, HR: 36, PUB: 8, SHR: 16, GT: 26, ST: 27, NEW: 40, 'R-AC': 15, 'R-SH': 11, 'R-AD': 7, 'R-HR': 13, 'R-CE': 10, 'R-GT': 8, 'R-ST': 10, 'R-LK': 4, 'R-OF': 6, 'R-CL': 7, 'R-HO': 7, 'R-NF': 10, 'R-MN': 8, 'R-DP': 4, PUR: 24, 'R-PU': 16 };
 /** number: how it is proven instead. */
 export const BY_HAND = {
   'R-SH-01': 'This check', 'R-AC-15': 'The owner shows the setting of the Google account', 'R-HO-01': 'Opening the address of the site', 'R-HO-05': 'Rollback drill in TEST',

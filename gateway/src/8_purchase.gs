@@ -177,7 +177,7 @@ function submitOrder_(o, lines, x) {
   });
   const tax = Q.suggestTax(vendor);
   if (o.taxKind !== tax && text_(o.taxReason, 500).length < 3) refuse_('For this vendor the GST is ' + (tax === 'No GST' ? 'not charged, because it has no GSTIN' : tax) + '. Write why the order says ' + (o.taxKind || 'nothing') + '.', 'BAD_INPUT');
-  const quotes = quotesFor_(items);
+  const quotes = o.kind === 'Repair or testing' ? {} : quotesFor_(items);    // a quote is for buying the item, so work on it is not compared with it
   x.many('Purchase_Order_Lines', lines.map(function (l) { const seen = quotes[l.itemId] ? Q.offersOf(quotes[l.itemId]) : []; return { rec: l, data: { offers: seen.length ? seen : '' } }; }), 'Quotes as Admin sees them');
   const seen = lines.map(Q.offers), above = seen.reduce(function (n, s) { return Q.paiseSum(n, s.above); }, 0), few = seen.filter(function (s) { return s.count < Q.QUOTES; }).length;
   if (few && text_(o.quoteReason, 500).length < 3) refuse_('Write why ' + few + ' item(s) have fewer than ' + Q.QUOTES + ' quotes.', 'FEW_QUOTES');
@@ -194,7 +194,7 @@ function sentOrder_(o, lines, x) {
   lines.forEach(function (l) { if (l.requirementId) need[l.requirementId] = true; if (l.itemId) items[l.itemId] = true; });
   x.many('Purchase_Requirements', live_('Purchase_Requirements', 'status', 'Open').concat(live_('Purchase_Requirements', 'status', 'Enquiry'), live_('Purchase_Requirements', 'status', 'Ordered'), live_('Purchase_Requirements', 'status', 'Part received')).filter(function (r) { return need[r.requirementId]; })
     .map(function (r) { return { rec: r, data: { orderId: o.orderId, status: r.received > 0 ? 'Part received' : 'Ordered' } }; }));
-  x.many('Quotes', rowsWhere_('Quotes', 'itemId', function (v) { return items[v]; }).filter(function (q) { return q.status === 'Open' && Q.offersOf(q).length; }).map(function (q) { return { rec: q, data: { status: 'Ordered' } }; }));
+  if (o.kind !== 'Repair or testing') x.many('Quotes', rowsWhere_('Quotes', 'itemId', function (v) { return items[v]; }).filter(function (q) { return q.status === 'Open' && Q.offersOf(q).length; }).map(function (q) { return { rec: q, data: { status: 'Ordered' } }; }));
   x.many('Purchase_Order_Lines', lines.map(function (l) { return { rec: l, data: { released: true } }; }));
   // The paper as it went out. Later revisions do not change it.
   const paper = { revision: whole0_(o.revision), at: at, how: how, approvedBy: o.approvedBy, approvedAt: o.approvedAt, date: o.date, requiredBy: o.requiredBy, place: o.place, hireUnit: o.hireUnit, taxKind: o.taxKind, charges: o.charges || [], paymentDays: o.paymentDays, terms: o.terms, vendor: o.vendorCopy, total: o.total,

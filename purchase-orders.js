@@ -57,7 +57,9 @@
   let one = '', changing = '';
   const find = id => root.BALSONS.records.list('Purchase_Orders').find(o => o.recordId === id || o.orderId === id), get = () => find(one), sumOf = o => Q.orderSum(linesOf(o), o.charges || [], o.taxKind);
   /** The quotes for a line: as Admin saw them, or as they stand now while the order is a draft. */
-  const seen = (o, l) => Q.offers(EDITABLE.includes(o.status) || changing ? Object.assign({}, l, { offers: Q.offersOf(now().quote[l.itemId]) }) : l);
+  /** An order that is changed after it was sent has its quote closed already, so the newest one counts. A quote is for buying: work on a tool is not compared with it. */
+  const quoteFor = id => now().quote[id] || S.newest(S.live('Quotes').filter(q => q.itemId === id && Q.offersOf(q).length), 'quoteId')[0];
+  const seen = (o, l) => Q.offers(EDITABLE.includes(o.status) || changing ? Object.assign({}, l, { offers: O.isWork(o) || !l.itemId ? [] : Q.offersOf(quoteFor(l.itemId)) }) : l);
   const may = o => EDITABLE.includes(o.status) || changing === o.recordId && !Q.FINAL.includes(o.status);
   const set = (o, data) => W.send([['Purchase_Orders', 'update', data, { recordId: o.recordId }]]);
 
