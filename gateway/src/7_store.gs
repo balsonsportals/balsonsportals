@@ -262,8 +262,9 @@ function checkKit_(c) {
 // ---------------------------------------------------------------------------
 // The whole Store workspace: activity, backup, import and reset
 // ---------------------------------------------------------------------------
-/** The last events of the store, newest first: changes to records, and what else this seat did. */
-function storeLog_() {                                          // orders, vendors and bills of Purchase are left out, because their history holds prices
+/** The last events of the Store or of Purchase, newest first: changes to records, and what else this seat did. */
+function storeLog_(b, me) {
+  const mine = me.seat === 'purchase' ? function (t) { return PURCHASE_TABLES.indexOf(t) !== -1; } : function (t) { return !(D.TABLES[t] || {}).owner; };      // orders, vendors and bills hold prices, which Store does not see
   const last = function (table, count) { const sh = sheet_(table), end = sh.getLastRow(), cols = D.columns(table); if (end < 2) return []; const from = Math.max(2, end - count + 1); return sh.getRange(from, 1, end - from + 1, cols.length).getValues().map(function (l) { return toObject_(cols, l, 0); }); };
   const words = { create: 'Added', update: 'Changed', cancel: 'Cancelled' }, names = {};
   const nameOf = function (t, id) {
@@ -272,11 +273,11 @@ function storeLog_() {                                          // orders, vendo
     return names[t][id] || ['', ''];
   };
   const value = function (v) { return v === '' || v === undefined || v === null ? '(empty)' : typeof v === 'object' ? 'changed' : v === true ? 'Yes' : v === false ? 'No' : String(v); };
-  const list = last(D.HISTORY('store'), 1500).filter(function (h) { return h.entryCode.indexOf('~') === -1 && !(D.TABLES[h.table] || {}).owner; }).slice(-300).map(function (h) {
+  const list = last(D.HISTORY('store'), 1500).filter(function (h) { return h.entryCode.indexOf('~') === -1 && mine(h.table); }).slice(-300).map(function (h) {
     const n = nameOf(h.table, h.recordId), what = Object.keys(h.changes || {}).filter(function (k) { return D.field(h.table, k) && k !== 'signature'; }).slice(0, 6).map(function (k) { const v = h.changes[k]; return D.field(h.table, k).heading + ': ' + (h.operation === 'update' && Array.isArray(v) ? value(v[0]) + ' to ' + value(v[1]) : value(v)); });
     return { time: h.madeAt || h.savedAt, operator: h.operator, mode: h.mode || (h.seat === 'admin' ? 'Admin' : ''), action: words[h.operation] + ' ' + h.table.replace(/_/g, ' ').toLowerCase(), item: n[1], detail: text_([n[0] === n[1] ? '' : n[0], what.join(', '), h.reason ? 'Reason: ' + h.reason : ''].filter(String).join('. '), 400) };
   });
-  last('Audit_Log', 3000).filter(function (a) { return a.seat === 'store' && ['SYNC', 'SYNC_FROM_OLDER_DEVICE', 'RECORD_CANCELLED'].indexOf(a.action) === -1; }).forEach(function (a) { list.push({ time: a.time, operator: a.operator, mode: '', action: a.action.replace(/_/g, ' ').toLowerCase(), item: a.record, detail: a.detail }); });
+  last('Audit_Log', 3000).filter(function (a) { return a.seat === me.seat && ['SYNC', 'SYNC_FROM_OLDER_DEVICE', 'RECORD_CANCELLED'].indexOf(a.action) === -1; }).forEach(function (a) { list.push({ time: a.time, operator: a.operator, mode: '', action: a.action.replace(/_/g, ' ').toLowerCase(), item: a.record, detail: a.detail }); });
   return { rows: list.sort(function (a, b) { return a.time < b.time ? 1 : -1; }).slice(0, 300) };
 }
 

@@ -28,7 +28,7 @@ const ACTIONS = {
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
   storeLog: ['store', storeLog_, false], storeExport: ['store', storeExport_, true], storeImport: ['store', storeImport_, false],
   askPurchase: ['any', askPurchase_, true], fillNeeded: ['any', fillNeeded_, true], toolMoves: ['any', toolMoves_, false],
-  orderStep: ['any', orderStep_, true], workDone: ['any', workDone_, true], billStep: ['any', billStep_, true], purchaseExport: ['purchase', purchaseExport_, true],
+  orderStep: ['any', orderStep_, true], workDone: ['any', workDone_, true], billStep: ['any', billStep_, true], purchaseLog: ['purchase', storeLog_, false], purchaseExport: ['purchase', purchaseExport_, true],
   gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
@@ -525,7 +525,7 @@ function openFile_(b, me) {
 // ---------------------------------------------------------------------------
 // Log and health
 // ---------------------------------------------------------------------------
-const PAGE_EVENTS = ['LOCKED_IDLE', 'OFFLINE_UNLOCK', 'OFFLINE_ACCESS_REMOVED', 'EXPORT', 'PRINT', 'WAITING_SAVED_TO_FILE', 'WAITING_ENTRY_REMOVED'];
+const PAGE_EVENTS = ['LOCKED_IDLE', 'OFFLINE_UNLOCK', 'OFFLINE_ACCESS_REMOVED', 'EXPORT', 'PRINT', 'WAITING_SAVED_TO_FILE', 'WAITING_ENTRY_REMOVED', 'MESSAGE_TO_VENDOR'];
 function logEvents_(b, me) {
   const known = {};
   column_('Audit_Log', 'entryCode').forEach(function (c) { if (c) known[c] = true; });

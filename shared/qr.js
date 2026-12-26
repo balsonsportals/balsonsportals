@@ -1,19 +1,19 @@
-/* BALSONS v2027 QR codes: one format for workers, tools, material, challans and passes. Older labels already in use are still read. */
+/* BALSONS v2027 QR codes: one format for workers, tools, material, challans, passes and purchase orders. Older labels already in use are still read. */
 (function (root) {
   'use strict';
   const B = root.BALSONS = root.BALSONS || {};
-  const LETTER = { worker: 'W', tool: 'T', material: 'M', challan: 'C', pass: 'P' };
+  const LETTER = { worker: 'W', tool: 'T', material: 'M', challan: 'C', pass: 'P', order: 'O' };
   const TYPE = Object.fromEntries(Object.entries(LETTER).map(e => [e[1], e[0]]));
 
   /** The text to print in a QR code. It holds the number only, never a name, phone or date. */
   const text = (type, id) => 'BALSONS:' + LETTER[type] + ':' + String(id).trim().toUpperCase();
 
-  /** Returns { type, id, name }. type is worker, tool, material, challan, pass, or '' when the code is not one of ours. */
+  /** Returns { type, id, name }. type is worker, tool, material, challan, pass, order, or '' when the code is not one of ours. */
   function read(raw) {
     raw = String(raw || '').trim();
     const hit = (type, id, name) => ({ type: type, id: String(id).trim().toUpperCase(), name: String(name || '').trim(), raw: raw });
     let m;
-    if ((m = raw.match(/^BALSONS:([WTMCP]):(\S+)$/i))) return hit(TYPE[m[1].toUpperCase()], m[2]);
+    if ((m = raw.match(/^BALSONS:([WTMCPO]):(\S+)$/i))) return hit(TYPE[m[1].toUpperCase()], m[2]);
     // ---- labels printed by the older portals
     if (raw[0] === '{') {
       try {
@@ -35,12 +35,13 @@
     if (/JTRWF ASSET/i.test(raw) && (m = raw.match(/Ref:\s*(\S+)/i))) return hit('material', m[1], (raw.match(/Item:\s*([^\r\n]+)/i) || [])[1]);
     // ---- a number typed by hand, or text that holds one
     if ((m = raw.match(/BHLS-CHL-\d\d-\d\d-\d+/i))) return hit('challan', m[0]);
+    if ((m = raw.match(/BHLS-PO-\d\d-\d\d-\d+/i))) return hit('order', m[0]);
     if ((m = raw.match(/BHLS-GP-\d\d-\d\d-\d+/i))) return hit('pass', m[0]);
     if ((m = raw.match(/BHLS-OR-[MDC]-\d+/i))) return hit('worker', m[0]);
     if ((m = raw.match(/^(?:IN|OUT)-\d+$/i))) return hit('material', m[0]);
     if ((m = raw.match(/^LN-\d+$/i))) return hit('pass', m[0]);                        // the pass of a tool on loan
     if ((m = raw.match(/^VIS-\d+$/i))) return hit('pass', m[0]);                       // the pass of a visitor
-    if ((m = raw.match(/^[A-Z]{2,6}-\d{3,}$/i)) && !/^(VIS|CON|VEH|MOV|RTN|CNT|QTN|RNT|KIT|GAP|ACC)-/i.test(raw)) return hit('tool', m[0]);
+    if ((m = raw.match(/^[A-Z]{2,6}-\d{3,}$/i)) && !/^(VIS|CON|VEH|MOV|RTN|CNT|QTN|RNT|KIT|GAP|ACC|VEN|POL)-/i.test(raw)) return hit('tool', m[0]);
     return { type: '', id: raw.slice(0, 80), name: '', raw: raw };
   }
 

@@ -42,9 +42,9 @@ test('R-SH-07 field checks', () => {
 test('R-SH-08 every BALSONS code is recognised, the older labels too, and a name never becomes a material', () => {
   const cases = [['BALSONS:W:BHLS-OR-M-001', 'worker', 'BHLS-OR-M-001'], ['BHLS-OR-C-012', 'worker', 'BHLS-OR-C-012'], ['BALSONS JTRWF\nID: BHLS-OR-D-002\nName: Test', 'worker', 'BHLS-OR-D-002'], ['https://x/hr.html?mode=verify&id=BHLS-OR-M-001', 'worker', 'BHLS-OR-M-001'], ['{"empId":"BHLS-OR-M-003","name":"Test"}', 'worker', 'BHLS-OR-M-003'],
     ['BALSONS|HF-010|Allen key', 'tool', 'HF-010'], ['STORE:HF-079', 'tool', 'HF-079'], ['hf-010', 'tool', 'HF-010'], ['BALSONS JTRWF ASSET\nRef: IN-0004\nItem: Steel plate', 'material', 'IN-0004'], ['OUT-0012', 'material', 'OUT-0012'],
-    ['BHLS-CHL-26-27-0001', 'challan', 'BHLS-CHL-26-27-0001'], ['BHLS-GP-26-27-0009', 'pass', 'BHLS-GP-26-27-0009'], ['https://example.com', '', 'https://example.com'], ['Test Person', '', 'Test Person'], ['', '', '']];
+    ['BHLS-CHL-26-27-0001', 'challan', 'BHLS-CHL-26-27-0001'], ['BHLS-GP-26-27-0009', 'pass', 'BHLS-GP-26-27-0009'], ['Order BHLS-PO-26-27-0003', 'order', 'BHLS-PO-26-27-0003'], ['https://example.com', '', 'https://example.com'], ['Test Person', '', 'Test Person'], ['', '', '']];
   for (const [raw, type, id] of cases) { const r = QR.read(raw); assert.deepEqual([r.type, r.id], [type, id], raw); }
-  for (const t of ['worker', 'tool', 'material', 'challan', 'pass']) assert.deepEqual([QR.read(QR.text(t, 'ab-1')).type, QR.read(QR.text(t, 'ab-1')).id], [t, 'AB-1']);
+  for (const t of ['worker', 'tool', 'material', 'challan', 'pass', 'order']) assert.deepEqual([QR.read(QR.text(t, 'ab-1')).type, QR.read(QR.text(t, 'ab-1')).id], [t, 'AB-1']);
 });
 test('R-HO-02, R-HO-03 the release checks stop a deliberate fault of every kind', () => {
   const n = (...p) => p.join('');                                   // the samples are put together here, so that this file passes the scan
