@@ -66,10 +66,12 @@
   const noNumbers = async () => (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length);
   U.offlineNeeds.push(async () => isGate() && await noNumbers() ? 'The numbers for papers have not arrived yet.' : '');
   /** Says on the dashboard if this device can go offline now: a number of each kind, and the page files. */
+  let waits = false;
   async function readiness() {
     if (!$('h-offline') || !isGate()) return;
     const empty = await noNumbers(), files = await U.pageFiles(), box = $('h-offline');
     if (!box) return;
+    if (!files && !waits && 'serviceWorker' in navigator) { waits = true; navigator.serviceWorker.ready.then(readiness); }      // on a slow connection the files come after the numbers
     box.innerHTML = empty ? '<div class="bp-note warn">Not ready for work without internet yet. ' + (X.connected() && navigator.onLine !== false ? 'Stay connected for a minute, this device is still getting its numbers.' : 'This device has no numbers. A paper gets its number when the connection is back.') + '</div>'
       : !files ? '<div class="bp-note warn">You can enter without internet as long as this page stays open. The page files are not kept yet, so do not close it.</div>' : '<p class="bp-muted gt-ready">' + tag('ok', 'Ready for work without internet') + '</p>';
   }
