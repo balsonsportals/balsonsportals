@@ -54,14 +54,7 @@
   }
 
   // ---------------------------------------------------------------- Goods
-  /** What stands at the Gate for each order line and Store has not decided about: { line number: quantity }. decided: { Gate reference: true } */
-  function atGate(inward, decided) {
-    const m = {};
-    inward.forEach(function (g) { if (g.orderLineId && g.status !== 'Cancelled' && !decided[g.ref]) m[g.orderLineId] = thousandth((m[g.orderLineId] || 0) + g.qty); });
-    return m;
-  }
-  /** What may still come on this line. */
-  function open(line, waiting) { return Math.max(0, thousandth(line.qty - (line.accepted || 0) - (waiting || 0))); }
+  const atGate = C.atGate, open = C.stillOpen;                           // the Main Gate page needs these two and nothing else of this file
   /** Received, Part received or Sent, by what Store has accepted. */
   function goodsState(lines) { return lines.every(function (l) { return (l.accepted || 0) >= l.qty; }) ? 'Received' : lines.some(function (l) { return l.accepted > 0; }) ? 'Part received' : 'Sent'; }
   function isLate(order, today) { return ON_THE_WAY.indexOf(order.status) !== -1 && !!order.requiredBy && order.requiredBy < (today || C.todayIndia()); }
