@@ -1,7 +1,8 @@
 /* Phase 7: features and requirements that had no test of their own. Each test name carries the numbers of Documents 02 and 06. A real Chrome with the Google stand-in; every person is invented. */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { readyGoogle, code } from './google-emulator.mjs';
 import { day, entry, make } from './known-dates.mjs';
@@ -32,9 +33,9 @@ describe('Features without a test of their own', { concurrency: 4 }, () => {
 test('SHR-02, SHR-12, NEW-04 every portal has the toolbar, no address or code is typed, and a new operator does not take over waiting entries', async () => {
   const g = readyGoogle();
   for (const seat of SEATS) {
-    const a = await on(g, seat, { device: PHONE }), { p } = a; await p.waitForFunction(s => document.querySelector('#bp-state').textContent === s + ': Online', D.LABEL[seat]); await p.click('#bp-more');
-    for (const id of ['bp-qr', 'bp-cam', 'bp-sig', 'bp-links', 'bp-vault', 'bp-move', 'bp-lock']) assert.ok(await p.isVisible('#' + id), seat + ' ' + id);
-    await p.click('#bp-move'); assert.ok(await p.evaluate(() => document.querySelector('#bp-bar').classList.contains('left')), 'the bar moves to the other side');
+    const a = await on(g, seat, { device: PHONE }), { p } = a; await p.waitForFunction(s => /^Online All sent/.test(document.querySelector('#bp-state').textContent) && document.querySelector('#title').textContent === s + ' Portal', D.LABEL[seat]); assert.ok(await p.isHidden('#bp-qr')); await p.click('#tabs [data-v="!menu"]');
+    for (const id of ['bp-qr', 'bp-cam', 'bp-sig', 'bp-links', 'bp-vault', 'who', 'lock']) assert.ok(await p.isVisible('#' + id), seat + ' ' + id);
+    assert.equal(await p.evaluate(() => document.querySelector('#tabs').getBoundingClientRect().bottom), 740, 'the keys stay at the bottom'); await p.click('#tabs [data-v="!menu"]'); assert.ok(await p.isHidden('#nav'), 'the menu closes with the same key');
     if (seat !== 'admin') for (const v of SCREENS[seat]) { await a.go(v); const t = await p.evaluate(() => document.body.innerText + Array.from(document.querySelectorAll('input'), i => i.value + i.placeholder).join(' ')); assert.doesNotMatch(t, /script\.google\.com|\/exec|[Tt]oken/, seat + ' ' + v); }
     if (seat === 'gate') {
       await a.d.net(false); assert.equal(await addOne(p, visitor('Before the change')), 'waiting'); await a.d.net(true); await p.evaluate(() => window.BALSONS.ui.person()); await p.fill('#p-name', 'Next Person'); await p.click('.bp-win [type=submit]'); await a.toast(/Next Person is on duty now/); await addOne(p, visitor('After the change')); await p.waitForFunction(() => window.BALSONS.records.status().waiting === 0);
@@ -53,6 +54,7 @@ test('SHR-03 waiting entries can be saved to a file, and stay waiting until the 
 
 test('SHR-04 the portal installs as an app: button, manifest, icons and start page', async () => {
   const m = JSON.parse(readFileSync(site.dir + '/manifest.json', 'utf8')); assert.ok(m.name && m.short_name); assert.equal(m.display, 'standalone'); assert.ok(existsSync(site.dir + '/' + (m.start_url.replace(/^\.?\/?/, '').split(/[?#]/)[0] || 'index.html'))); assert.ok(m.icons.some(i => /512/.test(i.sizes))); for (const i of m.icons) assert.ok(existsSync(site.dir + '/' + i.src), i.src);
+  for (const f of readdirSync(site.dir).filter(x => x.endsWith('.html'))) { const l = readFileSync(join(site.dir, f), 'utf8').match(/<link rel="icon"[^>]+>/g) || []; assert.ok(l.length, f + ' shows the logo in its tab'); for (const x of l) { const h = x.match(/href="([^"]+)"/)[1]; assert.ok(h.startsWith('data:image/png') || existsSync(join(site.dir, h)), f + ': ' + h); } }
   const g = readyGoogle(), a = await on(g, 'admin', { page: 'check.html' }), { p } = a; await p.click('#install'); await a.toast(/browser menu/);
   await p.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.asked = true; }; e.userChoice = Promise.resolve({}); window.dispatchEvent(e); }); await p.click('#install'); await p.waitForFunction(() => window.asked); await a.end();
 });
@@ -69,7 +71,7 @@ test('GT-15 outward list: search, type and date filters, cancel with a reason, a
   const g = readyGoogle(), out = (description, category, n) => make(g, 'gate', 'Material_Outward', { date: day(n), party: 'Sample Works', description, category, qty: 2, unit: 'NOS', ...(category === 'Returnable' ? { expectedBack: day(5) } : {}) }).key; const jack = out('Test jack', 'Returnable', 0); out('Test rags', 'Consumables', 0); out('Old pump', 'Equipment', -9);
   const a = await on(g, 'gate'), { p } = a, seen = async () => (await p.locator('#m-list tr[data-i]').allInnerTexts()).map(t => t.match(/Test jack|Test rags|Old pump/)[0]).sort(); await a.go('outward'); const from = await p.inputValue('#m-from'); await p.fill('#m-from', day(-20)); assert.deepEqual(await seen(), ['Old pump', 'Test jack', 'Test rags'], 'first shown from ' + from);
   await p.fill('#m-from', day(-1)); assert.deepEqual(await seen(), ['Test jack', 'Test rags']); await p.selectOption('#m-cat', 'Consumables'); assert.deepEqual(await seen(), ['Test rags']); await p.selectOption('#m-cat', ''); await p.fill('#m-find', 'jack'); assert.deepEqual(await seen(), ['Test jack']);
-  assert.match((await a.file(() => p.click('#m-csv'))).bytes.toString(), new RegExp(jack + '.*Test jack')); await p.locator('#m-list tr[data-i] >> text=Cancel').first().click(); await p.fill('#w-why', 'Entered twice'); await p.click('.bp-win [type=submit]'); await a.toast(/cancellation/i); assert.equal(row(g, 'Material_Outward', jack).status, 'Cancelled'); await p.waitForFunction(() => !document.querySelectorAll('#m-list tr[data-i]').length); await a.end();
+  assert.match((await a.file(() => p.click('#m-csv'))).bytes.toString(), new RegExp(jack + '.*Test jack')); await W.step(p.locator('#m-list tr[data-i]').first(), 'text=Cancel'); await p.fill('#w-why', 'Entered twice'); await p.click('.bp-win [type=submit]'); await a.toast(/cancellation/i); assert.equal(row(g, 'Material_Outward', jack).status, 'Cancelled'); await p.waitForFunction(() => !document.querySelectorAll('#m-list tr[data-i]').length); await a.end();
 });
 
 test('NEW-38, NEW-39, R-NF-09 help in HR, Main Gate and Store: 15 questions or more in two languages, search, and a question mark beside the forms', async () => {
@@ -142,12 +144,12 @@ test('SHR-14, SHR-15, SHR-16, R-AD-06 Admin runs the audit check, the digest and
 });
 
 test('NEW-16, NEW-17, NEW-18, R-SH-06, R-HR-01 every field of a worker is edited in the window, quick ones in the row, Escape leaves it, and the history keeps old and new', async () => {
-  const g = readyGoogle(), a = await on(g, 'hr'), { p } = a; await a.go('daily'); const line = p.locator('#d-list tr[data-i]', { hasText: FITTER }).first(); await line.locator('text=Edit').click(); if (await p.locator('#w-open').count()) await p.click('#w-open'); const typed = {};
+  const g = readyGoogle(), a = await on(g, 'hr'), { p } = a; await a.go('daily'); const line = p.locator('#d-list tr[data-i]', { hasText: FITTER }).first(); await W.step(line, 'text=Edit'); if (await p.locator('#w-open').count()) await p.click('#w-open'); const typed = {};
   for (const el of await p.locator('.bp-win form [name]').all()) { const i = await el.evaluate(e => ({ n: e.name, tag: e.tagName, type: e.type, v: e.value, o: e.options ? Array.from(e.options, x => x.value) : [] })); if (['aadhaar', 'pan', 'uan', 'esic', 'account', 'ifsc', 'phone', 'status', 'exitDate', 'category'].includes(i.n) || i.type === 'checkbox') continue; const f = D.field('Employees', i.n), v = i.tag === 'SELECT' ? i.o.filter(x => x && x !== i.v)[0] || i.v : f.type === 'd' ? '2020-02-03' : ['m', 'q', 'n'].includes(f.type) ? '321' : 'New ' + i.n; if (i.tag === 'SELECT') await el.selectOption(v); else await el.fill(v); typed[i.n] = v; }
   assert.ok(Object.keys(typed).length >= 15, Object.keys(typed).join()); await p.click('.bp-win header button'); assert.equal(await p.locator('.bp-win').count(), 1, 'closing with unsaved changes asks first'); await p.click('.bp-win [type=submit]'); await a.toast(/was saved/);
   const e = row(g, 'Employees', FITTER); for (const [n, v] of Object.entries(typed)) assert.equal(String(e[n]), v, n);
   let quick = 0; for (const t of await line.locator('[title^="Change "]').evaluateAll(x => x.map(b => b.title))) { await line.locator(`[title="${t}"]`).click(); const box = line.locator('input[id^="c-"], select[id^="c-"]'); await box.waitFor(); if (await box.evaluate(b => b.tagName) !== 'SELECT') await box.fill('Not kept'); await box.press('Escape'); assert.equal(await line.locator('input[id^="c-"], select[id^="c-"]').count(), 0); quick++; } assert.ok(quick >= 3, quick + ' quick fields'); assert.deepEqual(row(g, 'Employees', FITTER), e, 'Escape changes nothing');
-  await line.locator('text=More').click(); await p.click('.bp-win >> text=History'); await p.waitForFunction(() => /New trade/.test(document.querySelector('.bp-win').innerText)); const h = await p.innerText('.bp-win'); assert.match(h, /Trade: .+ New trade/); assert.match(h, /Test hr/); await a.end();
+  await W.step(line, 'text=More'); await p.click('.bp-win >> text=History'); await p.waitForFunction(() => /New trade/.test(document.querySelector('.bp-win').innerText)); const h = await p.innerText('.bp-win'); assert.match(h, /Trade: .+ New trade/); assert.match(h, /Test hr/); await a.end();
 });
 
 test('R-CL-07 Admin is warned when Google storage passes 80 percent', async () => {

@@ -36,7 +36,7 @@
   const itemOf = text => { const t = String(text || '').trim(), hit = now().tool[t.split(' ')[0].toUpperCase()] || now().tools.find(x => x.name.toLowerCase() === t.toLowerCase()); return hit ? { itemCode: hit.itemId, description: hit.name, unit: hit.uom } : { itemCode: '', description: t, unit: '' }; };
   const ref = (table, r) => '<span class="bp-num">' + esc(r[D.TABLES[table].key] || 'No number yet') + '</span>';
   const inside = list => list.filter(x => x.status === 'Inside'), stale = x => x.status === 'Inside' && indiaDay(x.timeIn) < today();
-  const since = x => x.status !== 'Inside' ? (x.timeOut ? esc(when(x.timeOut)) : tag('warn', 'Not marked out')) : stale(x) ? tag('bad', 'Since ' + when(x.timeIn)) : tag('ok', 'Inside');
+  const since = x => x.status !== 'Inside' ? (x.timeOut ? esc(when(x.timeOut)) : tag('warn', 'Not marked out')) : stale(x) ? tag('bad', 'Since ' + when(x.timeIn)) : tag('run', 'Inside');
   const guardNote = '<div class="bp-note">Guard mode: you can add entries and mark people and vehicles out. Changing, cancelling and exporting need the PIN of the Gate seat. <button type="button" class="bp-link" data-go="!mode">Leave Guard mode</button></div>';
 
   // ---------------------------------------------------------------- Saving, with a number that was reserved for this device
@@ -94,16 +94,19 @@
   S.add('home', 'Main Gate', {
     open: el => {
       el.innerHTML = S.syncRow(whole() ? button('h-guard', 'Start Guard mode') : '') + (whole() ? '' : guardNote) +
-        '<div class="gt-quick">' + [['Inward', 'inward', 'move'], ['Outward', 'outward', 'move'], ['Worker check-in', 'workers', 'person'], ['Visitor', 'visitors', 'person'], ['Vehicle', 'vehicles', 'truck'], ['Challan', 'newchallan', 'paper']].map(x => '<button type="button" data-go="' + x[1] + '">' + U.icon(x[2]) + '<span>' + x[0] + '</span></button>').join('') + '</div><div id="h-offline" aria-live="polite"></div><div id="h-do"></div><div id="h-tiles"></div><div id="h-late"></div><div id="h-tpi"></div><div class="ad-two">' +
+        S.keys([['Inward', 'सामान अंदर', 'inward', 'in', true], ['Outward', 'सामान बाहर', 'outward', 'out', true], ['Worker check-in', 'कर्मचारी', 'workers', 'badge'], ['Visitor', 'आगंतुक', 'visitors', 'person'], ['Vehicle', 'वाहन', 'vehicles', 'truck'], ['New challan', 'चालान', 'newchallan', 'paper']]) + '<div id="h-offline" aria-live="polite"></div><div id="h-do"></div><div id="h-tiles"></div><div id="h-late"></div><div id="h-tpi"></div><div class="ad-two">' +
         card('Material in the last ' + OUT_DAYS + ' days', '<div id="h-chart"></div>') + card('Latest entries', '<ul class="bp-list" id="h-last"></ul>') + '</div>';
       if ($('h-guard')) $('h-guard').onclick = () => U.mode();
     },
     draw: () => {
       const m = now(), all = m.inward.concat(m.outward), cat = (...c) => all.filter(x => c.includes(x.category)).length, on = list => list.filter(x => x.date === today()).length, open = m.challans.filter(isOpen), over = late(), st = R.status(), todo = [];
       const tpi = m.inward.filter(x => x.tpiDue && days(x.tpiDue) <= 30).sort((a, b) => a.tpiDue < b.tpiDue ? -1 : 1), old = [m.moves, m.visitors, m.vehicles].reduce((n, l) => n + l.filter(stale).length, 0), pass = m.passes.filter(p => p.status === 'At gate').length, draft = m.outward.filter(o => o.category === 'Returnable' && !o.challan).length;
-      if (st.refused) todo.push([st.refused + ' entr' + (st.refused === 1 ? 'y' : 'ies') + ' not accepted', '!links']); if (R.clashCount) todo.push([R.clashCount + ' changed in two places', '!links']); if (pass) todo.push([pass + ' tool pass' + (pass === 1 ? '' : 'es') + ' from Store', 'challans:passes']); if (old) todo.push([old + ' not marked out on an earlier day', 'inside']); if (draft) todo.push([draft + ' returnable without a challan', 'outward']);
+      const n = S.plural;
+      if (st.refused) todo.push(['bad', 'Not accepted', n(st.refused, 'entry', 'entries') + ' not accepted', 'The server gave the reason. Correct the entry or remove it.', '!links', 'Look']); if (over.length) todo.push(['bad', 'Late', n(over.length, 'challan') + ' overdue', 'Material that should be back by now', 'challans:late', 'Look']); if (old) todo.push(['bad', 'Check', old + ' not marked out on an earlier day', 'A worker, a visitor or a vehicle still stands as inside.', 'inside', 'Check']);
+      if (pass) todo.push(['warn', 'To do', n(pass, 'tool pass', 'tool passes') + ' from Store', 'Make the challan before the tool leaves.', 'challans:passes']); if (draft) todo.push(['warn', 'To do', draft + ' returnable without a challan', 'Material that must come back needs a challan.', 'outward']); if (R.clashCount) todo.push(['warn', 'Decide', R.clashCount + ' changed in two places', 'Both versions are kept until you choose.', '!links', 'Choose']);
+      if (st.waiting) todo.push(['send', 'Not sent', st.waiting + ' waiting to be sent', 'Safe on this device. They go by themselves when the internet is back.', '!links', 'Look']);
       readiness();
-      $('h-do').innerHTML = todo.length ? '<div class="ad-todo"><b>To do</b>' + todo.map(x => '<button type="button" data-go="' + esc(x[1]) + '">' + esc(x[0]) + '</button>').join('') + '</div>' : '';
+      $('h-do').innerHTML = S.waiting(todo);
       const conIn = new Set(inside(m.moves).map(x => (m.worker[x.empId] || {}).contractorId).filter(Boolean)).size;
       $('h-tiles').innerHTML = S.tiles([['Workers inside', num(inside(m.moves).length), 'Check in or out', 'workers'], ['Visitors inside', num(inside(m.visitors).length), '', 'visitors'], ['Vehicles inside', num(inside(m.vehicles).length), '', 'vehicles'], ['Active contractors', num(Object.values(m.con).filter(c => c.status === 'Active').length), conIn + ' with workers inside', 'contractors'],
         ['Inward entries', num(m.inward.length), on(m.inward) + ' today', 'inward'], ['Outward entries', num(m.outward.length), on(m.outward) + ' today', 'outward'], ['Open challans', num(open.length), over.length ? over.length + ' overdue' : 'None overdue', 'challans'], ['Waiting to send', num(st.waiting), st.waiting ? 'Safe on this device' : 'Everything is sent', '!links'],

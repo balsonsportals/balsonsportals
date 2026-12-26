@@ -16,8 +16,8 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `gate-material.js`, `gate-challan.js`, `gate-people.js`, `gate-papers.js`, `gate-help.js` | Inward and outward; Challan v4 with returns in parts; workers, visitors, vehicles, contractors and who is inside; the printed papers; the help in English and Hindi |
 | `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |
-| `balsons-ent-suite.js`, `.css` | Sign-in screens, toolbar, windows and design used by every portal |
-| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `shell.js` (menu and screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
+| `balsons-ent-suite.js`, `.css` | Sign-in screens, tools (scan, camera, sign, vault, links), windows and design used by every portal |
+| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `frame.js` (side menu, top line and phone keys, the same in all four portals), `shell.js` (screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
 | `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
 | `store-photos.js`, `photos/` | The typical pictures of the tools, with the maker and the licence of each one in `photos/photos.js`. `tools/photos.mjs` writes that file from a private link file. Item names never go into it |
 | `help/` | The pictures of the help, the two manual PDFs and the three quick-cards. The offline manual is made from them when the site is built |
