@@ -17,9 +17,9 @@ export const CARDS = {
     ['Worker', 'Scan the card, compare the face, Check in or Check out. Red box: stop.', 'कर्मचारी', 'कार्ड स्कैन करें, चेहरा मिलाएँ, Check in या Check out। लाल बॉक्स: रोकें।'],
     ['Visitor and vehicle', 'Mobile or number first. Check in. Mark out when they leave.', 'आगंतुक और वाहन', 'पहले मोबाइल या गाड़ी नंबर। Check in। जाने पर Mark out।']] },
   store: { file: 'BALSONS_v2027_Quick_Card_Store.pdf', title: ['Store', 'स्टोर'], sub: ['At the counter', 'काउंटर पर'], rows: [
-    ['Issue', 'Issue a tool. Scan item and card, quantity, date, signature, Issue.', 'जारी करना', 'Issue a tool। सामान और कार्ड स्कैन करें, मात्रा, तारीख, हस्ताक्षर, Issue।'],
+    ['Issue', 'Issue & Return. Scan item and card, quantity, date, signature, Issue.', 'जारी करना', 'Issue & Return। सामान और कार्ड स्कैन करें, मात्रा, तारीख, हस्ताक्षर, Issue।'],
     ['Return', 'Loans and returns, Return. Enter how many came back and the condition.', 'वापसी', 'Loans and returns, Return। कितने लौटे और हालत लिखें।'],
-    ['Gate entries', 'Check the goods. Accept, Correct or Reject. Only then the stock changes.', 'गेट की प्रविष्टि', 'सामान जाँचें। Accept, Correct या Reject। स्टॉक तभी बदलता है।'],
+    ['From the Gate', 'Stock Inward / GRN. Check, then Accept, Correct or Reject.', 'गेट से सामान', 'Stock Inward / GRN। जाँचें, फिर Accept, Correct या Reject।'],
     ['Locked item', 'The certificate has expired. Do not issue. Certificates, Renew.', 'लॉक सामान', 'प्रमाणपत्र खत्म है। जारी न करें। Certificates में Renew।'],
     ['TBD', 'Not counted yet, not 0. Count it and enter the number.', 'TBD', 'अभी गिना नहीं गया, यह 0 नहीं है। गिनकर संख्या भरें।']] }
 };

@@ -140,8 +140,10 @@
     const days = (Date.parse(tool.certDueDate) - Date.parse(todayIndia())) / 86400000;
     return days < 0 ? 'expired' : days <= 30 ? 'soon' : 'valid';
   }
-  /** At or below its reorder level. An item that was not counted is not low: nobody knows. */
-  function lowStock(tool) { return tool.status === 'Active' && typeof tool.qty === 'number' && typeof tool.minPar === 'number' && tool.qty <= tool.minPar; }
+  /** Has somebody entered the real stock? Every item starts with stock 0, and until somebody enters it that 0 says nothing. */
+  function entered(tool) { return typeof tool.qty === 'number' && !!tool.qtyConfirmedAt; }
+  /** At or below its reorder level. An item without an entered stock is not low: nobody knows. */
+  function lowStock(tool) { return tool.status === 'Active' && entered(tool) && typeof tool.minPar === 'number' && tool.qty <= tool.minPar; }
   /** Why this tool cannot leave the store at all, or '' when it can. */
   function lockedWhy(tool) {
     if (tool.status !== 'Active') return tool.itemId + ' is not in use.';
@@ -154,6 +156,7 @@
     if (locked) return locked;
     if (worker && worker.status !== 'Active') return worker.name + ' is ' + String(worker.status).toLowerCase() + ' in the HR list. Only an active worker can receive a tool.';
     if (!(qty > 0)) return 'Quantity must be more than 0.';
+    if (qty > tool.qty && !entered(tool)) return 'The stock of ' + tool.itemId + ' is not entered yet. Enter it on Tools We Have first.';
     if (qty > tool.qty) return 'Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock.';
     if (qty % 1 !== 0 && DECIMAL_UNITS.indexOf(tool.uom) === -1) return 'Quantity can have decimals only for ' + DECIMAL_UNITS.join(', ') + '.';
     return '';
@@ -242,7 +245,7 @@
     return '';
   }
 
-  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

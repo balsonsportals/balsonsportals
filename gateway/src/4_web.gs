@@ -7,7 +7,7 @@
 const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
   'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
-  'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits', 'HSE_Gaps'];
+  'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits', 'HSE_Gaps'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 1000, SCAN_ROWS = 6000,       // records sent, and records looked at, in one answer
   MAX_FILE = 10 * 1024 * 1024;
 const SAVE_MS = 15000;                                          // after this time a request answers with what is saved, so that other seats get their turn
@@ -26,6 +26,7 @@ const ACTIONS = {
   openRegistration: ['hr', openRegistration_, true], openRegistrationFile: ['hr', openRegistrationFile_, true], approveRegistration: ['hr', approveRegistration_, true], eraseRegistration: ['hr', eraseRegistration_, true],
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
   storeLog: ['store', storeLog_, false], storeExport: ['store', storeExport_, true], storeImport: ['store', storeImport_, false],
+  askPurchase: ['any', askPurchase_, true], fillNeeded: ['any', fillNeeded_, true], toolMoves: ['any', toolMoves_, false],
   gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],

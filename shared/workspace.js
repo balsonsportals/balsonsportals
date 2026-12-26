@@ -169,6 +169,14 @@
     td.replaceChildren(holder);
     const i = holder.querySelector('input, select, textarea'), msg = holder.querySelector('.bp-bad');
     const leave = () => { over = true; td.innerHTML = before; const x = td.querySelector('button'); if (x) x.focus(); X.emit('records'); };
+    /** A column with next: Enter sends the value and opens the same column of the next row at once. The answer comes as a message. */
+    const onward = () => {
+      const v = read(holder, table, [c.name])[c.name], tr = td.parentElement; if (v === '' || c.reason && c.reason(r, v)) { save(); return; }
+      let list; try { list = c.entries ? c.entries(r, v, '') : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId }]]; } catch (e) { msg.textContent = e.message; return; }
+      over = true; td.innerHTML = '<b>' + esc(v) + '</b>'; let n = tr.nextElementSibling; while (n && !n.querySelector('[data-k="' + b.dataset.k + '"]')) n = n.nextElementSibling;
+      if (n) n.querySelector('[data-k="' + b.dataset.k + '"]').click(); else { U.clean(); X.emit('records'); }
+      send(list).then(a => U.toast(U.outcome(a[0], (r.itemId || c.label) + ' ' + v)), e => U.toast((r.itemId || '') + ' was not saved. ' + e.message)).then(() => X.emit('records'));
+    };
     const save = async () => {
       if (over) return;
       const v = read(holder, table, [c.name])[c.name];
@@ -181,7 +189,7 @@
         await go('');
       } catch (e) { over = false; i.disabled = false; holder.querySelector('.bp-muted:last-child').remove(); msg.textContent = e.message; i.focus(); }
     };
-    i.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } else if (e.key === 'Enter' && i.tagName !== 'TEXTAREA') { e.preventDefault(); save(); } };
+    i.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } else if (e.key === 'Enter' && i.tagName !== 'TEXTAREA') { e.preventDefault(); if (c.next) onward(); else save(); } };
     i.onblur = () => { if (!i.disabled) save(); };
     i.focus(); if (i.select) i.select();
   }

@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.16",
+ "version": "2027.19",
  "files": {
   "common": {
    "signin": [
@@ -46,7 +46,7 @@ self.BALSONS_PICTURES = {
   },
   "admin": {
    "home": [
-    { "file": "admin-home-1.webp", "w": 1118, "h": 935 }
+    { "file": "admin-home-1.webp", "w": 1118, "h": 956 }
    ],
    "dossier": [
     { "file": "admin-dossier-1.webp", "w": 1118, "h": 365 },
@@ -57,7 +57,7 @@ self.BALSONS_PICTURES = {
    ],
    "hr": [
     { "file": "admin-hr-1.webp", "w": 316, "h": 1303 },
-    { "file": "admin-hr-2.webp", "w": 822, "h": 284 }
+    { "file": "admin-hr-2.webp", "w": 822, "h": 326 }
    ],
    "gate": [
     { "file": "admin-gate-1.webp", "w": 1118, "h": 1342 },
@@ -67,7 +67,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-challan-1.webp", "w": 316, "h": 1639 }
    ],
    "store": [
-    { "file": "admin-store-1.webp", "w": 1118, "h": 1198 },
+    { "file": "admin-store-1.webp", "w": 1118, "h": 1219 },
     { "file": "admin-store-2.webp", "w": 1118, "h": 546 }
    ],
    "approvals": [
@@ -218,7 +218,7 @@ self.BALSONS_PICTURES = {
   },
   "store": {
    "home": [
-    { "file": "store-home-1.webp", "w": 1118, "h": 1436 }
+    { "file": "store-home-1.webp", "w": 1118, "h": 1783 }
    ],
    "items": [
     { "file": "store-items-1.webp", "w": 992, "h": 657 }
@@ -250,7 +250,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1118, "h": 258 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 593 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
@@ -260,6 +260,24 @@ self.BALSONS_PICTURES = {
    ],
    "count": [
     { "file": "store-count-1.webp", "w": 1118, "h": 419 }
+   ],
+   "verify": [
+    { "file": "store-verify-1.webp", "w": 1118, "h": 485 }
+   ],
+   "have": [
+    { "file": "store-have-1.webp", "w": 1118, "h": 814 },
+    { "file": "store-have-2.webp", "w": 1118, "h": 468 }
+   ],
+   "tobuy": [
+    { "file": "store-tobuy-1.webp", "w": 1118, "h": 719 },
+    { "file": "store-tobuy-2.webp", "w": 636, "h": 549 }
+   ],
+   "needs": [
+    { "file": "store-needs-1.webp", "w": 1118, "h": 405 }
+   ],
+   "reports": [
+    { "file": "store-reports-1.webp", "w": 1118, "h": 386 },
+    { "file": "store-reports-2.webp", "w": 1118, "h": 281 }
    ],
    "safety": [
     { "file": "store-safety-1.webp", "w": 1118, "h": 293 }
@@ -280,7 +298,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-log-1.webp", "w": 1118, "h": 490 }
    ],
    "data": [
-    { "file": "store-data-1.webp", "w": 1118, "h": 1023 }
+    { "file": "store-data-1.webp", "w": 1118, "h": 1046 }
    ]
   }
  }

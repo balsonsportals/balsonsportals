@@ -30,7 +30,7 @@
   /**
    * p: portal, menu: [[title, [[label, target, icon, seat]], icon when the group stands folded]], quick: keys of a phone [[label, target, icon]],
    *    parents: { screen: the menu entry that it belongs to, or a function that says it },
-   *    find: { text, run(text) returns [{ title, text, open() }] }, heads: names of the screens, view(): the screen that is open
+   *    find: { text, run(text) returns [{ title, text, open() }] }, head(screen): its name, view(): the screen that is open
    */
   function start(p) {
     o = p;
@@ -71,7 +71,7 @@
     const t = $('main').querySelector('.ad-h'), portal = D.LABEL[o.portal] + ' Portal';
     if (open || now === 'home' || !t) $('title').textContent = open ? 'Menu' : portal; else $('title').innerHTML = t.innerHTML;
     { const n = $('title').textContent.length; $('title').className = n > 17 ? 'longer' : n > 14 ? 'long' : ''; }
-    $('back').hidden = open || now === 'home'; doc.title = o.heads[now] + ' \u00b7 BALSONS ' + D.LABEL[o.portal];
+    $('back').hidden = open || now === 'home'; doc.title = o.head(now) + ' \u00b7 BALSONS ' + D.LABEL[o.portal];
   }
   /** The frame of one screen: its name, and beside it the buttons that every screen starts with. Returns the box for the content. */
   function screen(view, title) {

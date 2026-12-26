@@ -4,7 +4,7 @@
 Object.assign(RULES, {
   Tools: { check: checkTool_, after: afterTool_ }, Loans: { check: checkLoan_, after: afterLoan_ }, Loan_Returns: { check: checkReturn_, after: afterReturn_ },
   Tool_Passes: { check: checkPass_, after: afterPass_ }, Gate_Acceptance: { check: checkAcceptance_, after: afterAcceptance_ }, Stock_Counts: { check: checkCount_, after: afterCount_ },
-  Quotes: { check: checkQuote_ }, Rfqs: { check: checkRfq_ }, Rentals: { check: checkRental_ }, Kits: { check: checkKit_ }, HSE_Gaps: { check: checkGap_ }
+  Quotes: { check: checkQuote_, after: afterQuote_ }, Rfqs: { check: checkRfq_, after: afterRfq_ }, Purchase_Requirements: { check: checkRequirement_ }, Rentals: { check: checkRental_ }, Kits: { check: checkKit_ }, HSE_Gaps: { check: checkGap_ }
 });
 const BUYER_FIELDS = ['hsn', 'unitPrice', 'buyOrRent'];
 
@@ -32,12 +32,14 @@ function checkTool_(c) {
   if (is.certRequired && c.data.certRequired === false) onlyWhole_(c.me, 'Taking the certificate off an item');
   fixed_(c, ['gapId'], 'The link to the safety list cannot be changed.');
   if (promoted && known_('HSE_Gaps', c.data.gapId, 'Safety item').status !== 'Open') refuse_('This safety item is already in the catalogue.', 'IN_USE');
-  if (c.data.qty === undefined || (c.rec && c.data.qty === is.qty)) return;
+  if (c.data.needQty !== undefined && c.data.needQty !== (c.rec ? is.needQty : '')) { onlyWhole_(c.me, 'Changing how many are needed'); if (typeof c.data.needQty === 'number') fullUnits_(next_(c), c.data.needQty); }
+  if (c.data.qty === undefined || (c.rec && c.data.qty === is.qty && !(is.qty === 0 && !C.entered(is)))) return;      // 0 typed on an item without an entered stock says: nothing is there
   if (c.data.qty === '') c.data.qty = C.TBD;
   if (c.rec && typeof is.qty === 'number') onlyWhole_(c.me, 'Changing a confirmed quantity by hand');
+  if (typeof c.data.qty === 'number' && promoted) return;             // a safety item that is needed. Nobody has entered its stock yet
   if (typeof c.data.qty === 'number') { c.data.qtyConfirmedBy = c.me.operator; c.data.qtyConfirmedAt = now_(); return; }
   if (c.data.qty !== C.TBD || !c.rec) return;
-  if (typeof is.qty === 'number' && text_(c.reason, 500).length < 3) refuse_('Give a reason for setting a confirmed count back to TBD.', 'BAD_INPUT');
+  if (C.entered(is) && text_(c.reason, 500).length < 3) refuse_('Give a reason for setting a confirmed count back to TBD.', 'BAD_INPUT');
   c.data.qtyConfirmedBy = ''; c.data.qtyConfirmedAt = '';
 }
 /** An item from the list of safety additions marks its line there, and frees it again when the item is cancelled. */
@@ -54,7 +56,7 @@ function moveStock_(c, n, itemId, by) {
   const tool = findRow_('Tools', 'itemId', itemId);
   if (tool) effect_(c, n, 'Tools', tool.recordId, function (t) { return t.qty === C.TBD || !by ? {} : { qty: Math.max(0, round_(t.qty + by)) }; });
 }
-function enough_(itemId, qty, what) { const t = findRow_('Tools', 'itemId', itemId); if (t && t.qty !== C.TBD && t.qty < qty) refuse_('Only ' + t.qty + ' ' + t.uom + ' of ' + itemId + ' in stock. ' + what); }
+function enough_(itemId, qty, what) { const t = findRow_('Tools', 'itemId', itemId); if (t && t.qty !== C.TBD && t.qty < qty) refuse_(!C.entered(t) ? 'The stock of ' + itemId + ' is not entered yet. Enter it on Tools We Have first.' : 'Only ' + t.qty + ' ' + t.uom + ' of ' + itemId + ' in stock. ' + what); }
 
 // ---- Loans to workers, and what comes back
 function checkLoan_(c) {
@@ -147,6 +149,7 @@ function afterPass_(c) {
 function gateEntry_(ref) { return findRow_('Material_Inward', 'ref', ref) || findRow_('Material_Outward', 'ref', ref); }
 /** Stock changes only here: when Store accepts what the Gate has entered. */
 function checkAcceptance_(c) {
+  serverOnly_(c, ['requirementId']);
   if (c.operation === 'update') refuse_('A decision cannot be edited. Cancel it with a reason and decide again.');
   if (c.operation === 'cancel') { if (!/^OUT-/.test(c.rec.gateRef) && effectOf_('store', c.rec.recordId, 0)) enough_(c.rec.itemId, c.rec.qty, 'This decision can no longer be taken back.'); return; }
   const g = gateEntry_(c.data.gateRef), status = c.data.status || 'Accepted';
@@ -166,16 +169,18 @@ function checkAcceptance_(c) {
   fullUnits_(tool, c.data.qty);
   if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
   if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
+  c.data.requirementId = /^IN-/.test(g.ref) && !g.challan ? requirementFor_(tool.itemId) : '';      // material that comes back on a challan was not bought
 }
 function afterAcceptance_(c) {
   const sign = /^OUT-/.test(c.rec.gateRef) ? -1 : 1;
   if (c.operation === 'create' && c.rec.status !== 'Rejected') moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
   if (c.operation === 'cancel' && effectOf_('store', c.rec.recordId, 0)) moveStock_(c, 0, c.rec.itemId, -sign * c.rec.qty);
+  if (c.operation !== 'update') receive_(c, c.operation === 'cancel' ? -1 : 1);
 }
 
 // ---- Stock counts. The difference is worked out here and moves the stock only after approval.
 function checkCount_(c) {
-  serverOnly_(c, ['expected', 'difference']);
+  serverOnly_(c, ['expected', 'difference', 'first']);
   if (c.rec && c.rec.status === 'Approved') refuse_(c.rec.countId + ' is approved. Make a new count to correct the stock again.');
   if (c.operation === 'cancel') return;
   fixed_(c, ['itemId', 'sheet']);
@@ -184,14 +189,14 @@ function checkCount_(c) {
   if (!c.rec && live_('Stock_Counts', 'itemId', x.itemId).some(function (o) { return o.status === 'Draft'; })) refuse_(x.itemId + ' has already been counted. Change that count or approve it.', 'IN_USE');
   if (!c.rec || (c.data.counted !== undefined && c.data.counted !== c.rec.counted)) {
     fullUnits_(tool, x.counted);
-    c.data.expected = tool.qty; c.data.difference = tool.qty === C.TBD ? '' : round_(x.counted - tool.qty);
+    c.data.expected = tool.qty; c.data.first = !C.entered(tool); c.data.difference = tool.qty === C.TBD ? '' : round_(x.counted - tool.qty);
   }
   if (!c.rec) { c.data.status = 'Draft'; return; }
   if (c.data.status !== 'Approved') return;
   onlyWhole_(c.me, 'Approving a count');
   const now = next_(c), again = ' The stock of ' + tool.itemId + ' has changed since the count. Count it again.';
-  if (now.expected === C.TBD ? tool.qty !== C.TBD : tool.qty === C.TBD || tool.qty + now.difference < 0) refuse_(again.trim());
-  if (now.difference && text_(now.reason, 500).length < 3) refuse_('Give a reason for the difference of ' + tool.itemId + '.', 'BAD_INPUT');
+  if (now.expected === C.TBD ? tool.qty !== C.TBD : tool.qty === C.TBD || tool.qty + now.difference < 0 || !!now.first && C.entered(tool)) refuse_(again.trim());
+  if (now.difference && !now.first && text_(now.reason, 500).length < 3) refuse_('Give a reason for the difference of ' + tool.itemId + '.', 'BAD_INPUT');
 }
 function afterCount_(c) {
   if (c.operation !== 'update' || c.data.status !== 'Approved') return;
@@ -269,11 +274,11 @@ function storeLog_() {
   return { rows: list.sort(function (a, b) { return a.time < b.time ? 1 : -1; }).slice(0, 300) };
 }
 
-const STORE_ORDER = ['HSE_Gaps', 'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits'];
+const STORE_ORDER = ['HSE_Gaps', 'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits'];
 /* These belong to the stock of their item. An import brings them back only together with the item. */
-const WITH_ITEM = ['Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts'];
+const WITH_ITEM = ['Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Purchase_Requirements'];
 /* What Reset ends. Finished movements stay, because they are the history. */
-const STILL_OPEN = { HSE_Gaps: ['Open', 'Added'], Tools: ['Active', 'Not in use'], Loans: ['Open'], Tool_Passes: ['At gate', 'Out', 'Returned'], Stock_Counts: ['Draft'], Quotes: ['Open'], Rentals: ['Active'], Kits: ['Active'] };
+const STILL_OPEN = { HSE_Gaps: ['Open', 'Added'], Tools: ['Active', 'Not in use'], Loans: ['Open'], Tool_Passes: ['At gate', 'Out', 'Returned'], Stock_Counts: ['Draft'], Quotes: ['Open'], Purchase_Requirements: K.ASKED, Rentals: ['Active'], Kits: ['Active'] };
 
 function storeExport_(b, me) {
   const out = {};
@@ -308,13 +313,13 @@ function storeImport_(b, me) {
       n.changed += storeMany_(p.table, p.change, code, me, why).length;
       n.cancelled += storeMany_(p.table, p.cancel, code, me, why, 'cancel').length;
     });
-    const items = rows_('Tools').filter(function (t) { return t.status === 'Active'; }), counted = items.filter(function (t) { return t.qty !== C.TBD; });
-    const sum = { items: items.length, units: round_(counted.reduce(function (s, t) { return s + t.qty; }, 0)), tbd: items.length - counted.length };
+    const items = rows_('Tools').filter(function (t) { return t.status === 'Active'; }), add = function (list, name) { return round_(list.reduce(function (s, t) { return s + (typeof t[name] === 'number' ? t[name] : 0); }, 0)); }, tbd = function (list) { return list.filter(function (t) { return t.qty === C.TBD || t.needQty === C.TBD; }).length; };
+    const sum = { items: items.length, units: add(items, 'qty'), needed: add(items, 'needQty'), tbd: tbd(items), open: items.filter(function (t) { return !C.entered(t); }).length };
     if (file.catalogue && !reset && (!base || b.baseline === true)) {
-      const name = 'Store_baseline_' + C.todayIndia() + '_' + code.slice(0, 8) + '.json', f = folder_('store.audits').createFile(Utilities.newBlob(JSON.stringify(b.file), 'application/json', name)), q = file.tables.Tools.filter(function (t) { return t.qty !== C.TBD; });
-      setJson_('STORE_BASELINE', { fileId: f.getId(), items: file.tables.Tools.length, units: round_(q.reduce(function (s, t) { return s + t.qty; }, 0)), tbd: file.tables.Tools.length - q.length, savedAt: now_() });
+      const name = 'Store_baseline_' + C.todayIndia() + '_' + code.slice(0, 8) + '.json', f = folder_('store.audits').createFile(Utilities.newBlob(JSON.stringify(b.file), 'application/json', name)), list = file.tables.Tools;
+      setJson_('STORE_BASELINE', { fileId: f.getId(), items: list.length, units: add(list, 'needQty'), tbd: tbd(list), savedAt: now_() });
     }
-    audit_(me, reset ? 'STORE_RESET' : 'STORE_IMPORTED', n.added + ' added, ' + n.changed + ' changed, ' + n.cancelled + ' cancelled', 'Now ' + sum.items + ' items, ' + sum.units + ' counted units, ' + sum.tbd + ' TBD. Backup made before: ' + backup.files.join(', '), code);
+    audit_(me, reset ? 'STORE_RESET' : 'STORE_IMPORTED', n.added + ' added, ' + n.changed + ' changed, ' + n.cancelled + ' cancelled', 'Now ' + sum.items + ' items, ' + sum.units + ' units in store, ' + sum.needed + ' needed, ' + sum.tbd + ' TBD. Backup made before: ' + backup.files.join(', '), code);
     return Object.assign(n, sum, { differences: plan.differences.slice(0, 60), different: plan.differences.length, loans: file.loans.slice(0, 200), backup: backup.files, baseline: baseline_() });
   });
 }
@@ -340,7 +345,7 @@ function storePlan_(file, reset, code) {
       if (was && was[key] !== data[key] && data[key]) return;
       if (was) { data[key] = was[key]; stay[was.recordId] = true; }
       if (was && was.status !== 'Cancelled' && !reset) {
-        if (t === 'Tools') { const d = ['qty', 'name', 'spec', 'uom', 'certDueDate'].filter(function (f) { return was[f] !== data[f]; }); if (d.length) differences.push(id + ': ' + d.map(function (f) { return D.field(t, f).heading + ' is ' + (was[f] === '' ? '(empty)' : was[f]) + ', in the file ' + (data[f] === '' ? '(empty)' : data[f]); }).join('; ')); }
+        if (t === 'Tools') { const d = [file.catalogue ? 'needQty' : 'qty', 'name', 'spec', 'uom', 'certDueDate'].filter(function (f) { return was[f] !== data[f]; }); if (d.length) differences.push(id + ': ' + d.map(function (f) { return D.field(t, f).heading + ' is ' + (was[f] === '' ? '(empty)' : was[f]) + ', in the file ' + (data[f] === '' ? '(empty)' : data[f]); }).join('; ')); }
         return;
       }
       if (WITH_ITEM.indexOf(t) !== -1) {
