@@ -16,12 +16,14 @@
   const apart = o => { const s = o.items.filter(x => T.isService(x.itemId)), g = o.items.filter(x => !T.isService(x.itemId)); return s.length && g.length ? [Object.assign({}, o, { items: g }), Object.assign({}, o, { items: s })] : [o]; };
   /* A draft with a refused line is cancelled by its own step, because an order is never cancelled as a plain record. What was asked for is free again. */
   W.undo.Purchase_Orders = (id, why) => T.orderStep(id, 'cancel', { reason: why, next: 'store' });
+  /** The delivery date: the given one, or the earliest day on which one of the items is needed. A day that has passed is left empty. */
+  const dayOf = o => { const d = o.by || (o.items || []).map(x => (now().need[x.requirementId] || {}).neededBy).filter(Boolean).sort()[0]; return d && d >= T.today() ? d : ''; };
   /** o: { items, vendorId, by: the delivery date, kind } */
   function newOrder(o) {
     o = o || {}; const items = o.items || [];
     if (!T.buyable().length) { U.toast('Add the vendor first.'); T.editVendor(null, a => setTimeout(() => newOrder(Object.assign({}, o, { vendorId: a.key })), 50)); return; }
     const row = (x, i) => { const t = T.item(x.itemId); return '<div><label for="no-r' + i + '"><b>' + esc(t.name) + '</b><br><small>' + esc(t.itemId + (x.requirementId ? ', ' + T.short(x.requirementId) : '')) + '</small></label><input id="no-q' + i + '" inputmode="decimal" autocomplete="off" aria-label="Quantity of ' + esc(t.name) + '" value="' + esc(x.qty === undefined ? '' : x.qty) + '"><input id="no-r' + i + '" inputmode="decimal" autocomplete="off" value="' + esc(x.rate || '') + '"></div>'; };
-    U.openWindow('New purchase order', '<form>' + (items.length ? '' : S.pick('no-kind', 'What is it for?', KINDS, o.kind || 'Goods')) + '<div class="bp-two">' + T.vendorPick('no-v', o.vendorId || '', 'Choose the vendor') + W.input('Purchase_Orders', 'requiredBy', { id: 'no-by', value: o.by && o.by >= T.today() ? o.by : '', label: 'Needed at the site by' }) + '</div><div class="bp-row" style="margin-bottom:12px">' + button('no-new', 'Add a vendor') + '</div>' + (items.length ? '<div class="bu-rates" id="no-list"><div class="head"><span>Item</span><span>Quantity</span><span>Rate (\u20b9)</span></div>' + items.map(row).join('') + '</div><p class="bp-muted">The rate is filled in when this vendor has quoted.</p>' : '<p class="bp-muted">You add the items on the next page.</p>') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Make a draft</button></form>', box => {
+    U.openWindow('New purchase order', '<form>' + (items.length ? '' : S.pick('no-kind', 'What is it for?', KINDS, o.kind || 'Goods')) + '<div class="bp-two">' + T.vendorPick('no-v', o.vendorId || '', 'Choose the vendor') + W.input('Purchase_Orders', 'requiredBy', { id: 'no-by', value: dayOf(o), label: 'Needed at the site by' }) + '</div><div class="bp-row" style="margin-bottom:12px">' + button('no-new', 'Add a vendor') + '</div>' + (items.length ? '<div class="bu-rates" id="no-list"><div class="head"><span>Item</span><span>Quantity</span><span>Rate (\u20b9)</span></div>' + items.map(row).join('') + '</div><p class="bp-muted">The rate is filled in when this vendor has quoted.</p>' : '<p class="bp-muted">You add the items on the next page.</p>') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Make a draft</button></form>', box => {
       const f = box.querySelector('form'), typed = {}, again = () => Object.assign({}, o, { vendorId: $('no-v').value });
       const fill = () => items.forEach((x, i) => { const v = T.rateOf(T.item(x.itemId), $('no-v').value), el = $('no-r' + i); if (!typed[i] && !(x.rate && $('no-v').value === o.vendorId)) el.value = v ? v.rate : ''; }); items.forEach((x, i) => { $('no-r' + i).oninput = () => { typed[i] = true; }; }); $('no-v').onchange = fill; fill();
       $('no-new').onclick = () => { const x = again(); T.editVendor(null, a => setTimeout(() => newOrder(Object.assign(x, { vendorId: a.key })), 50)); };
@@ -34,7 +36,7 @@
   }
   /** Several orders at once, one for each vendor. */
   async function newOrders(list) {
-    const all = list.map(o => entries({ vendorId: o.vendorId, kind: kindOf(o.items), requiredBy: o.by && o.by >= T.today() ? o.by : '' }, o.items));
+    const all = list.map(o => entries({ vendorId: o.vendorId, kind: kindOf(o.items), requiredBy: dayOf(o) }, o.items));
     try { await W.send(all.flatMap(e => e.list)); U.toast(all.length === 1 ? 'The draft was made. Look at it, then send it to Admin.' : all.length + ' drafts were made. Look at each one, then send it to Admin.'); S.run('orders:draft'); } catch (e) { U.toast(e.message); }
   }
   S.add('neworder', 'New order', { open: el => { el.innerHTML = '<div class="bp-note">Choose the vendor and the delivery date in the window. <button type="button" class="bp-link" data-go="orders">All orders</button></div>'; setTimeout(() => newOrder(), 0); }, draw: () => {} });

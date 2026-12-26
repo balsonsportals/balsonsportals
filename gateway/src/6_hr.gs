@@ -34,7 +34,7 @@ const CODE_LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function cardCode_(recordId) { return hmac_('card|' + recordId, prop_('DEVICE_SECRET')).slice(0, 12).match(/../g).map(function (h) { return CODE_LETTERS[parseInt(h, 16) % 32]; }).join(''); }
 const ON_CARD = ['name', 'trade', 'dept', 'site', 'blood', 'phone', 'emergency'];
 function workerExtras_(c) {
-  serverOnly_(c, ['cardCode', 'regId', 'erasedAt']);
+  serverOnly_(c, ['cardCode', 'regId', 'erasedAt', 'papersUntil']);
   if (c.operation === 'create') { c.data.cardCode = cardCode_(c.code); return; }
   if (!c.rec.cardCode) c.data.cardCode = cardCode_(c.rec.recordId);
   if (c.data.cardReprint === undefined && ON_CARD.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; })) c.data.cardReprint = true;
@@ -792,6 +792,7 @@ function hrImport_(b, me) {
       append_(D.HISTORY('hr'), p[1].map(function (r) { return historyLine_(t, r, { status: r.status || 'imported' }, 'create', r.entryCode, me, 'Imported from a file', ''); }));
       n += p[1].length + storeMany_(t, p[2], code, me, 'Imported from a file').length;
     });
+    allPapers_(code + '~papers', me);
     audit_(me, 'HR_IMPORTED', n + ' records', 'File of ' + text_(file.savedAt, 30) + '. Backup made before: ' + backup.files.join(', '), code);
     return { imported: n, backup: backup.files };
   });

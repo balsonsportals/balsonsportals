@@ -5,7 +5,7 @@
  * after(c) runs when the entry is saved. It changes the records that depend on it, for example the stock after an issue.
  * c = { operation, rec: the stored record (null for a new one), data, me, reason, code, at, codes, also } */
 const RULES = {
-  Employees: { check: checkEmployee_ }, Compliance: { check: checkCompliance_ },
+  Employees: { check: checkEmployee_ }, Compliance: { check: checkCompliance_, after: afterCompliance_ },
   Material_Inward: { check: checkMaterial_, after: afterMaterial_ }, Material_Outward: { check: checkMaterial_ },
   Challans: { check: checkChallan_, after: afterChallan_ }, Challan_Items: { check: checkChallanItem_ },
   Vault_Documents: { check: checkDocument_ }, Rate_Table: { check: checkRate_ }, Settings: { check: checkSetting_, after: afterSetting_ }
@@ -94,6 +94,19 @@ function checkCompliance_(c) {
   if (c.operation !== 'create') return;
   known_('Employees', c.data.empId, 'Worker');
   if (c.data.type !== 'Trade' && live_('Compliance', 'empId', c.data.empId).some(function (x) { return x.type === c.data.type; })) refuse_(c.data.empId + ' already has a ' + c.data.type + ' record. Change that one, so that its history stays together.', 'IN_USE');
+}
+
+/** The Gate stops a worker whose police, medical or safety paper is not valid any more. It gets the day only. */
+function afterCompliance_(c) {
+  const w = findRow_('Employees', 'empId', c.rec.empId);
+  if (w) effect_(c, 0, 'Employees', w.recordId, function () { return { papersUntil: C.papersUntil(live_('Compliance', 'empId', w.empId)) }; });
+}
+/** The same day for every worker at once, after an update of the script or an import. */
+function allPapers_(code, me) {
+  const by = {};
+  rows_('Compliance').forEach(function (c) { if (c.status !== 'Cancelled') (by[c.empId] = by[c.empId] || []).push(c); });
+  const list = rows_('Employees').map(function (e) { return { rec: e, data: { papersUntil: C.papersUntil(by[e.empId] || []) } }; }).filter(function (x) { return x.rec.status !== 'Cancelled' && x.rec.papersUntil !== x.data.papersUntil; });
+  return storeMany_('Employees', list, code, me, 'Day until which the papers are valid').length;
 }
 
 // ---- Main Gate

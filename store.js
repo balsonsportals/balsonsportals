@@ -111,7 +111,7 @@
       groups: [['Item', ['category', 'itemId', 'name', 'spec', 'uom', 'qty', 'needQty', 'bin', 'minPar']], ['More', ['buyOrRent', 'hsn', 'unitPrice', 'certRequired', 'certNo', 'certDueDate', 'notes']]] });
     const c = $('w-category'), set = () => { $('w-certRequired').value = NEEDS_CERT.includes(c.value) ? 'YES' : ''; }; c.addEventListener('change', set); set();
   }
-  const stop = t => W.cancel('Tools', t, 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
+  const stop = t => W.cancel('Tools', t, (typeof t.qty === 'number' && t.qty > 0 ? 'The stock of ' + num(t.qty) + ' ' + t.uom + ' goes off the list with it. ' : '') + 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
   const printLabels = list => { if (!list.length) { U.toast('No item is chosen.'); return; } P.show(P.toolLabels(list)); };
 
   // ---------------------------------------------------------------- Dashboard

@@ -45,6 +45,22 @@ test('a challan never carries more of a tool than Store released with its pass',
   const l = last(g, 'Challan_Items'); no(raw(g, 'gate', [entry('Challan_Items', 'update', { qty: 5 }, { recordId: l.recordId, base: l.version })])[0], /released only 2 of/); assert.equal(raw(g, 'gate', [line(40, '')])[0].state, 'saved', 'other material may go on the same paper');
 });
 
+test('an item that is asked for or ordered cannot be cancelled, because its goods could not be accepted any more', () => {
+  const g = readyGoogle({ purchase: true }), v = T.vendor(g), id = T.tool(g), r = T.need(g, id, 5); no(T.cancel(g, 'store', 'Tools', row(g, 'Tools', 'itemId', id)), /still asked for on BHLS-PRQ/);
+  assert.equal(T.cancel(g, 'store', 'Purchase_Requirements', row(g, 'Purchase_Requirements', 'requirementId', r)).state, 'saved'); const o = T.draft(g, v, [{ itemId: id, qty: 2, rate: 10 }]); no(T.cancel(g, 'store', 'Tools', row(g, 'Tools', 'itemId', id)), /stands on BHLS-PO.*not finished/);
+  T.fine(T.step(g, o, 'cancel', { reason: 'Not needed any more', next: 'store' })); assert.equal(T.cancel(g, 'store', 'Tools', row(g, 'Tools', 'itemId', id)).state, 'saved');
+});
+
+test('the Gate stops a worker whose police, medical or safety paper has run out or was rejected, and does not learn which paper it is', () => {
+  const g = readyGoogle(), id = 'BHLS-OR-M-001', who = () => g.table('Employees').find(e => e.empId === id), into = () => { const r = make(g, 'gate', 'Worker_Movements', { empId: id, timeIn: new Date().toISOString(), note: 'Allowed by the site manager' }).recordId, m = last(g, 'Worker_Movements'); T.change(g, 'gate', 'Worker_Movements', m, { timeOut: new Date().toISOString(), status: 'Left' }); return m.warning; };
+  assert.equal(into(), ''); const paper = (type, data) => make(g, 'hr', 'Compliance', { empId: id, type, status: 'Verified', ...data }), set = (type, data) => { const c = g.table('Compliance').find(x => x.empId === id && x.type === type); T.change(g, 'hr', 'Compliance', c, data); };
+  paper('Trade', { expiry: day(-9) }); assert.equal(who().papersUntil, ''); assert.equal(into(), '', 'a trade certificate stops nobody');
+  paper('Medical', { expiry: day(0) }); assert.equal(who().papersUntil, day(0)); assert.equal(into(), '', 'the last day still counts');
+  paper('Safety', { expiry: day(-1) }); assert.match(into(), /^A paper of .* is not valid\. Ask HR\.$/); set('Safety', { expiry: day(90) }); assert.equal(who().papersUntil, day(0)); assert.equal(into(), '');
+  set('Medical', { expiry: day(60) }); paper('Police', {}); assert.equal(into(), ''); set('Police', { status: 'Rejected' }); assert.match(into(), /is not valid/); set('Police', { status: 'Verified' }); assert.equal(who().papersUntil, day(60));
+  no(T.change(g, 'hr', 'Employees', who(), { papersUntil: day(900) }), /filled by the system/); T.cancel(g, 'hr', 'Compliance', g.table('Compliance').find(x => x.empId === id && x.type === 'Medical')); assert.equal(who().papersUntil, day(90));
+});
+
 test('counted words are written out, and the codes of a catalogue are always in capitals', () => {
   assert.deepEqual([C.many(1, 'entry', 'entries'), C.many(3, 'entry', 'entries'), C.many(1, 'minute'), C.many(2, 'minute')], ['1 entry', '3 entries', '1 minute', '2 minutes']);
   const f = K.fromCatalogue({ tools: [{ id: 'hf-001', cat: 'Hardware & Fasteners', name: 'Test wrench', qty: 3, vendorA: 10 }] }).tables; assert.deepEqual([f.Tools[0].itemId, f.Quotes[0].itemId], ['HF-001', 'HF-001']);
@@ -81,6 +97,7 @@ test('copies on the device that cannot be opened any more are loaded again, and 
 test('an order whose line is refused leaves no empty draft behind, and the quantity is compared with the requirement before it is sent', async () => {
   const g = readyGoogle({ purchase: true }), v = T.vendor(g), id = T.tool(g), r = T.need(g, id, 10); T.quotes(g, id, [100, 101, 102]);
   const a = await on(g, 'purchase', { at: '#needs' }), { p } = a, fill = async n => { await p.selectOption('#no-v', v); await p.fill('#no-by', day(9)); await p.fill('#no-q0', n); };
+  await p.evaluate(() => { location.hash = '#quotes'; }); await W.step(row1(a, '#q-list', 'Test wrench'), 'text="Order"'); assert.equal(await p.inputValue('#no-by'), day(9), 'the day of the requirement is filled in'); await p.click('.bp-win header button'); await p.evaluate(() => { location.hash = '#needs'; });
   await W.step(row1(a, '#nd-list', 'Test wrench'), 'text="Order"'); await fill('11'); await a.refuses(/Only 10 of Test wrench can still be ordered/); assert.equal(g.table('Purchase_Orders').length, 0);
   T.draft(g, v, [{ itemId: id, requirementId: r, qty: 6, rate: 100 }]); await p.fill('#no-q0', '10'); await a.refuses(/Only 4 EA of .* can still be ordered.*Nothing was kept/); assert.deepEqual(g.table('Purchase_Orders').map(o => o.status), ['Draft', 'Cancelled']); assert.equal(await p.evaluate(() => window.BALSONS.records.status().waiting), 0);
   await p.fill('#no-q0', '4'); await p.click('.bp-win [type=submit]'); await p.waitForSelector('#v-order'); assert.deepEqual(g.table('Purchase_Orders').map(o => o.status), ['Draft', 'Cancelled', 'Draft']); assert.equal(g.table('Purchase_Order_Lines').filter(l => l.status !== 'Cancelled').reduce((n, l) => n + l.qty, 0), 10); await a.end();

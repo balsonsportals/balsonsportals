@@ -25,6 +25,11 @@ function checkTool_(c) {
     if (live_('Loans', 'itemId', is.itemId).some(function (l) { return l.status === 'Open'; })) refuse_(is.itemId + ' is still on loan. Take it back first.');
     if (live_('Tool_Passes', 'itemId', is.itemId).some(function (p) { return K.ON_THE_WAY.indexOf(p.status) !== -1; })) refuse_(is.itemId + ' is still out on a tool pass. Accept it back first.');
     if (live_('Rentals', 'itemId', is.itemId).some(function (r) { return r.status === 'Active'; })) refuse_(is.itemId + ' is still on hire. End the hire first.');
+    const need = live_('Purchase_Requirements', 'itemId', is.itemId).filter(function (r) { return K.ASKED.indexOf(r.status) !== -1; })[0], orders = {};
+    if (need) refuse_(is.itemId + ' is still asked for on ' + need.requirementId + '. Finish or cancel that first.');
+    live_('Purchase_Order_Lines', 'itemId', is.itemId).forEach(function (l) { orders[l.orderId] = true; });      // its goods could not be accepted any more
+    const order = Object.keys(orders).map(function (o) { return findRow_('Purchase_Orders', 'orderId', o); }).filter(function (o) { return o && Q.FINAL.indexOf(o.status) === -1; })[0];
+    if (order) refuse_(is.itemId + ' stands on ' + order.orderId + ', which is not finished. Purchase closes or cancels that order first.');
     return;
   }
   if (c.operation === 'create' && c.data.itemId) c.data.itemId = c.data.itemId.toUpperCase();

@@ -186,10 +186,16 @@
     if (orders.length && !open.some(function (o) { return !o.end || o.end >= today; })) out.push('No work order of ' + con.agency + ' is valid today.');
     return out;
   }
+  /** The last day on which the police, medical and safety papers of one worker are all good, or '' when none of them runs out. A rejected paper counts as run out. The Gate gets this day only, and not which paper it is. */
+  const REJECTED_DAY = '2000-01-01';
+  function papersUntil(papers) {
+    return papers.filter(function (c) { return c.type !== 'Trade' && (c.status === 'Rejected' || (c.expiry && c.status !== 'Cancelled')); }).map(function (c) { return c.status === 'Rejected' ? REJECTED_DAY : c.expiry; }).sort()[0] || '';
+  }
   /** Why the guard should stop this worker, as a list of sentences. con: the contractor or null. inside: how many of its workers are inside now. */
   function entryWarnings(worker, con, orders, inside) {
     const out = [];
     if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + (worker.status === 'Hold' ? 'on hold' : String(worker.status).toLowerCase()) + ' by HR.');
+    if (worker.papersUntil && worker.papersUntil < todayIndia()) out.push('A paper of ' + worker.name + ' is not valid. Ask HR.');
     if (!worker.contractorId) return out;
     if (!con) return out.concat('The contractor of this worker is not in the list.');
     contractorWarnings(con, orders).forEach(function (x) { out.push(x); });
@@ -265,7 +271,7 @@
   /** 1 worker, 2 workers. */
   function many(n, one, more) { return n + ' ' + (n === 1 ? one : more || one + 's'); }
 
-  const C = { many: many, TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  const C = { many: many, TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, papersUntil: papersUntil, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

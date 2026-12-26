@@ -19,7 +19,7 @@
   function certTag(id, type) {
     const c = cert(id, type);
     if (!c) return tag('warn', 'No record');
-    if (c.expiry && days(c.expiry) < 0) return tag('bad', 'Blocked: expired');
+    if (c.expiry && days(c.expiry) < 0) return tag('bad', type === 'Trade' ? 'Expired' : 'Blocked: expired');
     const word = c.result || (c.status === 'Verified' && type === 'Medical' ? 'Fit' : c.status);
     return tag(c.status === 'Verified' ? (c.expiry && days(c.expiry) <= 30 ? 'warn' : 'ok') : c.status === 'Rejected' ? 'bad' : 'warn', word + (c.status === 'Verified' && c.expiry && days(c.expiry) <= 30 ? ', due soon' : ''));
   }
@@ -75,7 +75,7 @@
       $('h-tiles').innerHTML = S.tiles(t);
       const agd = live('Agency_Drafts').filter(a => a.status === 'Sent to HR').length, todo = [];
       const n = S.plural, dead = exp.filter(x => x.days < 0).length, idle = missing();
-      if (dead) todo.push(['bad', 'Expired', n(dead, 'certificate or contract', 'certificates and contracts') + ' expired', 'These workers are blocked at the Main Gate until the new date is in.', 'certificates', 'Renew']);
+      if (dead) todo.push(['bad', 'Expired', n(dead, 'certificate or contract', 'certificates and contracts') + ' expired', 'The Main Gate stops a worker whose police, medical or safety paper has expired.', 'certificates', 'Renew']);
       if (isHr() && regs) todo.push(['warn', 'To check', n(regs, 'new registration'), 'Check the papers, then approve or reject.', 'registrations', 'Review']); if (isHr() && leaves) todo.push(['warn', 'Decide', n(leaves, 'leave request'), 'Approve or reject.', 'leaves', 'Look']);
       if (idle) todo.push(['warn', 'To do', n(idle, 'worker') + ' without a mark for today', 'Monthly and daily staff', 'attendance:day', 'Mark']);
       live('Pay_Runs').filter(r => r.status === 'Returned').forEach(r => todo.push(['bad', 'Returned', 'Payroll ' + r.month + ' ' + r.category.toLowerCase() + ' was returned', 'Admin wrote why. Correct it and send it again.', 'payroll:' + r.category + ':' + r.month])); live('Contract_Bills').filter(b => b.status === 'Returned').forEach(b => todo.push(['bad', 'Returned', b.billId + ' was returned', 'Admin wrote why. Correct it and send it again.', 'contract:bills']));
