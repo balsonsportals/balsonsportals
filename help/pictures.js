@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.16",
+ "version": "2027.17",
  "files": {
   "common": {
    "signin": [
@@ -218,7 +218,7 @@ self.BALSONS_PICTURES = {
   },
   "store": {
    "home": [
-    { "file": "store-home-1.webp", "w": 1118, "h": 1436 }
+    { "file": "store-home-1.webp", "w": 1118, "h": 1565 }
    ],
    "items": [
     { "file": "store-items-1.webp", "w": 992, "h": 657 }
@@ -250,7 +250,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1118, "h": 258 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 593 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
@@ -260,6 +260,23 @@ self.BALSONS_PICTURES = {
    ],
    "count": [
     { "file": "store-count-1.webp", "w": 1118, "h": 419 }
+   ],
+   "verify": [
+    { "file": "store-verify-1.webp", "w": 1118, "h": 485 }
+   ],
+   "have": [
+    { "file": "store-have-1.webp", "w": 1118, "h": 688 }
+   ],
+   "tobuy": [
+    { "file": "store-tobuy-1.webp", "w": 1118, "h": 719 },
+    { "file": "store-tobuy-2.webp", "w": 636, "h": 491 }
+   ],
+   "needs": [
+    { "file": "store-needs-1.webp", "w": 1118, "h": 405 }
+   ],
+   "reports": [
+    { "file": "store-reports-1.webp", "w": 1118, "h": 541 },
+    { "file": "store-reports-2.webp", "w": 1118, "h": 230 }
    ],
    "safety": [
     { "file": "store-safety-1.webp", "w": 1118, "h": 293 }

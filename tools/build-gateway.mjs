@@ -10,8 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const home = join(dirname(fileURLToPath(import.meta.url)), '..');
 /* What a line at the top of a file uses must stand in the same file or in an earlier one. 4_web comes last, because its list of actions names functions of all the others. */
-const PARTS = [['Code', ['shared/dictionary.js', 'shared/checks.js', 'shared/payroll.js', 'shared/stock.js']], ['Part2', ['gateway/src/1_setup.gs', 'gateway/src/2_data.gs', 'gateway/src/3_signin.gs', 'gateway/src/5_rules.gs']],
-  ['Part3', ['gateway/src/6_hr.gs', 'gateway/src/9_admin.gs']], ['Part4', ['gateway/src/8_gate.gs', 'gateway/src/7_store.gs', 'gateway/src/9_live.gs', 'gateway/src/4_web.gs']]];
+const PARTS = [['Code', ['shared/dictionary.js', 'shared/checks.js', 'shared/payroll.js', 'shared/stock.js', 'gateway/src/9_live.gs']], ['Part2', ['gateway/src/1_setup.gs', 'gateway/src/2_data.gs', 'gateway/src/3_signin.gs', 'gateway/src/5_rules.gs', 'gateway/src/8_gate.gs']],
+  ['Part3', ['gateway/src/6_hr.gs', 'gateway/src/9_admin.gs']], ['Part4', ['gateway/src/7_store.gs', 'gateway/src/7_tools.gs', 'gateway/src/4_web.gs']]];
 const COPY_LIMIT = 95000;
 /* The number series that the server gives out, as they stand in the counters. Item codes find their own next number. */
 const SERIES = Object.entries(createRequire(import.meta.url)('../shared/dictionary.js').SERIES).filter(([k]) => k !== 'ITEM').map(([, s]) => new RegExp('^' + s.text.replace('{FY}', '\\d\\d-\\d\\d').replace('{CAT}', '[MDC]') + '$'));
