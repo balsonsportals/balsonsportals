@@ -15,7 +15,7 @@ after(async () => { await browser.close(); site.server.close(); site.server.clos
 const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html' }, SEATS = Object.keys(PAGE), FITTER = 'BHLS-OR-D-001', PHONE = { viewport: { width: 360, height: 740 } };
 const SCREENS = { admin: ['home', 'dossier', 'hr', 'gate', 'store', 'approvals', 'rates', 'vault', 'radar', 'audit', 'summary', 'person', 'system'], gate: ['home', 'inward', 'outward', 'challans', 'workers', 'visitors', 'vehicles', 'contractors', 'inside', 'reports'],
   hr: ['home', 'monthly', 'daily', 'attendance:day', 'attendance:month', 'payroll:Monthly', 'payroll:Daily', 'leaves', 'certificates', 'transfers', 'vacancies', 'contract:contractors', 'contract:orders', 'contract:workers', 'contract:muster:month', 'contract:bills', 'contract:advances', 'contract:statement'],
-  store: ['home', 'items', 'issue', 'kits', 'loans', 'passes', 'gate', 'quotes', 'rfqs', 'rentals', 'reorder', 'certs', 'sites', 'count', 'safety', 'log'] };
+  store: ['home', 'items', 'issue', 'kits', 'loans', 'passes', 'gate', 'quotes', 'rfqs', 'rentals', 'reorder', 'certs', 'sites', 'count', 'safety', 'log', 'have:', 'tobuy:', 'verify', 'needs:', 'reports:master', 'reports:tobuy', 'reports:category'] };
 const row = (g, table, value) => g.table(table).find(r => r[D.TABLES[table].key] === value), last = (g, t) => g.table(t).at(-1);
 /** One seat on its page, signed in. */
 async function on(g, seat, { page = PAGE[seat], device } = {}) {

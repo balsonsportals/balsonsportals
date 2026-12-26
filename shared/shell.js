@@ -77,9 +77,11 @@
   function go() {
     const want = decodeURIComponent(location.hash.slice(1)).split(':');
     view = VIEWS[want[0]] ? want[0] : 'home'; arg = VIEWS[want[0]] ? want.slice(1).join(':') : '';
-    const el = F.screen(view, esc(HEADS[view]));
+    const el = F.screen(view, esc(headOf(view)));
     VIEWS[view].open(el, arg); draw(); el.querySelectorAll('.ad-tabrow').forEach(r => { const t = r.querySelector('[aria-selected="true"]'); if (t && t.offsetLeft + t.offsetWidth > r.clientWidth) r.scrollLeft = t.offsetLeft - 40; }); F.settle();
   }
+  /** The name of a screen can depend on the part after ":". */
+  const headOf = v => typeof HEADS[v] === 'function' ? HEADS[v]() : HEADS[v];
   const add = (name, head, v) => { HEADS[name] = head; VIEWS[name] = v; };
   /** o: portal, menu, quick, find (see shared/frame.js), parents: { screen: the menu entry that it belongs to }, scan(code), scanDirect(code): true when a scanned code opens at once, keep: pictures to keep for work without internet, everyDraw() */
   function start(o) {
@@ -88,7 +90,7 @@
       const who = () => { const me = X.me(); if (me) { $('who').textContent = me.operator + ' on duty'; $('seat').textContent = D.LABEL[me.seat] + (me.mode && me.mode !== D.MODES[me.seat][0] ? ', ' + me.mode : ''); } };
       const old = () => { const g = X.me() && X.me().config.gateway; $('old').hidden = !g || g === D.VERSION; $('old').textContent = 'The Google script is another version (' + g + ') than this page (' + D.VERSION + '). Please tell Admin. Until then some buttons will not work.'; };
       ['entered', 'changed'].forEach(n => { X.on(n, old); X.on(n, who); }); old(); who();
-      F.start(Object.assign({ heads: HEADS, view: () => view }, o));
+      F.start(Object.assign({ head: headOf, view: () => view }, o));
       $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) run(b.dataset.go); const k = e.target.closest('.ad-choice button'); if (k) { const f = $(k.parentElement.dataset.for); f.value = k.dataset.value; f.dispatchEvent(new Event('input')); } const s = e.target.closest('[data-sync]'); if (s) busy(s, syncNow); });
       let mode = (X.me() || {}).mode; ['entered', 'changed'].forEach(n => X.on(n, () => { const now = (X.me() || {}).mode; if (now && now !== mode) { mode = now; go(); } }));
       let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });

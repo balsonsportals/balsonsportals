@@ -514,7 +514,7 @@
     const old = () => { const g = X.me() && X.me().config.gateway; $('old').hidden = !g || g === D.VERSION; $('old').textContent = 'The Google script is older than this page (' + g + ', needed: ' + D.VERSION + '). Update the script first, then press Lock and sign in again. Until then some buttons will not work.'; };
     X.on('entered', old); X.on('changed', old); old();
     X.on('changed', who); X.on('entered', who); who();
-    F.start({ portal: 'admin', menu: MENU, quick: QUICK, heads: HEADS, view: () => view, find: { text: 'Search workers, tools, challans\u2026', run: t => B.dossier.search(t).map(h => ({ title: h.title, text: h.type + ', ' + (h.id || 'no number yet'), open: () => B.dossier.open(h.table, h.rec.recordId) })) } });
+    F.start({ portal: 'admin', menu: MENU, quick: QUICK, head: v => HEADS[v], view: () => view, find: { text: 'Search workers, tools, challans\u2026', run: t => B.dossier.search(t).map(h => ({ title: h.title, text: h.type + ', ' + (h.id || 'no number yet'), open: () => B.dossier.open(h.table, h.rec.recordId) })) } });
     $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; run(b.dataset.go); });
     let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });
     root.addEventListener('hashchange', go); go(); B.help.prepare('admin');
