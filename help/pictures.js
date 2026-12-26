@@ -137,11 +137,11 @@ self.BALSONS_PICTURES = {
     { "file": "hr-vacancies-1.webp", "w": 1118, "h": 516 }
    ],
    "contractors": [
-    { "file": "hr-contractors-1.webp", "w": 1118, "h": 859 },
+    { "file": "hr-contractors-1.webp", "w": 1118, "h": 758 },
     { "file": "hr-contractors-2.webp", "w": 636, "h": 999 }
    ],
    "orders": [
-    { "file": "hr-orders-1.webp", "w": 1118, "h": 409 },
+    { "file": "hr-orders-1.webp", "w": 1118, "h": 410 },
     { "file": "hr-orders-2.webp", "w": 916, "h": 466 }
    ],
    "contract-muster": [
@@ -149,15 +149,15 @@ self.BALSONS_PICTURES = {
     { "file": "hr-contract-muster-2.webp", "w": 569, "h": 408 }
    ],
    "bills": [
-    { "file": "hr-bills-1.webp", "w": 1118, "h": 440 },
+    { "file": "hr-bills-1.webp", "w": 1118, "h": 441 },
     { "file": "hr-bills-2.webp", "w": 916, "h": 845 },
     { "file": "hr-bills-3.webp", "w": 916, "h": 669 }
    ],
    "advances": [
-    { "file": "hr-advances-1.webp", "w": 1118, "h": 598 }
+    { "file": "hr-advances-1.webp", "w": 1118, "h": 610 }
    ],
    "statement": [
-    { "file": "hr-statement-1.webp", "w": 1118, "h": 540 }
+    { "file": "hr-statement-1.webp", "w": 1118, "h": 541 }
    ],
    "data": [
     { "file": "hr-data-1.webp", "w": 1118, "h": 882 }
@@ -197,13 +197,13 @@ self.BALSONS_PICTURES = {
     { "file": "gate-vehicles-2.webp", "w": 400, "h": 393 }
    ],
    "contractors": [
-    { "file": "gate-contractors-1.webp", "w": 400, "h": 844 }
+    { "file": "gate-contractors-1.webp", "w": 400, "h": 929 }
    ],
    "inside": [
     { "file": "gate-inside-1.webp", "w": 400, "h": 1552 }
    ],
    "reports": [
-    { "file": "gate-reports-1.webp", "w": 400, "h": 641 }
+    { "file": "gate-reports-1.webp", "w": 400, "h": 784 }
    ],
    "guard": [
     { "file": "gate-guard-1.webp", "w": 400, "h": 182 },
@@ -221,7 +221,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-home-1.webp", "w": 1118, "h": 1436 }
    ],
    "items": [
-    { "file": "store-items-1.webp", "w": 992, "h": 678 }
+    { "file": "store-items-1.webp", "w": 992, "h": 657 }
    ],
    "photos": [
     { "file": "store-photos-1.webp", "w": 1118, "h": 858 },

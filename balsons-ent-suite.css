@@ -57,7 +57,7 @@ input[type="file"]::file-selector-button { min-height: 40px; margin-right: 10px;
 .bp-tag.tbd { background: #fff; color: var(--amber); border: 1px dashed #B98526; --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.3 9a2.8 2.8 0 0 1 5.4.9c0 1.9-2.7 2.4-2.7 4'/%3E%3Cpath d='M12 17.2h.01'/%3E%3C/svg%3E"); }
 .bp-tag.send { background: #E9ECFB; color: #2F3F8F; --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 13v8'/%3E%3Cpath d='m8 17 4-4 4 4'/%3E%3Cpath d='M20 16.6A5 5 0 0 0 18 7h-1.3A8 8 0 1 0 4 15.2'/%3E%3C/svg%3E"); }
 .bp-note { padding: 10px 12px; border-radius: 8px; background: var(--c-50); margin: 0 0 12px; }
-.bp-note.warn { background: var(--amber-bg); color: #5C3700; } .bp-note.bad { background: var(--red-bg); color: #7E1D1E; }
+.bp-note.warn { background: var(--amber-bg); color: #5C3700; } .bp-note.warn .bp-tag.warn { background: #fff; } .bp-note.bad { background: var(--red-bg); color: #7E1D1E; }
 .bp-list { list-style: none; margin: 0; padding: 0; }
 .bp-list > li { padding: 12px 0; border-top: 1px solid var(--line); }
 .bp-list > li:first-child { border-top: 0; }
@@ -109,7 +109,7 @@ form > .bp-group:first-child { margin-top: 0; }
 .bp-grid th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px; border-bottom: 2px solid var(--line); vertical-align: bottom; }
 .bp-grid td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; }
 .bp-grid tbody tr:hover { background: var(--c-50); }
-.bp-grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bp-grid .num { text-align: right; font-variant-numeric: tabular-nums; } .bp-grid td.num { white-space: nowrap; }
 .bp-grid .act { white-space: nowrap; text-align: right; } .bp-grid .bp-num { white-space: nowrap; } .ad-side .bp-grid .bp-num { white-space: normal; }
 .bp-grid .pick { width: 34px; } .bp-grid .pick input { width: 20px; height: 20px; margin: 4px; accent-color: var(--c-800); }
 .bp-cell { font: inherit; color: inherit; text-align: inherit; background: none; border: 0; border-bottom: 1px dashed #8A9CA2; border-radius: 0; padding: 2px 0; min-height: 28px; cursor: text; }

@@ -19,7 +19,7 @@
     portal: 'hr',
     menu: [['', [['Dashboard', 'home', 'home'], ['Registrations', 'registrations', 'plus', 'hr']]], ['Workforce', [['Monthly Basis', 'monthly', 'person'], ['Daily Wages Basis', 'daily', 'person'], ['Contract Employees', 'contract', 'people']]],
       ['Time and pay', [['Attendance', 'attendance', 'calendar'], ['Payroll', 'payroll', 'money', 'hr'], ['Leaves', 'leaves', 'clock', 'hr']]], ['Records', [['Certificates', 'certificates', 'shield'], ['Site transfers', 'transfers', 'sites'], ['Open vacancies', 'vacancies', 'badge']]],
-      ['Backup and set-up', [['Backup, import and clear', 'data', 'box', 'hr'], ['Admin Portal', 'index.html', 'home', 'admin'], ['Device check', 'check.html', 'check']], 'gear'], ['', [['Manual & Help/FAQ', 'help', 'ask']]]],
+      ['Set-up', [['Backup, import and clear', 'data', 'box', 'hr'], ['Admin Portal', 'index.html', 'home', 'admin'], ['Device check', 'check.html', 'check']], 'gear'], ['', [['Manual & Help/FAQ', 'help', 'ask']]]],
     quick: [['Home', 'home', 'home'], ['Muster', 'attendance', 'calendar'], ['Scan', '!scan', 'qr'], ['Staff', 'monthly', 'people']], parents: { worker: () => ({ Monthly: 'monthly', Daily: 'daily', Contract: 'contract' })[(H.employee(who) || {}).category] || 'monthly' },
     find: { text: 'Search worker, contractor, slip', run: t => {
       const has = (...v) => W.matches(t, ...v);

@@ -28,7 +28,7 @@
 
   // ---------------------------------------------------------------- Frame of the tab
   const SECTIONS = [['Contractors', 'contractors'], ['Work orders', 'orders'], ['Workers', 'workers'], ['Muster and man-days', 'muster'], ['Bills', 'bills'], ['Advances', 'advances'], ['Statement', 'statement']], PART = {};
-  let part = 'contractors';
+  let part = 'contractors', needs = false;   // needs: the list of dates stands open
   S.add('contract', 'Contract Employees', {
     open: (el, arg) => {
       const a = String(arg || '').split(':'); if (PART[a[0]]) part = a[0];
@@ -37,7 +37,9 @@
     },
     draw: () => {
       const l = H.contractDates().filter(x => x.days <= 30), m = limits();
-      $('k-alerts').innerHTML = l.length || m.length ? '<div class="bp-note warn"><b>Needs attention:</b><ul class="bp-list">' + l.slice(0, 8).map(x => '<li>' + tag(x.days < 0 ? 'bad' : 'warn', word(x.days)) + ' ' + esc(x.what) + (x.what.startsWith('Work order') ? ' (' : ' of ') + esc(x.title) + (x.what.startsWith('Work order') ? ')' : '') + ', ' + esc(P.dmy(x.date)) + '</li>').join('') + m.map(x => '<li>' + tag(x[0], x[0] === 'bad' ? 'Above the limit' : 'Nearly used') + ' ' + esc(x[1]) + '</li>').join('') + '</ul></div>' : '';
+      const late = l.filter(x => x.days < 0).length;
+      $('k-alerts').innerHTML = l.length || m.length ? '<details class="bp-note warn hr-need"' + (needs ? ' open' : '') + '><summary><b>Needs attention: ' + (l.length + m.length) + '</b>' + (late ? ' ' + tag('bad', late + ' expired') : '') + '</summary><ul class="bp-list">' + l.slice(0, 8).map(x => '<li>' + tag(x.days < 0 ? 'bad' : 'warn', word(x.days)) + ' ' + esc(x.what) + (x.what.startsWith('Work order') ? ' (' : ' of ') + esc(x.title) + (x.what.startsWith('Work order') ? ')' : '') + ', ' + esc(P.dmy(x.date)) + '</li>').join('') + m.map(x => '<li>' + tag(x[0], x[0] === 'bad' ? 'Above the limit' : 'Nearly used') + ' ' + esc(x[1]) + '</li>').join('') + '</ul></details>' : '';
+      const box = $('k-alerts').firstElementChild; if (box) box.ontoggle = () => { needs = box.open; };
       refill(); PART[part].draw();
     }
   });

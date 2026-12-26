@@ -66,10 +66,11 @@
   function mark() {
     if (!o) return;
     const now = o.view(), up = (o.parents || {})[now], parent = typeof up === 'function' ? up() : up || now;
-    $('nav').querySelectorAll('.ad-menu [data-i]').forEach(b => { const on = b.dataset.v === parent; if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); if (on && b.parentElement.hidden) fold(b.parentElement.previousElementSibling, true); if (on && $('nav').scrollHeight > $('nav').clientHeight) b.scrollIntoView({ block: 'nearest' }); });
+    $('nav').querySelectorAll('.ad-menu [data-i]').forEach(b => { const on = b.dataset.v === parent; if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); if (on && b.parentElement.hidden) fold(b.parentElement.previousElementSibling, true); if (on) b.scrollIntoView({ block: 'nearest' }); });
     $('tabs').querySelectorAll('button').forEach(b => { const on = open ? b.dataset.v === '!menu' : b.dataset.v === parent; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     const t = $('main').querySelector('.ad-h'), portal = D.LABEL[o.portal] + ' Portal';
     if (open || now === 'home' || !t) $('title').textContent = open ? 'Menu' : portal; else $('title').innerHTML = t.innerHTML;
+    { const n = $('title').textContent.length; $('title').className = n > 17 ? 'longer' : n > 14 ? 'long' : ''; }
     $('back').hidden = open || now === 'home'; doc.title = o.heads[now] + ' \u00b7 BALSONS ' + D.LABEL[o.portal];
   }
   /** The frame of one screen: its name, and beside it the buttons that every screen starts with. Returns the box for the content. */

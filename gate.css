@@ -1,6 +1,6 @@
 /* BALSONS v2027 Main Gate Portal. Made for one thumb on a phone of 360 pixels. */
 .gt-line { justify-content: space-between; } .gt-line > span:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
-.gt-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: start; }
+.gt-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: start; } .gt-two input { padding-left: 9px; padding-right: 4px; } .gt-two input::placeholder { font-size: 13px; letter-spacing: -.2px; }
 .gt-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; flex: 2 1 290px; min-width: 0; } .gt-dates .bp-field { min-width: 0; } .gt-dates input { width: 100%; min-width: 0; padding-left: 8px; padding-right: 6px; } .ad-filter > .gt-dates { flex-basis: 316px; }
 .gt-code { margin: -6px 0 12px; font-size: 14px; color: var(--muted); } .gt-code:empty { display: none; } .gt-code .bp-bad { font-size: 14px; }
 .gt-more { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; } .gt-more summary { min-height: 48px; padding: 13px 0; font-weight: 600; color: var(--c-900); cursor: pointer; }
@@ -21,7 +21,7 @@
 .gt-key .in, .gt-chart .in { background: #0B7285; } .gt-key .out, .gt-chart .out { background: #D97706; }
 .gt-chart { display: grid; gap: 12px; } .gt-chart > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14px; } .gt-chart p { display: grid; grid-template-columns: minmax(0, 1fr) 34px; gap: 8px; align-items: center; margin: 0 0 2px; } .gt-chart p i { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; } .gt-chart b { text-align: right; font-variant-numeric: tabular-nums; }
 
-@media (min-width: 721px) { .ad-side .bp-grid .act { white-space: normal; min-width: 130px; } .ad-side .bp-grid td:first-child .bp-num { white-space: nowrap; } }
+@media (min-width: 721px) { .ad-side .bp-grid .act { white-space: normal; min-width: 172px; } .ad-side .bp-grid td:first-child .bp-num { white-space: nowrap; } }
 @media (max-width: 720px) {
   .ad-filter > .gt-dates { flex-basis: 100%; } .gt-dates input { padding-left: 6px; padding-right: 2px; font-size: 16px; letter-spacing: -.3px; }
 }
