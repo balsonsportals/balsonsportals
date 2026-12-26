@@ -87,7 +87,7 @@
       f('bank', 's', 'Bank', P), f('account', 's', 'Bank Account', and(M, { check: 'account' })), f('ifsc', 's', 'IFSC', and(P, { check: 'ifsc' })),
       f('basic', 'm', 'Basic', P), f('da', 'm', 'DA', P), f('hra', 'm', 'HRA', P), f('conveyance', 'm', 'Conveyance', P), f('allowance', 'm', 'Allowance', P), f('tds', 'm', 'TDS', P),
       f('dailyRate', 'q', 'Daily Rate', P), f('bata', 'm', 'Food Allowance', P), f('otRate', 'q', 'Overtime Rate', P), f('contractorId', 's', 'Contractor', { link: 'Contractors' }), f('workOrderId', 's', 'Work Order', { link: 'Work_Orders' }),
-      late('father', 's', 'Father or Guardian', P), late('dob', 'd', 'Date of Birth', P), late('gender', 's', 'Gender', P), late('address', 'l', 'Address', P), late('qualification', 's', 'Qualification', P),
+      late('father', 's', 'Father or Guardian', P), late('dob', 'd', 'Date of Birth', and(P, { check: 'birth' })), late('gender', 's', 'Gender', P), late('address', 'l', 'Address', P), late('qualification', 's', 'Qualification', P),
       late('advance', 'm', 'Advance Instalment', P), late('otherCut', 'm', 'Canteen, Mess and Other', P), late('leaveYear', 'n', 'Leave Days Per Year'), late('cardReprint', 'b', 'Card To Reprint'), late('cardCode', 's', 'Card Check Code'), late('regId', 's', 'Registration No'), late('erasedAt', 't', 'Details Erased At')] },
     Compliance: { db: 'hr', key: 'complianceId', series: 'CMP', fields: [
       f('complianceId', 's', 'Compliance No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('type', 's', 'Type', { one: ['Police', 'Medical', 'Safety', 'Trade'], req: true }), status(['Pending', 'Verified', 'Rejected', 'Cancelled']),

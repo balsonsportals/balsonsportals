@@ -47,6 +47,7 @@
     mobile: [function (s) { return /^[6-9]\d{9}$/.test(s); }, 'must be 10 digits starting with 6, 7, 8 or 9'],
     month: [function (s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s); }, 'must be a month such as 2027-01'],
     notFuture: [function (s) { return s <= todayIndia(); }, 'cannot be in the future'],
+    birth: [function (s) { const old = new Date(Date.parse(todayIndia()) - 14 * 365.25 * 86400000).toISOString().slice(0, 10); return s >= '1930-01-01' && s <= old; }, 'must be at least 14 years ago. Check the year'],
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
@@ -261,7 +262,10 @@
   /** What may still come on this order line. */
   function stillOpen(line, waiting) { return Math.max(0, Math.round((line.qty - (line.accepted || 0) - (waiting || 0)) * 1000) / 1000); }
 
-  const C = { TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  /** 1 worker, 2 workers. */
+  function many(n, one, more) { return n + ' ' + (n === 1 ? one : more || one + 's'); }
+
+  const C = { many: many, TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

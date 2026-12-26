@@ -50,7 +50,7 @@ function orderedOf_(r, except) {
 }
 function ordersOpen_(why) {
   const n = column_('Purchase_Orders', 'status').filter(function (s) { return Q.FINAL.indexOf(s) === -1; }).length;
-  if (n) refuse_('Purchase has ' + n + ' order(s) that are not finished. ' + why);
+  if (n) refuse_('Purchase has ' + C.many(n, 'order') + ' that ' + (n === 1 ? 'is' : 'are') + ' not finished. ' + why);
 }
 
 // ---- Vendors
@@ -229,7 +229,7 @@ function submitOrder_(was, lines, x) {
   const quotes = o.kind === 'Repair or testing' ? {} : quotesFor_(items);    // a quote is for buying the item, so work on it is not compared with it
   x.many('Purchase_Order_Lines', lines.map(function (l) { const seen = quotes[l.itemId] ? Q.offersOf(quotes[l.itemId]) : []; return { rec: l, data: { offers: seen.length ? seen : '' } }; }), 'Quotes as Admin sees them');
   const seen = lines.map(Q.offers), above = seen.reduce(function (n, s) { return Q.paiseSum(n, s.above); }, 0), few = seen.filter(function (s) { return s.count < Q.QUOTES; }).length;
-  if (few && text_(o.quoteReason, 500).length < 3) refuse_('Write why ' + few + ' item(s) have fewer than ' + Q.QUOTES + ' quotes.', 'FEW_QUOTES');
+  if (few && text_(o.quoteReason, 500).length < 3) refuse_('Write why ' + C.many(few, 'item has', 'items have') + ' fewer than ' + Q.QUOTES + ' quotes.', 'FEW_QUOTES');
   if (above && text_(o.vendorReason, 500).length < 3) refuse_('This order costs Rs ' + above + ' more than the lowest quotes. Write why this vendor was chosen.', 'NOT_LOWEST');
   const sum = Q.orderSum(lines, o.charges, o.taxKind);
   return Object.assign(typed, { status: 'With Admin', value: sum.value, tax: sum.tax, total: sum.total, aboveLowest: above || '', comment: '', vendorCopy: { name: vendor.name, contact: vendor.contact, phone: vendor.phone, email: vendor.email, address: vendor.address, gstin: vendor.gstin } });

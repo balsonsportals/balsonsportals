@@ -71,6 +71,7 @@ function checkEmployee_(c) {
   }
   if (c.operation === 'cancel') return;
   if (c.data.status === 'Exited' && !e.exitDate) c.data.exitDate = C.todayIndia();
+  if ((c.data.joinDate || c.data.dob) && e.joinDate && e.dob && e.joinDate < Y.addDays(e.dob, 14 * 365)) refuse_('With this date of birth the worker was younger than 14 on the join date. Check both dates.', 'BAD_INPUT');
   workerExtras_(c);
   fixed_(c, ['category'], 'The category cannot be changed, because the ID depends on it. Mark this record as Exited and register the worker again.');
   if (e.category === 'Contract') {
@@ -188,8 +189,8 @@ function checkChallan_(c) {
   if (c.data.status === undefined || c.data.status === c.rec.status) return;
   if (c.data.status !== 'Closed') refuse_('The status follows the material that comes back. You can only close the challan.', 'BAD_INPUT');
   const open = c.rec.type === 'Returnable' ? lines.filter(function (l) { return C.pending(l) > 0; }) : [];
-  if (open.length && text_(c.reason, 500).length < 3) refuse_(open.length + ' line(s) of ' + c.rec.ref + ' are still pending: ' + open.map(function (l) { return l.description + ' ' + C.pending(l) + ' ' + l.unit; }).join(', ') + '. Give a reason to close it anyway.', 'PENDING');
-  if (open.length) audit_(c.me, 'CHALLAN_CLOSED_PENDING', c.rec.ref, open.length + ' line(s) pending. Reason: ' + text_(c.reason, 300), c.code);
+  if (open.length && text_(c.reason, 500).length < 3) refuse_(C.many(open.length, 'line') + ' of ' + c.rec.ref + (open.length === 1 ? ' is' : ' are') + ' still pending: ' + open.map(function (l) { return l.description + ' ' + C.pending(l) + ' ' + l.unit; }).join(', ') + '. Give a reason to close it anyway.', 'PENDING');
+  if (open.length) audit_(c.me, 'CHALLAN_CLOSED_PENDING', c.rec.ref, C.many(open.length, 'line') + ' pending. Reason: ' + text_(c.reason, 300), c.code);
 }
 /** A tool pass follows its challan: out with it, back with it. */
 function followPass_(c, n, passId, change) {
@@ -211,7 +212,12 @@ function checkChallanItem_(c) {
     if (lines.length >= 12) refuse_('Challan v4 has 12 lines. Use a second challan for more items.');
     c.data.line = lines.reduce(function (n, l) { return Math.max(n, l.line || 0); }, 0) + 1; c.data.receivedBack = 0;
     if (!c.data.unit) refuse_('Choose the unit.', 'BAD_INPUT');
-  } else if (c.rec.receivedBack > 0 && (c.operation === 'cancel' || (c.data.qty !== undefined && c.data.qty < c.rec.receivedBack) || (c.data.unit !== undefined && c.data.unit !== c.rec.unit))) refuse_(c.rec.receivedBack + ' ' + c.rec.unit + ' of this line was already received back.');
+  }
+  if (ch.passId && c.operation !== 'cancel') {
+    const d = next_(c), p = findRow_('Tool_Passes', 'passId', ch.passId), more = p && d.itemCode === p.itemId ? lines.reduce(function (n, l) { return n + (l.itemCode === p.itemId && l.recordId !== (c.rec || {}).recordId ? l.qty : 0); }, d.qty) : 0;
+    if (more > 0 && more > p.qty) refuse_('Store released only ' + p.qty + ' of ' + p.itemId + ' with ' + p.passId + '. Ask Store for another pass.', 'BAD_INPUT');
+  }
+  if (c.operation !== 'create' && c.rec.receivedBack > 0 && (c.operation === 'cancel' || (c.data.qty !== undefined && c.data.qty < c.rec.receivedBack) || (c.data.unit !== undefined && c.data.unit !== c.rec.unit))) refuse_(c.rec.receivedBack + ' ' + c.rec.unit + ' of this line was already received back.');
 }
 
 // ---- Admin

@@ -46,10 +46,10 @@
   const needPerson = id => { const w = typedPerson(id); if (!w) throw X.fail('BAD_INPUT', 'Choose a worker from the HR list. An outside party gets a tool pass.'); return w; };
 
   /** Saves entries that do not depend on each other and says how many were accepted. The refused ones leave the waiting list. */
-  async function many(list, what) {
+  async function many(list, what) {      // what: for one and for several, ['item issued', 'items issued']
     const a = await R.saveAll(list), bad = a.filter(x => x.state === 'refused'), ok = a.filter(x => x.state === 'saved').length;
     for (const x of bad) await R.remove(x.code, true);
-    return { answers: a, ok: ok, bad: bad, text: ok + ' ' + what + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
+    return { answers: a, ok: ok, bad: bad, text: C.many(ok, what[0], what[1]) + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
   }
   const plusDays = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10);
 

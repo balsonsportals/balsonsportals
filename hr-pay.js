@@ -57,7 +57,7 @@
       $('p-find').value = find; $('p-find').oninput = () => { find = $('p-find').value; S.draw(); };
       $('p-month').onchange = () => { if ($('p-month').value) S.run('payroll:' + cat + ':' + $('p-month').value); };
       if ($('p-cap')) $('p-cap').onchange = async () => { const v = $('p-cap').checked; try { await W.send(now.run ? [['Pay_Runs', 'update', { pfCap: v }, { recordId: now.run.recordId }]] : runEntry({ pfCap: v })); } catch (e) { U.toast(e.message); } S.draw(); };
-      S.act('p-slips', () => { const l = now.rows.filter(x => x.net !== null); if (!l.length) return 'No worker of this month has a finished slip.'; P.show(P.several(l.map(slip), l.length + (cat === 'Daily' ? ' wage slips ' : ' salary slips ') + now.month)); return l.length < now.rows.length ? now.rows.length - l.length + ' worker(s) are held or TBD and have no slip.' : ''; });
+      S.act('p-slips', () => { const l = now.rows.filter(x => x.net !== null); if (!l.length) return 'No worker of this month has a finished slip.'; P.show(P.several(l.map(slip), l.length + (cat === 'Daily' ? ' wage slips ' : ' salary slips ') + now.month)); return l.length < now.rows.length ? C.many(now.rows.length - l.length, 'worker is held or TBD and has', 'workers are held or TBD and have') + ' no slip.' : ''; });
       $('p-csv').onclick = csv; S.act('p-neft', bankFile); $('p-pay').onclick = pay;
     },
     draw: () => {
@@ -99,7 +99,7 @@
     const o = now, held = o.rows.filter(x => x.held);
     if (o.missing.length) return 'Admin must first confirm these rates: ' + o.missing.join('; ') + '.';
     if (!o.rows.length) return 'No worker belongs in this month.';
-    U.openWindow('Submit ' + P.monthName(o.month), '<p><b>' + (o.rows.length - held.length) + ' workers</b>, net \u20b9 ' + num(sum(o.rows, x => x.net)) + '. The server works the figures out once more and then sends them to Admin. After that the muster of this month cannot be changed.</p>' + (held.length ? '<div class="bp-note warn"><b>' + held.length + ' worker(s) are held</b> and are not paid with this month:<ul class="bp-list hr-short">' + held.map(x => '<li><b>' + esc(x.w.name) + '</b>: ' + esc(x.why.replace(/^HR: /, '')) + '</li>').join('') + '</ul></div>' : '') + '<div class="bp-row">' + button('sb-go', 'Submit to Admin', '') + button('sb-no', 'Go back') + '</div>', () => {
+    U.openWindow('Submit ' + P.monthName(o.month), '<p><b>' + (o.rows.length - held.length) + ' workers</b>, net \u20b9 ' + num(sum(o.rows, x => x.net)) + '. The server works the figures out once more and then sends them to Admin. After that the muster of this month cannot be changed.</p>' + (held.length ? '<div class="bp-note warn"><b>' + C.many(held.length, 'worker is held</b> and is', 'workers are held</b> and are') + ' not paid with this month:<ul class="bp-list hr-short">' + held.map(x => '<li><b>' + esc(x.w.name) + '</b>: ' + esc(x.why.replace(/^HR: /, '')) + '</li>').join('') + '</ul></div>' : '') + '<div class="bp-row">' + button('sb-go', 'Submit to Admin', '') + button('sb-no', 'Go back') + '</div>', () => {
       $('sb-no').onclick = () => U.closeWindow(true);
       S.act('sb-go', async () => { const r = await S.direct('submitPay', { month: o.month, category: o.category, pfCap: o.pfCap }, 240000); U.closeWindow(true); return P.monthName(o.month) + ' is with Admin: ' + r.run.workers + ' workers, net \u20b9 ' + num(r.run.totalNet) + (r.run.held ? ', ' + r.run.held + ' held' : '') + '.'; });
     });
@@ -133,7 +133,7 @@
   async function bankFile() {
     const o = now, r = await X.call('payBank', { payRunId: o.run.payRunId }), ok = r.list.filter(l => l.name && l.account && l.ifsc), out = r.list.filter(l => !ok.includes(l)).map(l => [l.empId, l.name, 'Missing: ' + [!l.account && 'account number', !l.ifsc && 'IFSC'].filter(Boolean).join(', ')]).concat(o.rows.filter(x => x.held).map(x => [x.w.empId, x.w.name, 'Held: ' + x.why.replace(/^HR: /, '')]));
     if (ok.length) B.paper.download('BALSONS_NEFT_' + LABEL[o.category].replace(/\s+/g, '_') + '_' + o.month + '.csv', B.paper.csv(['Beneficiary Name', 'Emp ID', 'Category', 'Bank Name', 'Account Number', 'IFSC Code', 'Net Amount INR', 'Remarks'], ok.map(l => [l.name, l.empId, LABEL[o.category], l.bank, l.account, l.ifsc, l.amount, 'BALSONS ' + o.month])));
-    U.openWindow('Bank file ' + P.monthName(o.month), '<p>' + (ok.length ? '<b>' + ok.length + ' workers, \u20b9 ' + num(sum(ok, l => l.amount)) + '</b> are in the file. It holds full account numbers, so delete it after the upload to the bank. When you open it in Excel, import the account number as text.' : r.list.length ? '\u20b9 ' + num(sum(r.list, l => l.amount)) + ' is still to pay, but no worker has complete bank details, so no file was made.' : 'No payment is due in this month, so no file was made.') + '</p>' + (out.length ? '<div class="bp-note warn"><b>' + out.length + ' worker(s) are not in the file:</b><ul class="bp-list">' + out.map(x => '<li><b>' + esc(x[1]) + '</b> <span class="bp-num">' + esc(x[0]) + '</span><br>' + esc(x[2]) + '</li>').join('') + '</ul></div>' : '<div class="bp-note">Every worker with pay due is in the file.</div>'));
+    U.openWindow('Bank file ' + P.monthName(o.month), '<p>' + (ok.length ? '<b>' + ok.length + ' workers, \u20b9 ' + num(sum(ok, l => l.amount)) + '</b> are in the file. It holds full account numbers, so delete it after the upload to the bank. When you open it in Excel, import the account number as text.' : r.list.length ? '\u20b9 ' + num(sum(r.list, l => l.amount)) + ' is still to pay, but no worker has complete bank details, so no file was made.' : 'No payment is due in this month, so no file was made.') + '</p>' + (out.length ? '<div class="bp-note warn"><b>' + C.many(out.length, 'worker is', 'workers are') + ' not in the file:</b><ul class="bp-list">' + out.map(x => '<li><b>' + esc(x[1]) + '</b> <span class="bp-num">' + esc(x[0]) + '</span><br>' + esc(x[2]) + '</li>').join('') + '</ul></div>' : '<div class="bp-note">Every worker with pay due is in the file.</div>'));
   }
   function pay() {
     const o = now, l = o.rows.filter(x => x.line && !x.held && Y.due(x.line) > 0), done = o.rows.filter(x => x.line && (x.line.payments || []).length);
@@ -144,7 +144,7 @@
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const list = picked(), how = $('py-how').value; if (!list.length) throw X.fail('BAD_INPUT', 'Tick at least one worker.'); if (how !== 'Cash' && !U.val('py-ref')) throw X.fail('BAD_INPUT', 'Enter the bank reference.');
         try { await S.direct('payWages', { payRunId: o.run.payRunId, date: U.val('py-date'), method: how, reference: U.val('py-ref'), lines: list.map(x => ({ slipNo: x.slipNo, amount: x.amount })) }); } catch (e) { throw X.fail(e.code || 'BAD_INPUT', S.problem(e, 'Noting a payment')); }
-        U.closeWindow(true); U.toast(list.length + ' payment(s) were noted.');
+        U.closeWindow(true); U.toast(C.many(list.length, 'payment was', 'payments were') + ' noted.');
       });
     });
   }
@@ -170,6 +170,6 @@
   function approve(l) {
     const w = H.employee(l.empId), b = w && COUNTED.includes(l.leaveType) ? balance(w, String(l.from).slice(0, 4)) : null, go = async () => { const a = await W.send([['Leaves', 'update', { status: 'Approved' }, { recordId: l.recordId }]]); return a[0].state === 'saved' ? 'The leave is approved and the days are marked in the muster.' : U.outcome(a[0], 'The decision'); };
     if (b === null || b >= l.days) return go();
-    W.ask('Not enough leave left', w.name + ' has ' + num(b) + ' day(s) left and asks for ' + num(l.days) + '. You can still approve it, or reject it and enter leave without pay.', 'Approve anyway', go, { noReason: true, calm: true });
+    W.ask('Not enough leave left', w.name + ' has ' + num(b) + (b === 1 ? ' day' : ' days') + ' left and asks for ' + num(l.days) + '. You can still approve it, or reject it and enter leave without pay.', 'Approve anyway', go, { noReason: true, calm: true });
   }
 })(self);

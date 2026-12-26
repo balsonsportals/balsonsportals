@@ -104,7 +104,7 @@ function personExport_(b, me) {
 function personHold_(w) {
   if (w.status !== 'Exited') return w.name + ' is not marked as Exited. HR does that first.';
   const n = rowsWhere_('Loans', 'empId', is_(w.empId)).filter(function (l) { return C.held(l) > 0; }).length;
-  if (n) return 'Store still has ' + n + ' tool issue(s) open for ' + w.name + '.';
+  if (n) return 'Store still has ' + C.many(n, 'tool issue') + ' open for ' + w.name + '.';
   if (w.category === 'Contract') return '';
   const runs = {}, months = {};
   rows_('Pay_Runs').forEach(function (r) { if (r.category === w.category && r.status !== 'Cancelled') runs[r.month] = r; });

@@ -14,6 +14,8 @@
   const kindOf = items => items.length && items.every(x => T.isService(x.itemId)) ? 'Service' : 'Goods';
   /** One order as it is, or two when goods and services are mixed in it. */
   const apart = o => { const s = o.items.filter(x => T.isService(x.itemId)), g = o.items.filter(x => !T.isService(x.itemId)); return s.length && g.length ? [Object.assign({}, o, { items: g }), Object.assign({}, o, { items: s })] : [o]; };
+  /* A draft with a refused line is cancelled by its own step, because an order is never cancelled as a plain record. What was asked for is free again. */
+  W.undo.Purchase_Orders = (id, why) => T.orderStep(id, 'cancel', { reason: why, next: 'store' });
   /** o: { items, vendorId, by: the delivery date, kind } */
   function newOrder(o) {
     o = o || {}; const items = o.items || [];
@@ -25,7 +27,7 @@
       $('no-new').onclick = () => { const x = again(); T.editVendor(null, a => setTimeout(() => newOrder(Object.assign(x, { vendorId: a.key })), 50)); };
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const vendorId = $('no-v').value; if (!vendorId) throw X.fail('BAD_INPUT', 'Choose the vendor.');
-        const kind = $('no-kind') ? $('no-kind').value : kindOf(items), l = items.map((x, i) => { const qty = C.clean({ type: 'n' }, U.val('no-q' + i)), rate = C.clean({ type: 'm' }, U.val('no-r' + i)), t = T.item(x.itemId); if (!(qty > 0)) throw X.fail('BAD_INPUT', 'Enter the quantity of ' + t.name + '.'); if (rate !== '' && !(rate > 0)) throw X.fail('BAD_INPUT', 'The rate of ' + t.name + ' must be a number above 0.'); return Object.assign({}, x, { qty: qty, rate: rate, gst: x.gst === undefined ? T.gstOf(t) : x.gst }); });
+        const kind = $('no-kind') ? $('no-kind').value : kindOf(items), l = items.map((x, i) => { const qty = C.clean({ type: 'n' }, U.val('no-q' + i)), rate = C.clean({ type: 'm' }, U.val('no-r' + i)), t = T.item(x.itemId); if (!(qty > 0)) throw X.fail('BAD_INPUT', 'Enter the quantity of ' + t.name + '.'); const r = now().need[x.requirementId], left = r ? T.free(r) : qty; if (qty > left) throw X.fail('BAD_INPUT', (left ? 'Only ' + num(left) + ' of ' : 'Nothing of ') + t.name + ' can still be ordered for ' + T.short(x.requirementId) + '.'); if (rate !== '' && !(rate > 0)) throw X.fail('BAD_INPUT', 'The rate of ' + t.name + ' must be a number above 0.'); return Object.assign({}, x, { qty: qty, rate: rate, gst: x.gst === undefined ? T.gstOf(t) : x.gst }); });
         const e = entries({ vendorId: vendorId, kind: kind, requiredBy: U.val('no-by') }, l), a = await W.send(e.list); U.closeWindow(true); U.toast(U.outcome(a[0], 'The draft')); S.run('order:' + e.code);
       });
     });
@@ -33,7 +35,7 @@
   /** Several orders at once, one for each vendor. */
   async function newOrders(list) {
     const all = list.map(o => entries({ vendorId: o.vendorId, kind: kindOf(o.items), requiredBy: o.by && o.by >= T.today() ? o.by : '' }, o.items));
-    try { await W.send(all.flatMap(e => e.list)); U.toast(all.length + ' drafts were made. Look at each one, then send it to Admin.'); S.run('orders:draft'); } catch (e) { U.toast(e.message); }
+    try { await W.send(all.flatMap(e => e.list)); U.toast(all.length === 1 ? 'The draft was made. Look at it, then send it to Admin.' : all.length + ' drafts were made. Look at each one, then send it to Admin.'); S.run('orders:draft'); } catch (e) { U.toast(e.message); }
   }
   S.add('neworder', 'New order', { open: el => { el.innerHTML = '<div class="bp-note">Choose the vendor and the delivery date in the window. <button type="button" class="bp-link" data-go="orders">All orders</button></div>'; setTimeout(() => newOrder(), 0); }, draw: () => {} });
 

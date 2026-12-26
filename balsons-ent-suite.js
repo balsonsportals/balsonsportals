@@ -74,10 +74,11 @@
     form.onsubmit = async ev => {
       ev.preventDefault();
       const empty = Array.from(form.elements).find(i => i.required && !i.value.trim());
-      if (empty) { msg.className = 'bp-msg'; msg.textContent = (form.querySelector('label[for="' + empty.id + '"]') || {}).textContent + ' is needed.'; empty.focus(); return; }
+      if (empty) { msg.className = 'bp-msg'; msg.textContent = String((form.querySelector('label[for="' + empty.id + '"]') || {}).textContent || 'This').replace(/\s*\*\s*$/, '').replace(/\?$/, '') + ' is needed.'; empty.focus(); return; }
       const b = form.querySelector('[type=submit]');
       b.disabled = true; msg.className = 'bp-msg calm'; msg.textContent = 'Checking\u2026';
       try { await fn(); } catch (e) {
+        if (!msg.isConnected) { const f = form.id && $(form.id); msg = (f && f.querySelector('.bp-msg')) || msg; if (!msg.isConnected) toast(e.message); }      // the window was drawn again while the answer was on its way
         msg.className = 'bp-msg'; msg.textContent = e.message;
         form.querySelectorAll('.bp-pin').forEach(i => { i.value = ''; });
         if (!e.code) root.console.error(e);

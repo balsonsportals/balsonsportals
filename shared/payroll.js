@@ -76,7 +76,7 @@
   function monthly(w, month, marks, o) {
     const d = days(w, month, marks), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; };
     if (!(w.basic > 0)) hold.push('The basic pay is not entered (TBD).');
-    if (d.notMarked) hold.push(d.notMarked + ' day(s) are not marked in the muster.');
+    if (d.notMarked) hold.push(d.notMarked + (d.notMarked === 1 ? ' day is' : ' days are') + ' not marked in the muster.');
     const share = d.paid / d.month, part = function (n) { return rupee(num(n) * share); };
     const basic = part('basic'), da = part('da'), earnings = [['Basic', basic], ['Dearness allowance', da], ['House rent allowance', part('hra')], ['Conveyance', part('conveyance')], ['Special allowance', part('allowance')]];
     overtime(w, d, earnings, hold);
@@ -123,7 +123,7 @@
   }
 
   // ---------------------------------------------------------------- Contractor bills
-  const same = function (a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); };
+  const plainName = function (s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }, same = function (a, b) { return plainName(a) === plainName(b); };
   /** The rate line of this trade that applies on that date. */
   function tradeRate(lines, workOrderId, trade, date) {
     return lines.filter(function (r) { return r.workOrderId === workOrderId && r.status !== 'Cancelled' && same(r.trade, trade) && r.startDate <= date; }).sort(function (a, b) { return a.startDate < b.startDate ? 1 : -1; })[0] || null;
