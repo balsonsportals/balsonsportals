@@ -13,7 +13,7 @@
       ['Receive and pay', [['Deliveries', 'deliveries', 'truck'], ['Vendor bills', 'bills', 'check'], ['Payments due', 'pay', 'money']]],
       ['Records', [['Vendors', 'vendors', 'people'], ['Goods and services', 'others', 'box'], ['Spending', 'spending', 'chart'], ['Report R04', 'reports', 'print']]],
       ['Set-up and log', [['Activity log', 'log', 'clock', 'purchase'], ['Backup', 'data', 'vault', 'purchase'], ['Admin Portal', 'index.html', 'home', 'admin'], ['Device check', 'check.html', 'check']], 'gear'], ['', [['Manual & Help/FAQ', 'help', 'ask']]]],
-    quick: [['Home', 'home', 'home'], ['Orders', 'orders', 'cart'], ['Scan', '!scan', 'qr'], ['Bills', 'bills', 'check']], parents: { order: 'orders', neworder: 'orders', bill: 'bills', vendor: 'vendors' },
+    quick: [['Home', 'home', 'home'], ['Orders', 'orders', 'cart'], ['Scan', '!scan', 'qr'], ['Bills', 'bills', 'check']], parents: { order: 'orders', neworder: 'orders', newrequest: 'others', bill: 'bills', vendor: 'vendors' },
     find: { text: 'Search order, vendor, bill, item', run: t => {
       const has = (...v) => W.matches(t, ...v), n = T.now();
       return n.orders.filter(o => has(o.orderId, T.vendorName(o.vendorId))).slice(0, 7).map(o => ({ title: T.numberOf(o), text: T.vendorName(o.vendorId) + ', ' + T.contents(o) + ', ' + o.status, open: () => S.run('order:' + o.recordId) })).concat(

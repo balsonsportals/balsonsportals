@@ -128,7 +128,7 @@
   }
   S.add('home', 'Purchase dashboard', {
     open: el => {
-      el.innerHTML = S.syncRow(button('h-quotes', 'Compare quotes') + button('h-ask', 'New request') + button('h-new', 'New order', '')) + S.keys([['Needs', '\u091c\u093c\u0930\u0942\u0930\u0924', 'needs', 'paper', true], ['New order', '\u0928\u092f\u093e \u0911\u0930\u094d\u0921\u0930', 'neworder', 'cart', true], ['Quotes', '\u0930\u0947\u091f \u0924\u0941\u0932\u0928\u093e', 'quotes', 'chart'], ['Check a bill', '\u092c\u093f\u0932 \u091c\u093e\u0901\u091a', 'bills', 'check']], 'phone') + '<div id="h-do"></div><div id="h-tiles"></div><div id="h-way"></div><div id="h-month"></div>';
+      el.innerHTML = S.syncRow(button('h-quotes', 'Compare quotes') + button('h-ask', 'New request') + button('h-new', 'New order', '')) + S.keys([['Needs', '\u091c\u093c\u0930\u0942\u0930\u0924', 'needs', 'paper', true], ['New request', '\u0928\u0908 \u092e\u093e\u0901\u0917', 'newrequest', 'box', true], ['Quotes', '\u0930\u0947\u091f \u0924\u0941\u0932\u0928\u093e', 'quotes', 'chart'], ['Check a bill', '\u092c\u093f\u0932 \u091c\u093e\u0901\u091a', 'bills', 'check']], 'phone') + '<div id="h-do"></div><div id="h-tiles"></div><div id="h-way"></div><div id="h-month"></div>';
       $('h-quotes').onclick = () => S.run('quotes'); $('h-ask').onclick = () => T.newRequest(); $('h-new').onclick = () => T.newOrder();
     },
     draw: () => {

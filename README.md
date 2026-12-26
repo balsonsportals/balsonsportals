@@ -15,7 +15,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `gate.html`, `gate.css`, `gate.js`, `gate-main.js` | The Main Gate Portal: dashboard, reports, backup and reserved numbers |
 | `gate-material.js`, `gate-challan.js`, `gate-people.js`, `gate-papers.js`, `gate-help.js` | Inward and outward; Challan v4 with returns in parts; workers, visitors, vehicles, contractors and who is inside; the printed papers; the help in English and Hindi |
 | `purchase.html`, `purchase.css`, `purchase.js`, `purchase-main.js` | The Purchase Portal: dashboard, requirements and the parts that its screens share |
-| `purchase-buy.js`, `purchase-orders.js`, `purchase-pay.js`, `purchase-records.js`, `purchase-help.js` | Enquiries and the comparison of quotes; orders with approval, changes and papers; deliveries, bills of vendors and payments; vendors, spending, report R04, log and backup; the help in English and Hindi |
+| `purchase-buy.js`, `purchase-orders.js`, `purchase-pay.js`, `purchase-other.js`, `purchase-records.js`, `purchase-help.js` | Enquiries and the comparison of quotes; orders with approval, changes and papers; deliveries, bills of vendors and payments; goods and services that are not tools, and what the site asks for; vendors, spending, report R04, log and backup; the help in English and Hindi |
 | `admin-purchase.js`, `store-orders.js` | The orders in the Admin Portal (approval and quick screen), and the goods of an order in the Store Portal |
 | `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |

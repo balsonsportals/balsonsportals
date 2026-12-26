@@ -1,7 +1,7 @@
 /* BALSONS v2027 Purchase Portal: goods and services outside the Store list, and what the site needs of them. They are bought in the same way as the tools and never get a stock. */
 (function (root) {
   'use strict';
-  const B = root.BALSONS, X = B.session, U = B.ui, W = B.work, P = B.docs, S = B.shell, O = B.orders, T = B.buy, D = root.BALSONS_DICTIONARY, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE;
+  const B = root.BALSONS, C = root.BALSONS_CHECKS, X = B.session, U = B.ui, W = B.work, P = B.docs, S = B.shell, O = B.orders, T = B.buy, D = root.BALSONS_DICTIONARY, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE;
   const esc = B.paper.esc, $ = U.$, tag = W.tag, card = S.card, button = S.button, num = S.num, rupees = T.rupees, now = T.now;
   const LONG = { NOS: 'number', EA: 'each', PKT: 'packet', PCS: 'pieces', MTR: 'metre', L: 'litre', LTR: 'litre', CUM: 'cubic metre', CFT: 'cubic feet', SQM: 'square metre', RFT: 'running feet' }, UNITS = [['', 'Choose the unit']].concat(D.BUY_UNITS.map(u => [u, u + (LONG[u] ? ', ' + LONG[u] : '')]));
   const CATEGORIES = [['', 'Choose the category']].concat(D.BUY_CATEGORIES.map(c => [c, (Q.isService(c) ? 'Service: ' : '') + c]));
@@ -19,7 +19,7 @@
   const rows = k => now().others.filter(t => SHOW[k === undefined ? $('ot-show').value : k](t) && (!$('ot-cat').value || t.category === $('ot-cat').value) && W.matches($('ot-find').value, t.itemId, t.name, t.spec, t.category, t.hsn));
   S.add('others', 'Other goods and services', {
     open: el => {
-      el.innerHTML = card('Everything that is not a tool', '<p class="bp-muted">Material, safety wear, electrical goods, fuel, office and camp needs, and services. They have codes of their own and never mix with the tools or the stock of Store.</p>' + S.choice('ot-show', 'Show', [['goods', 'Goods'], ['service', 'Services'], ['off', 'Not in use'], ['', 'All']], S.arg() in SHOW && S.arg() ? S.arg() : '') + S.search('ot-find', 'Search name, code or HSN', S.pick('ot-cat', 'Category', [['', 'All categories']].concat(D.BUY_CATEGORIES))) + '<div class="bp-row">' + button('ot-ask', 'New request', '') + button('ot-new', 'Add an item') + button('ot-csv', 'Export CSV') + '</div><div id="ot-list"></div>', '', 'others');
+      el.innerHTML = card('Everything that is not a tool', '<p class="bp-muted">Material, safety wear, electrical goods, fuel, office and camp needs, and services. They have codes of their own and never mix with the tools or the stock of Store.</p>' + S.choice('ot-show', 'Show', [['', 'All'], ['goods', 'Goods'], ['service', 'Services'], ['off', 'Not in use']], S.arg() in SHOW ? S.arg() : '') + S.search('ot-find', 'Search name, code or HSN', S.pick('ot-cat', 'Category', [['', 'All categories']].concat(D.BUY_CATEGORIES))) + '<div class="bp-row">' + button('ot-ask', 'New request', '') + button('ot-new', 'Add an item') + button('ot-csv', 'Export CSV') + '</div><div id="ot-list"></div>', '', 'others');
       S.redraw('ot-show', 'ot-find', 'ot-cat'); $('ot-ask').onclick = () => newRequest(); $('ot-new').onclick = () => editItem(null, () => S.draw());
       $('ot-csv').onclick = () => W.csv('Other_goods_and_services', [['Code', t => t.itemId], ['Name', t => t.name], ['Specification', t => t.spec], ['Category', t => t.category], ['Goods or service', t => Q.isService(t.category) ? 'Service' : 'Goods'], ['Unit', t => t.uom], ['HSN or SAC', t => t.hsn], ['Last rate', t => (lastOrder(t) || [{}])[0].rate], ['Last vendor', t => lastOrder(t) ? T.vendorName(lastOrder(t)[1].vendorId) : ''], ['Status', t => t.status]], rows());
     },
@@ -51,6 +51,7 @@
       U.onSubmit(f, msg, async () => {
         const again = next; next = false; W.mark(f); const t = meant($('nq-name').value), v = W.read(f, 'Site_Requests', ['qty', 'neededBy', 'department', 'person', 'note']), code = X.uid(), name = $('nq-name').value.trim();
         if (/^BUY-/i.test(name) && !t) throw X.fail('BAD_INPUT', 'This code is not in the list. Type the name.');
+        const uom = t ? t.uom : U.val('nq-uom'); if (uom && v.qty % 1 !== 0 && !C.DECIMAL_UNITS.includes(uom)) throw X.fail('BAD_INPUT', uom + ' is counted in whole numbers. Quantity can have decimals only for ' + C.DECIMAL_UNITS.join(', ') + '.');
         Object.keys(v).forEach(k => { if (v[k] === '') delete v[k]; }); const ask = ['Site_Requests', 'create', Object.assign({ date: T.today(), itemId: t ? t.itemId : '@' + code }, v)];
         try {
           const a = await W.send((t ? [] : [['Buy_Items', 'create', Object.assign({ name: name }, W.read(f, 'Buy_Items', ['category', 'uom', 'spec', 'hsn'])), { code: code }]]).concat([ask])); U.closeWindow(true); U.toast(U.outcome(a[a.length - 1], 'The request')); S.draw();
@@ -59,6 +60,7 @@
       });
     });
   }
+  S.add('newrequest', 'New request', { open: el => { el.innerHTML = '<div class="bp-note">Enter in the window what is needed. <button type="button" class="bp-link" data-go="needs">All requirements</button></div>'; setTimeout(() => newRequest(), 0); }, draw: () => {} });
   const editRequest = r => W.record({ table: 'Site_Requests', rec: r, title: r.requirementId, what: 'The request', groups: [[T.itemName(r.itemId), ['qty', 'neededBy', 'department', 'person', 'note']]], options: { qty: { label: 'Quantity in ' + r.uom, hint: r.received ? num(r.received) + ' have come already.' : '' } } });
-  Object.assign(T, { editItem: editItem, newRequest: newRequest, editRequest: editRequest, isTool: id => !!id && !root.BALSONS_CHECKS.isOther(id) });
+  Object.assign(T, { editItem: editItem, newRequest: newRequest, editRequest: editRequest, isTool: id => !!id && !C.isOther(id) });
 })(self);

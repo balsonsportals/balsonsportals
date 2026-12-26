@@ -76,7 +76,7 @@ function checkBuyItem_(c) {
     const open = live_('Site_Requests', 'itemId', id).filter(function (r) { return K.ASKED.indexOf(r.status) !== -1; })[0];
     if (open) refuse_(b.name + ' is still asked for on ' + open.requirementId + '. Finish or cancel that first.');
   }
-  if (c.operation === 'cancel') { if (whereIs_('Purchase_Order_Lines', 'itemId', id).length) refuse_(b.name + ' stands on an order. Set it to "Not in use" instead.'); return; }
+  if (c.operation === 'cancel') { if (whereIs_('Purchase_Order_Lines', 'itemId', id).length) refuse_(b.name + ' stands on an order. Take it out of use instead.'); return; }
   const same = function (x) { return x.status !== 'Cancelled' && sameText_(x.name) === sameText_(d.name); };
   if (!b || c.data.name !== undefined || c.data.spec !== undefined) {
     const tool = !b || c.data.name !== undefined ? rows_('Tools').filter(same)[0] : null, twin = rows_('Buy_Items').filter(function (x) { return x.recordId !== (b || {}).recordId && same(x) && sameText_(x.spec) === sameText_(d.spec); })[0];

@@ -92,6 +92,11 @@ function buying(g) {
   o.work = order(2, 'LR-003', 2, 1500, 'sent', { kind: 'Repair or testing', quoteReason: 'The only laboratory near the site' }, { description: 'Load test with certificate' }); o.approved = order(1, 'HF-003', 2, 4300, 'approved', near);
   quote('CH-001', 410, 395, 430); o.asked = order(0, 'CH-001', 8, 410, 'asked', { vendorReason: 'Delivers tomorrow, the other one in 2 weeks' }); quote('HF-004', 860, 820, 0); o.draft = order(1, 'HF-004', 3, 820, 'draft', { requiredBy: '' });
   buy(['Rfqs', { date: day(0), vendor: VENDORS[0].name, vendorId: ids[0], lines: [['CC-001', 50, 'MTR', '', '', 18], ['LR-003', 2, 'EA', '', '', 18]] }]); quote('CC-001', 598, 612, 640); quote('LR-003', 0, 21500, 20900);
+  // Beside the tools: cement and shoes, and a water tanker as a service
+  const item = (name, category, uom, spec, hsn) => buy(['Buy_Items', { name, category, uom, spec, hsn }])[0].key, wants = (itemId, qty, department, person, by) => buy(['Site_Requests', { itemId, qty, department, person, date: day(0), neededBy: day(by) }])[0].key;
+  o.cement = item('Cement', 'Construction material', 'BAG', 'PPC, 50 kg bag', '2523'); o.shoes = item('Safety shoes', 'Safety and PPE', 'NOS', 'Steel toe, sizes 6 to 10', '6403'); o.tanker = item('Water tanker', 'Transport and lifting', 'TRIP', '5,000 litres', '9965');
+  o.fuel = order(0, item('Diesel', 'Fuel and lubricants', 'LTR', '', '2710'), 400, 92, 'sent', near); o.service = order(0, item('Site internet', 'Internet and phone', 'MONTH', '100 Mbps', '9984'), 3, 2500, 'sent', { kind: 'Service', quoteReason: 'The only line at the site' });
+  wants(o.cement, 200, 'Site work', 'Asha Example', 7); wants(o.shoes, 40, 'HR', 'Meena Example', 12); wants(o.tanker, 15, 'Camp', 'Asha Example', 4);
   return o;
 }
 
