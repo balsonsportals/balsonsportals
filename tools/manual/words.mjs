@@ -11,7 +11,7 @@ export const WORDS = [
   ['Tool pass', 'A Store item that goes to an outside party. The Gate sends it out on a returnable challan.', 'Store का सामान जो बाहर की पार्टी के पास जाता है। गेट उसे Returnable चालान पर भेजता है।'],
   ['Overdue', 'The return date has passed.', 'वापसी की तारीख निकल चुकी है।'],
   ['Soon / Blocked', 'A paper ends within 30 days, or it has ended. With an ended certificate a tool cannot be issued.', 'कागज़ 30 दिन में खत्म होगा, या खत्म हो चुका है। खत्म हो चुके प्रमाणपत्र वाला औज़ार जारी नहीं हो सकता।'],
-  ['Muster', 'The attendance list: P present, A absent, HD half day, WO weekly off, PH paid holiday, L leave.', 'हाज़िरी की सूची: P उपस्थित, A अनुपस्थित, HD आधा दिन, WO साप्ताहिक अवकाश, PH सवेतन छुट्टी, L अवकाश।'],
+  ['Muster', 'The attendance list: P present, A absent, HD half day, WO weekly off, PH paid holiday, L leave.', 'हाज़िरी की सूची: P उपस्थित, A अनुपस्थित, HD आधा दिन, WO साप्ताहिक अवकाश, PH सवेतन छुट्टी, L छुट्टी।'],
   ['Man-day', 'One day of work of one contract worker. A half day counts 0.5.', 'एक ठेका कर्मचारी का एक दिन का काम। आधा दिन 0.5 गिना जाता है।'],
   ['Held', 'This worker is not paid with this month. The reason stands below the word.', 'इस महीने के साथ इस कर्मचारी का भुगतान नहीं होगा। कारण उसी शब्द के नीचे लिखा है।'],
   ['Hold Exit', 'The worker still has tools of the Store. They must come back before the worker leaves.', 'कर्मचारी के पास अभी Store के औज़ार हैं। उसके जाने से पहले वे लौटने चाहिए।'],
@@ -22,7 +22,7 @@ export const WORDS = [
 ];
 export const ABOUT = {
   common: ['For everybody. Read this chapter first.', 'सबके लिए। पहले यह अध्याय पढ़ें।'],
-  admin: ['For the owner and the site office. Admin sees all departments, approves payroll and bills, and manages the four seats.', 'मालिक और साइट ऑफ़िस के लिए। Admin सभी विभाग देखता है, वेतन और बिल मंज़ूर करता है और चारों सीट संभालता है।'],
+  admin: ['For the owner and the site office. Admin sees all departments, approves payroll and bills, and manages the four seats.', 'मालिक और साइट ऑफ़िस के लिए। Admin सभी विभाग देखता है, वेतन और बिल स्वीकृत करता है और चारों सीटें सँभालता है।'],
   hr: ['For the HR desk: workers, papers, attendance, payroll and contractors.', 'HR डेस्क के लिए: कर्मचारी, कागज़, हाज़िरी, वेतन और ठेकेदार।'],
   gate: ['For the main gate: material, challans, workers, visitors and vehicles. The pictures show a phone.', 'मेन गेट के लिए: सामान, चालान, कर्मचारी, आगंतुक और वाहन। तस्वीरें फ़ोन की हैं।'],
   store: ['For the store: stock, issue and return, certificates, stock count and buying.', 'स्टोर के लिए: स्टॉक, जारी करना और वापसी, प्रमाणपत्र, स्टॉक की गिनती और खरीद।']
