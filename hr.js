@@ -230,9 +230,8 @@
     return c.toDataURL('image/jpeg', 0.85);
   }
   async function upload(e, category, file, expiry) {
-    const r = await R.upload(category === D.WORKER_FILES.photo ? await portrait(file) : await U.shrink(file), { folder: FOLDER[e.category], title: category + ' of ' + e.name, reference: e.empId, category: category, expiry: expiry || '' });
+    const r = await U.keepFile(category === D.WORKER_FILES.photo ? await portrait(file) : await U.shrink(file), { folder: FOLDER[e.category], title: category + ' of ' + e.name, reference: e.empId, category: category, expiry: expiry || '' });
     if (category === D.WORKER_FILES.photo) delete faces[e.empId];
-    if (r.state === 'refused') { await R.remove(r.code, true); throw X.fail('BAD_INPUT', r.error); }
     if (r.state === 'saved') R.sync();
     return r;
   }

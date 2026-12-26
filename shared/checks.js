@@ -81,7 +81,7 @@
       const n = Number(value);
       return isFinite(n) ? n : String(value);                // text here fails the check below
     }
-    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().replace(/^'+(?=[=+\-@'])/, '');      // Google Sheets takes a leading apostrophe for a sign of its own
     if (NO_SPACES.indexOf(col.check) !== -1) s = s.replace(/[\s-]/g, '');
     if (UPPER.indexOf(col.check) !== -1) s = s.toUpperCase();
     return s;
@@ -189,7 +189,7 @@
   /** Why the guard should stop this worker, as a list of sentences. con: the contractor or null. inside: how many of its workers are inside now. */
   function entryWarnings(worker, con, orders, inside) {
     const out = [];
-    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + String(worker.status).toLowerCase() + ' by HR.');
+    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + (worker.status === 'Hold' ? 'on hold' : String(worker.status).toLowerCase()) + ' by HR.');
     if (!worker.contractorId) return out;
     if (!con) return out.concat('The contractor of this worker is not in the list.');
     contractorWarnings(con, orders).forEach(function (x) { out.push(x); });

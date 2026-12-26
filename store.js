@@ -81,10 +81,10 @@
       const f = box.querySelector('form');
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const file = await U.shrink($('a-file').files[0]);
-        if (photo) { const r = await R.upload(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
+        if (photo) { const r = await U.keepFile(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
         const v = W.read(f, 'Tools', ['certNo', 'agency', 'certDueDate']), ch = {}; Object.keys(v).forEach(k => { if (v[k] !== t[k]) ch[k] = v[k]; }); if (!t.certRequired) ch.certRequired = true;
         if (Object.keys(ch).length) await W.send([['Tools', 'update', ch, { recordId: t.recordId }]]);
-        const r = await R.upload(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
+        const r = await U.keepFile(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
         U.closeWindow(true); U.toast(U.outcome(r, 'The certificate'));
       });
     });

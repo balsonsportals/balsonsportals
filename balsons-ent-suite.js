@@ -399,6 +399,7 @@
       return c.toDataURL('image/jpeg', 0.82);
     }
     if (file.type !== 'application/pdf') throw X.fail('BAD_INPUT', 'Choose a JPG, PNG or PDF file.');
+    if (await file.slice(0, 4).text() !== '%PDF') throw X.fail('BAD_INPUT', 'This file is called a PDF but is none. Choose a JPG, PNG or PDF file.');
     if (file.size > 10 * 1024 * 1024) throw X.fail('BAD_INPUT', 'The PDF is larger than 10 MB.');
     return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(X.fail('BAD_INPUT', 'The file could not be read.')); r.readAsDataURL(file); });
   }
@@ -406,6 +407,8 @@
   /** One sentence that tells the truth about where the entry is now. */
   const number = r => r.key && !/\|/.test(r.key) ? ': ' + r.key : '';                 // a day or a month in the muster has a key of its parts, and that is no number for a person
   const outcome = (r, what) => r.state === 'saved' ? what + ' was saved' + number(r) + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : r.sending ? what + ' is safe on this device and is being sent' + number(r) + '.' : what + ' is waiting to send. It is safe on this device.';
+  /** Saves a file from a form. A refused one leaves the waiting list, and the form stays open with the reason. */
+  async function keepFile(file, info, code) { const r = await R.upload(file, info, code); if (r.state === 'refused') { await R.remove(r.code, true); throw X.fail('BAD_INPUT', r.error); } return r; }
   function cameraWindow(start) {
     const seat = X.me().seat, own = (start && start.department) || seat, folders = d => Object.entries(D.VAULTS[d].folders).map(e => [e[0], e[1].slice(3).replace(/_/g, ' ')]);
     openWindow('Save a photo or PDF', '<form><div class="bp-field"><label for="u-file">Photo or PDF</label><input type="file" id="u-file" accept="image/*,application/pdf"' + (seat === 'admin' ? '' : ' required') + '></div>' + (seat === 'admin' ? field('u-link', 'Or the link of a file in Google Drive', { required: false, max: 300, plain: true, hint: 'For a file that is already in Drive and is not shared by link.' }) : '') +
@@ -416,7 +419,7 @@
         const info = { department: $('u-dep') ? val('u-dep') : seat, folder: val('u-folder'), title: val('u-title'), reference: val('u-ref'), category: val('u-cat'), expiry: val('u-exp'), note: val('u-note') }, file = $('u-file').files[0], link = $('u-link') ? val('u-link') : '';
         if (!file && !link) throw X.fail('BAD_INPUT', 'Choose a file or paste its Drive link.');
         if (file && link) throw X.fail('BAD_INPUT', 'Choose a file or paste a link, not both.');
-        const r = await R.upload(file ? await shrink(file) : '', link ? Object.assign(info, { link: link }) : info);
+        const r = await keepFile(file ? await shrink(file) : '', link ? Object.assign(info, { link: link }) : info);
         closeWindow(true); toast(outcome(r, 'The file'));
       });
     });
@@ -451,7 +454,7 @@
       $('s-down').onclick = async () => { try { p.need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
         p.need();
-        const r = await R.upload(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
+        const r = await keepFile(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
         closeWindow(true); toast(outcome(r, 'The signature'));
       });
     });
@@ -530,5 +533,5 @@
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 
-  Object.assign(B, { start: start, ui: { $: $, syncNow: syncNow, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, install: install, reconnect: reconnect } });
+  Object.assign(B, { start: start, ui: { $: $, syncNow: syncNow, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, keepFile: keepFile, install: install, reconnect: reconnect } });
 })(self);

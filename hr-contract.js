@@ -3,7 +3,7 @@
   'use strict';
   const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, H = B.hr, C = root.BALSONS_CHECKS, Y = root.BALSONS_PAYROLL;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, live = S.live, num = S.num, days = S.days, button = S.button, card = S.card, today = () => C.todayIndia();
-  const AGREED = ['Approved', 'Part paid', 'Paid'], OPEN = ['Draft', 'Returned'], rs = n => typeof n === 'number' ? '\u20b9 ' + num(n) : tag('tbd', 'TBD');
+  const AGREED = ['Approved', 'Part paid', 'Paid'], OPEN = ['Draft', 'Returned'], rs = S.rupees;
   const FILES = ['Labour licence', 'Insurance policy', 'GST certificate', 'PAN', 'Agreement', 'Other'];
   const order = id => R.find('Work_Orders', 'workOrderId', id), orderName = id => { const o = order(id); return o ? o.number : id || '\u2014'; };
   const workersOf = con => live('Employees').filter(e => e.category === 'Contract' && e.contractorId === con && e.status === 'Active');
@@ -61,7 +61,7 @@
       const draw = () => { const l = conDocs(c.contractorId); $('kd').innerHTML = l.length ? '<div class="hr-files">' + l.map(d => '<div><b>' + esc(d.category || d.title) + '</b><span>' + (d.expiry ? S.expiry(d.expiry) : tag('ok', 'Saved')) + '</span><span class="bp-muted">' + esc(when(d.createdAt)) + '</span><button type="button" class="bp-mini" data-open="' + esc(d.recordId) + '">Open</button></div>').join('') + '</div>' : '<p class="bp-empty">No document is saved for this contractor.</p>'; $('kd').querySelectorAll('[data-open]').forEach(b => { b.onclick = () => U.openFile(b, b.dataset.open); }); };
       $('kd-file').onchange = async e => {
         const f = e.target.files[0]; U.clean(); if (!f) return; e.target.value = ''; U.toast('Saving the file\u2026');
-        try { const k = $('kd-kind').value, r = await R.upload(await U.shrink(f), { folder: 'contract', title: k + ' of ' + c.agency, reference: c.contractorId, category: k, expiry: U.val('kd-exp') }); if (r.state === 'refused') { await R.remove(r.code, true); throw X.fail('BAD_INPUT', r.error); } U.toast(U.outcome(r, 'The file')); await R.sync(); } catch (x) { U.toast(x.message); }
+        try { const k = $('kd-kind').value, r = await U.keepFile(await U.shrink(f), { folder: 'contract', title: k + ' of ' + c.agency, reference: c.contractorId, category: k, expiry: U.val('kd-exp') }); U.toast(U.outcome(r, 'The file')); await R.sync(); } catch (x) { U.toast(x.message); }
         if (box.isConnected) draw();
       };
       draw();

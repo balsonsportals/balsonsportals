@@ -12,7 +12,7 @@
   const names = (t, f, more) => Array.from(new Set((more || []).concat(live(t).map(r => r[f]).filter(Boolean).sort())));
   const days = d => Math.round((Date.parse(d) - Date.parse(C.todayIndia())) / 86400000);
   const expiry = d => !d ? '' : days(d) < 0 ? tag('bad', 'Expired ' + B.docs.dmy(d)) : days(d) <= 30 ? tag('warn', 'Due ' + B.docs.dmy(d)) : tag('ok', B.docs.dmy(d));
-  const num = n => Number(n).toLocaleString('en-IN'), rupees = n => typeof n === 'number' ? '\u20b9 ' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : tag('tbd', 'TBD');
+  const num = n => Number(n).toLocaleString('en-IN'), rupees = n => typeof n === 'number' ? '\u20b9 ' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) : tag('tbd', 'TBD');
 
   // ---------------------------------------------------------------- Parts of a screen
   /** help: the topic that the question mark opens. */

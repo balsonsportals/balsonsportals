@@ -50,6 +50,18 @@ test('counted words are written out, and the codes of a catalogue are always in 
   const f = K.fromCatalogue({ tools: [{ id: 'hf-001', cat: 'Hardware & Fasteners', name: 'Test wrench', qty: 3, vendorA: 10 }] }).tables; assert.deepEqual([f.Tools[0].itemId, f.Quotes[0].itemId], ['HF-001', 'HF-001']);
 });
 
+test('the change number of a decision is given out only after its rows are written, so that no other device misses them', () => {
+  const g = readyGoogle({ purchase: true }), tool = T.tool(g), id = (T.quotes(g, tool, [100, 101, 102]), T.draft(g, T.vendor(g), [{ itemId: tool, qty: 2, rate: 100 }])), seen = [], flush = g.context.SpreadsheetApp.flush; T.fine(T.step(g, id, 'submit'));
+  const before = Number(g.props.REV_store); g.context.SpreadsheetApp.flush = () => { seen.push(Number(g.props.REV_store)); return flush(); };
+  T.fine(T.decide(g, id)); g.context.SpreadsheetApp.flush = flush; assert.deepEqual(seen, [before]); assert.ok(Number(g.props.REV_store) > before);
+  assert.ok(g.as('purchase', 'changes', { since: { store: before } }).rows.some(r => r[0] === 'Purchase_Orders' && r[1].status === 'Approved'));
+});
+
+test('a name that starts with signs of Google Sheets does not break the check of the audit log', () => {
+  const g = readyGoogle(); for (const operator of ["'=1+1", "''+91", "=A1", "'Ravi"]) assert.ok(g.as('hr', 'changeOperator', { operator }).ok, operator);
+  assert.equal(g.as('admin', 'checkAudit', {}).intact, true); assert.equal(g.as('admin', 'checkAudit', {}).brokenAt, undefined);
+});
+
 // ---------------------------------------------------------------- In a real Chrome
 describe('Found in the full test', { concurrency: 3 }, () => {
 test('all five seats on one computer: each one finds its records again after the tabs were closed, and entries that wait stay', async () => {
@@ -93,6 +105,14 @@ test('Admin sees in the HR Portal no step that only HR may do', async () => {
   const g = readyGoogle(), con = g.table('Contractors')[0].contractorId, wo = g.table('Work_Orders')[0].workOrderId, a = await on(g, 'admin', { page: PAGE.hr, at: '#contract:muster:month' }), { p } = a; assert.ok(con);
   await p.selectOption('#cm-wo', wo); await p.waitForFunction(() => /HR closes a period/.test(document.querySelector('#v-contract').innerText)); assert.equal(await p.locator('#cm-f').count(), 0); await a.go('contract:bills'); assert.match(await p.innerText('#v-contract'), /HR makes a bill/); assert.equal(await p.locator('#kb-new').count(), 0); await a.end();
   const h = await on(g, 'hr', { at: '#contract:muster:month' }); await h.p.selectOption('#cm-wo', wo); await h.p.waitForSelector('#cm-f'); await h.go('contract:bills'); assert.equal(await h.p.locator('#kb-new').count(), 1); await h.end();
+});
+
+test('a file that is not accepted leaves the form open, waits nowhere, and changes nothing else', async () => {
+  const g = readyGoogle({ purchase: true }), o = T.whole(g), ref = T.arrive(g, o.line, 10); T.accept(g, ref); T.bill(g, o.id, [[o.line, 10, 100, 18]]); const fake = { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('no pdf at all') };
+  const a = await on(g, 'admin'), { p } = a; await a.go('vault'); await p.click('text=Add a document'); await p.fill('#u-title', 'Test policy'); await p.setInputFiles('#u-file', fake); await a.refuses(/is none/); assert.equal(await p.inputValue('#u-title'), 'Test policy'); await a.end();
+  // The server looks at the first bytes too. Its refusal stays in the form and leaves the waiting list.
+  const b = await on(g, 'purchase'); const r = await b.p.evaluate(async () => { try { await window.BALSONS.ui.keepFile('data:application/pdf;base64,' + btoa('no pdf at all'), { folder: 'bills', category: 'Vendor bill', title: 'x' }); return 'saved'; } catch (e) { return e.message + ' ' + window.BALSONS.records.status().refused; } });
+  assert.match(r, /Only JPG, PNG and PDF.* 0$/); assert.equal(g.table('Vault_Documents').length, 0); await b.end();
 });
 
 test('typing stock without internet: the item counts as entered at once, and a refused number does not stay in the list', async () => {
