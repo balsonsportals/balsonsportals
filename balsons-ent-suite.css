@@ -145,9 +145,9 @@ form > .bp-group:first-child { margin-top: 0; }
 #bp-bar .idle { padding: 0 10px; font-size: 14px; color: var(--muted); } #bp-idle { font-variant-numeric: tabular-nums; } .bp-soon #bp-idle { color: var(--red); font-weight: 700; }
 #bp-state small { font-size: 13px; font-weight: 500; } #bp-bar #bp-state small { color: var(--muted); }
 #bp-state .dot { width: 10px; height: 10px; border-radius: 50%; background: #35A266; flex: none; } #bp-state .dot.off { background: #E59A00; border-radius: 2px; } #bp-state .dot.bad { background: #E5484D; border-radius: 2px; transform: rotate(45deg); }
-#bp-toast { position: fixed; z-index: 80; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 10px; background: #0A2025; color: #fff; font-weight: 600; box-shadow: 0 6px 22px rgba(0, 32, 39, .4); }
+#bp-toast { position: fixed; z-index: 80; pointer-events: none; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 10px; background: #0A2025; color: #fff; font-weight: 600; box-shadow: 0 6px 22px rgba(0, 32, 39, .4); }
 .bp-locked #bp-toast { top: 16px; bottom: auto; }
-#bp-toast button { margin-left: 12px; min-height: 36px; border: 1px solid #fff; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--font); padding: 4px 12px; cursor: pointer; }
+#bp-toast button { pointer-events: auto; margin-left: 12px; min-height: 36px; border: 1px solid #fff; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--font); padding: 4px 12px; cursor: pointer; }
 .bp-print-frame { position: fixed; left: -10000px; top: 0; width: 210mm; height: 297mm; border: 0; }
 /* Manual & Help/FAQ, and the question mark that opens it */
 .hr-q { width: 26px; height: 26px; margin-left: 4px; padding: 0; border: 1px solid var(--c-500); border-radius: 50%; background: #fff; color: var(--c-900); font: 700 14px/1 var(--font); cursor: pointer; vertical-align: 2px; position: relative; } .hr-q::after { content: ''; position: absolute; inset: -9px; }

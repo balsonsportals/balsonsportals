@@ -59,6 +59,8 @@ test('SHR-03, R-SH-03, R-OF-03 50 offline entries survive a restart and arrive o
   await d.net(false);
   await addVisitor(p, 'Visitor 1');
   assert.match(await p.textContent('#bp-toast'), /waiting to send/);
+  // The message lies over the page for a moment: a tap goes through it to the form below, and only its own button takes one.
+  assert.equal(await p.evaluate(() => { const t = document.querySelector('#bp-toast'), r = t.getBoundingClientRect(); return !t.hidden && t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), false, 'the message must not catch a tap');
   await p.evaluate(async () => { for (let i = 2; i <= 50; i++) await window.BALSONS.records.save('Visitors', 'create', { name: 'Visitor ' + i, host: 'Test Host', timeIn: new Date().toISOString() }); });
   const id = await p.evaluate(() => window.BALSONS.records.find('Visitors', 'name', 'Visitor 1').recordId);
   await p.evaluate(async r => { await window.BALSONS.records.save('Visitors', 'update', { company: 'First change' }, { recordId: r }); await window.BALSONS.records.save('Visitors', 'update', { company: 'Second change' }, { recordId: r }); }, id);
