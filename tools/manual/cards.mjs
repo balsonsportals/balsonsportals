@@ -1,4 +1,4 @@
-/* The three pocket quick-cards. One A4 sheet gives four cards of A6: English on page 1 and Hindi on page 2. All four are the same, so either way of two-sided printing fits. */
+/* The four pocket quick-cards. One A4 sheet gives four cards of A6: English on page 1 and Hindi on page 2. All four are the same, so either way of two-sided printing fits. */
 import { esc, fonts, logo, pictures } from './page.mjs';
 
 /* [English title, English text, Hindi title, Hindi text] */
@@ -21,7 +21,13 @@ export const CARDS = {
     ['Return', 'Loans and returns, Return. Enter how many came back and the condition.', 'वापसी', 'Loans and returns, Return। कितने लौटे और हालत लिखें।'],
     ['From the Gate', 'Stock Inward / GRN. Check, then Accept, Correct or Reject.', 'गेट से सामान', 'Stock Inward / GRN। जाँचें, फिर Accept, Correct या Reject।'],
     ['Locked item', 'The certificate has expired. Do not issue. Certificates, Renew.', 'लॉक सामान', 'प्रमाणपत्र खत्म है। जारी न करें। Certificates में Renew।'],
-    ['TBD', 'Not counted yet, not 0. Count it and enter the number.', 'TBD', 'अभी गिना नहीं गया, यह 0 नहीं है। गिनकर संख्या भरें।']] }
+    ['TBD', 'Not counted yet, not 0. Count it and enter the number.', 'TBD', 'अभी गिना नहीं गया, यह 0 नहीं है। गिनकर संख्या भरें।']] },
+  purchase: { file: 'BALSONS_v2027_Quick_Card_Purchase.pdf', title: ['Purchase', 'खरीद'], sub: ['From the need to the payment', 'ज़रूरत से भुगतान तक'], rows: [
+    ['Ask vendors', 'Requirements, Ask vendors. Send the papers. Type in rates.', 'रेट पूछना', 'Requirements, Ask vendors। कागज़ भेजें। Type in rates में रेट भरें।'],
+    ['Order', 'Compare quotes, Make the order, Send to Admin.', 'ऑर्डर', 'Compare quotes, Make the order, फिर Send to Admin।'],
+    ['After the approval', 'Send the paper to the vendor. Then press Mark as sent.', 'स्वीकृति के बाद', 'विक्रेता को कागज़ भेजें। फिर Mark as sent दबाएँ।'],
+    ['Late goods', 'Deliveries, Late, Remind. Send the message.', 'देर से आने वाला सामान', 'Deliveries, Late, Remind। संदेश भेजें।'],
+    ['Bill', 'Enter a bill as on the paper. Red line: do not pay it in full.', 'बिल', 'Enter a bill में कागज़ जैसा भरें। लाल लाइन: पूरा भुगतान न करें।']] }
 };
 const LOOK = `
 @page { size: A4; margin: 0; } *, *::before, *::after { box-sizing: border-box; } body { margin: 0; color: #0F2A31; font-family: Inter, "Noto Sans Devanagari", sans-serif; }
@@ -34,5 +40,5 @@ h2 { margin: 0; font-size: 13pt; line-height: 1.2; color: var(--c); } li p, .las
 [lang=hi] h2 { line-height: 1.35; } [lang=hi] li p, [lang=hi] .last p { line-height: 1.38; font-size: 10.6pt; }`;
 export function cardHtml(seat) {
   const c = CARDS[seat], side = i => { const l = i ? 'hi' : 'en', card = '<section class="card" lang="' + l + '"><header><div><h1>' + esc(c.title[i]) + '</h1><p>' + esc(c.sub[i]) + '</p></div><img src="' + logo() + '" alt="BALSONS"></header><ol>' + c.rows.map((r, n) => '<li><b>' + (n + 1) + '</b><div><h2>' + esc(r[i * 2]) + '</h2><p>' + esc(r[i * 2 + 1]) + '</p></div></li>').join('') + '</ol><div class="last">' + LAST.map(r => '<h2>' + esc(r[i * 2]) + '</h2><p>' + esc(r[i * 2 + 1]) + '</p>').join('') + '</div><footer><span>BALSONS v2027, JTRWF Project</span><span>' + pictures().version + '</span></footer></section>'; return '<div class="sheet">' + card.repeat(4) + '<i class="cut v" style="top:0"></i><i class="cut v" style="bottom:0"></i><i class="cut v" style="top:145.5mm"></i><i class="cut h" style="left:0"></i><i class="cut h" style="right:0"></i><i class="cut h" style="left:102mm"></i></div>'; };
-  return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>BALSONS v2027 Quick-Card ' + esc(c.title[0]) + '</title><style>' + fonts() + ':root { --c: ' + { hr: '#6D2F63', gate: '#1A4C93', store: '#00697A' }[seat] + '; }' + LOOK + '</style></head><body>' + side(0) + side(1) + '</body></html>\n';
+  return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>BALSONS v2027 Quick-Card ' + esc(c.title[0]) + '</title><style>' + fonts() + ':root { --c: ' + { hr: '#6D2F63', gate: '#1A4C93', store: '#00697A', purchase: '#7A3F1D' }[seat] + '; }' + LOOK + '</style></head><body>' + side(0) + side(1) + '</body></html>\n';
 }

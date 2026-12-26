@@ -4,17 +4,12 @@
   'use strict';
   const B = root.BALSONS, X = B.session, U = B.ui, W = B.work, P = B.docs, S = B.shell, T = B.store, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, live = S.live, card = S.card, button = S.button, num = S.num;
-  const india = t => new Date(Date.parse(t) + 19800000).toISOString(), day = t => t ? india(t).slice(0, 10) : '', dmy = t => t ? P.dmy(day(t)) : '', money = n => n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), figure = v => v === '' || v === undefined || v === null ? '' : v === C.TBD ? 'TBD' : num(v), some = v => v ? num(v) : '', signed = n => (n > 0 ? '+' : '') + num(n);
-  const blank = { find: '', cat: '', status: '', part: '', from: '', to: '' }; let f = Object.assign({}, blank);
-  const inCat = id => !f.cat || (T.item(id) || {}).category === f.cat, inDays = d => !!d && d >= f.from && d <= f.to, name = id => (T.item(id) || {}).name || id, uom = id => (T.item(id) || {}).uom || '';
-  const counted = t => T.checkState(t) === 'ok', described = t => t.name + (t.spec ? ', ' + t.spec : ''), isLate = d => !!d && d < T.today(), dueText = d => P.dmy(d) + (isLate(d) ? ' (late)' : '');
+  const E = B.reports.engine(S, { item: id => T.item(id) || (C.isOther(id) ? live('Buy_Items').find(t => t.itemId === id) : undefined), cats: T.CATS, tabs: S.tabs(T.TOOL_TABS, 'reports') }), f = E.f, section = E.section, say = E.say, fromServer = E.fromServer, inCat = E.inCat, inDays = E.inDays, name = E.name, uom = E.uom;
+  const day = B.reports.day, dmy = B.reports.dmy, money = B.reports.money, figure = B.reports.figure, some = B.reports.some, signed = B.reports.signed, isLate = B.reports.isLate, dueText = B.reports.dueText, ASK = B.reports.ASK;
+  const counted = t => T.checkState(t) === 'ok', described = t => t.name + (t.spec ? ', ' + t.spec : '');
   const tools = every => T.now().tools.filter(t => t.itemId && (every || t.status === 'Active') && inCat(t.itemId) && W.matches(f.find, t.itemId, t.name, t.spec, t.bin));
   const byCat = (list, make) => T.CATS.concat(Array.from(new Set(list.map(t => t.category))).filter(c => !T.CATS.includes(c))).map(c => [c, list.filter(t => t.category === c)]).filter(g => g[1].length).map(g => make(g[0], g[1]));
   const estimate = list => { const s = list.map(t => T.cost(t).sum); return { sum: K.paise(s.reduce((n, x) => n + (x || 0), 0)), none: s.filter(x => x === null).length }; };
-  /** One section. items: the rows are items that were searched already, so that the sums above them stay right. */
-  const section = (part, title, heads, rows, none, items) => { const l = items ? rows : rows.filter(r => W.matches(f.find, ...r)); return { part: part, title: title + ' (' + num(l.length) + ')', heads: heads, rows: l, none: none }; };
-  /** A section that has nothing to show yet, and says why. */
-  const say = (part, title, text) => ({ part: part, title: title, heads: [], rows: [], none: text });
 
   // ---------------------------------------------------------------- What came back in a bad condition
   /** Every return that was not good: { at, itemId, qty, aside (not put back into the stock), condition, from, number, note } */
@@ -72,25 +67,6 @@
     return list;
   }
 
-  // ---------------------------------------------------------------- R04 Procurement and goods receipt
-  const WAY = ['Ordered', 'Part received'], ASK = { '': () => true, Open: r => r.status === 'Open', Enquiry: r => r.status === 'Enquiry', way: r => WAY.includes(r.status), late: r => K.ASKED.includes(r.status) && isLate(r.neededBy), Received: r => r.status === 'Received' };
-  const stepOf = r => (T.STEP[r.status] || ['', r.status])[1];
-  /** The sections of this report in their fixed order. Everything comes in with d, so that the Purchase Portal can make the same rows from its own data:
-   *  requests, quotes, rfqs: records. all: no status is chosen. receipts: makes the section of the goods received from (part, title, heads, row, none, fits). */
-  function procurement(d) {
-    const rfq = {}, mine = {}, code = id => [id, name(id)], running = r => K.ASKED.includes(r.status), old = r => S.days(r.date) ? -S.days(r.date) + ' days' : 'Today'; d.rfqs.forEach(r => { rfq[r.rfqId] = r; }); d.requests.forEach(r => { mine[r.itemId] = true; });
-    const offers = d.quotes.filter(q => q.status !== 'Cancelled' && mine[q.itemId] && (q.vendorRates || []).some(v => v && v.rate > 0)), known = {}; d.requests.forEach(r => { known[r.requirementId] = true; });
-    return [
-      section('ask', 'Purchase requests', ['Requirement', 'Date', 'Code', 'Item', 'To buy', 'Unit', 'Reason', 'Needed by', 'Request to vendors', 'Running for', 'State'], d.requests.map(r => [r.requirementId, P.dmy(r.date)].concat(code(r.itemId), [num(r.qty), r.uom, r.reason + (r.note ? ': ' + r.note : ''), running(r) ? dueText(r.neededBy) : P.dmy(r.neededBy), r.rfqId ? r.rfqId + (rfq[r.rfqId] ? ', ' + P.dmy(rfq[r.rfqId].date) + (rfq[r.rfqId].vendor ? ', ' + rfq[r.rfqId].vendor : '') : '') : '', running(r) ? old(r) : '', stepOf(r)])), 'No request fits these filters.'),
-      say('approve', 'Approvals', 'No approval is recorded. Approvals come with the Purchase Portal, which is not open yet.'),
-      section('quotes', 'Quotations and vendor comparison', ['Quote', 'Code', 'Item', 'Unit', 'First vendor (\u20b9)', 'Second vendor (\u20b9)', 'Third vendor (\u20b9)', 'Lowest (\u20b9)', 'Lowest from', 'GST %', 'State'], offers.map(q => { const v = q.vendorRates, low = K.lowest(q, null), one = x => x && x.rate > 0 ? (x.name ? x.name + ': ' : '') + money(x.rate) : ''; return [q.quoteId].concat(code(q.itemId), [uom(q.itemId), one(v[0]), one(v[1]), one(v[2]), money(low && low.rate), low ? v[low.vendor].name || 'Vendor ' + (low.vendor + 1) : '', figure(q.gst), q.status === 'Ordered' ? 'Marked as ordered' : q.status]); }), 'No vendor rate is entered for these requests.'),
-      say('orders', 'Purchase orders', 'No order number is recorded. Orders come with the Purchase Portal, which is not open yet. Until then "Ordered" means that Store marked the quote as ordered.'),
-      d.receipts('came', 'Goods received (GRN)', ['Receipt', 'Accepted on', 'Gate entry', 'Gate date', 'Code', 'Item', 'Quantity', 'Unit', 'Requirement', 'Return of challan', 'Remark', 'By'], r => [r.acceptanceId, when(r.time), r.gateRef, P.dmy(r.date)].concat(code(r.itemId), [num(r.qty), uom(r.itemId), r.requirementId, r.challan, (r.status === 'Corrected' ? 'Corrected. ' : '') + (r.reason || ''), r.operator]), 'Nothing was accepted in these days.', r => d.all || known[r.requirementId]),
-      section('wait', 'Pending deliveries', ['Requirement', 'Code', 'Item', 'Ordered', 'Arrived', 'Still to come', 'Unit', 'Quote', 'Needed by', 'State'], d.requests.filter(r => WAY.includes(r.status)).map(r => [r.requirementId].concat(code(r.itemId), [num(r.qty), some(r.received), num(K.toCome(r)), r.uom, r.quoteId, dueText(r.neededBy), stepOf(r)])), 'No ordered item is still to come.')
-    ];
-  }
-  const requests = () => S.newest(live('Purchase_Requirements').filter(r => r.requirementId && r.status !== 'Cancelled' && inCat(r.itemId) && (inDays(r.date) || K.ASKED.includes(r.status)) && ASK[f.status](r)), 'requirementId');
-
   // ---------------------------------------------------------------- R05 Verification and condition
   function condition() {
     const last = {}, draft = {}, is = f.status; S.newest(live('Stock_Counts').filter(c => c.status !== 'Cancelled'), 'updatedAt').forEach(c => { if (!last[c.itemId]) last[c.itemId] = c; if (c.status === 'Draft') draft[c.itemId] = true; });
@@ -107,50 +83,11 @@
     { id: 'inventory', code: 'R01', group: 'Inventory', title: 'Tool Master & Inventory Report', text: 'All tools with the required quantity, the usable stock that was verified, damaged and repair stock, and the availability', wide: true, make: inventory, parts: [['sum', 'Summary'], ['list', 'Tools']], status: Object.entries(AVAILABLE), foot: 'Every item starts with stock 0 and shows Not entered until Store enters the real stock. Usable is what Store entered or counted. Damaged and To repair are pieces that came back in that condition and were not put back into the stock. The portal does not record yet when a repair is finished: count the item when a repaired piece is back on the shelf.' },
     { id: 'purchase', code: 'R02', group: 'Procurement Requirement', title: 'Tool Purchase Requirement Report', text: 'Tools to buy with the shortage, the estimated cost and the priority. Zero stock and partial stock are filters', wide: true, make: purchase, parts: [['sum', 'Summary'], ['buy', 'To buy'], ['asked', 'Asked for already'], ['open', 'Cannot be worked out yet']], status: [['zero', 'Zero stock'], ['part', 'Partial stock'], ['low', 'Low stock'], ['high', 'High priority'], ['asked', 'Asked for already'], ['open', 'Cannot be worked out yet']], foot: 'Priority: 1 High when nothing is left on the shelf, 2 Medium when less than half of the required quantity is owned, 3 Normal for the rest. Shortage is required less owned. To buy is the shortage less what is asked for already. The estimate uses the lowest known rate, without GST.' },
     { id: 'movement', code: 'R03', group: 'Operations', title: 'Tool Allocation & Movement Report', text: 'Who has which tool at which site, and every issue, return, transfer and change of the stock', wide: true, days: true, server: ['transfers', 'moves'], make: movement, parts: [['now', 'Out now'], ['issued', 'Issued'], ['back', 'Returned'], ['passes', 'Tool passes'], ['moved', 'Transfers'], ['log', 'Transaction history']], status: [['out', 'Still out'], ['late', 'Late'], ['back', 'Returned']] },
-    { id: 'procurement', code: 'R04', group: 'Purchasing', title: 'Procurement & Goods Receipt Report', text: 'Purchase requests, quotations with the comparison of vendors, goods received and pending deliveries', wide: true, days: true, server: ['receipts'], parts: [['ask', 'Purchase requests'], ['approve', 'Approvals'], ['quotes', 'Quotations and comparison'], ['orders', 'Purchase orders'], ['came', 'Goods received'], ['wait', 'Pending deliveries']], status: [['Open', 'Not asked yet'], ['Enquiry', 'Vendors asked'], ['way', 'Ordered, still to come'], ['late', 'Late'], ['Received', 'Received']], foot: 'A request that is still running stands here whatever its date is.',
-      make: () => procurement({ requests: requests(), quotes: live('Quotes'), rfqs: live('Rfqs'), all: !f.status, receipts: (part, title, heads, row, none, fits) => fromServer(part, 'receipts', title, heads, row, none, fits) }) },
+    B.reports.procurement(E, live, false),
     { id: 'condition', code: 'R05', group: 'Compliance', title: 'Tool Verification & Condition Report', text: 'What was verified and what is pending, differences and corrections, damaged tools and the repair status', wide: true, days: true, make: condition, parts: [['check', 'Physical verification'], ['diff', 'Differences and corrections'], ['damaged', 'Damaged'], ['repair', 'Repair status'], ['lost', 'Lost']], status: [['ok', 'Verified'], ['left', 'Verification pending'], ['wait', 'To approve'], ['diff', 'With a difference'], ['bad', 'Damaged, to repair or lost']], foot: 'The verification shows every tool as it stands today. The days count for the differences and for tools that came back.' }
   ];
 
-  // ---------------------------------------------------------------- The rows that only the server has
-  let got = {};                                                         // { key, rows: { moves: [] }, more, error, busy }
-  function fetchRows(r, again) {
-    const key = [r.id, f.from, f.to].join('|'); if (got.key === key && !again) return;
-    const mine = got = { key: key, busy: true, rows: {}, more: 0 };
-    Promise.all(r.server.map(w => X.call('toolMoves', { what: w, from: f.from, to: f.to }, 120000).then(a => { mine.rows[w] = a.rows; mine.more += a.more; }))).catch(e => { mine.error = S.problem(e, 'This part'); }).then(() => { mine.busy = false; if (got === mine) S.draw(); });
-  }
-  function fromServer(part, what, title, heads, row, none, fits) {
-    const l = got.rows && got.rows[what]; if (!l) return Object.assign(say(part, title, got.busy ? 'Loading\u2026' : 'Not in this copy. ' + (got.error || '')), { missing: true });
-    return section(part, title, heads, l.filter(r => inCat(r.itemId) && (!fits || fits(r))).map(row), none);
-  }
-
-  // ---------------------------------------------------------------- The screen
-  let now = null;
-  const sections = () => now.make().filter(s => !f.part || s.part === f.part), label = (list, v) => (list.find(x => x[0] === v) || ['', ''])[1];
-  const about = () => [f.cat || 'All categories', f.part && label(now.parts, f.part), f.status && 'Status: ' + label(now.status, f.status), f.find && 'Search: ' + f.find, now.days && P.dmy(f.from) + ' to ' + P.dmy(f.to)].filter(Boolean).join(' \u00b7 ');
-  /** The number of this copy: report, day and minute in India. */
-  const reference = () => { const t = india(new Date(X.now()).toISOString()); return 'BHLS-' + now.code + '-' + t.slice(0, 10).replace(/-/g, '') + '-' + t.slice(11, 16).replace(':', ''); }, made = () => 'Made on ' + when(new Date(X.now()).toISOString()) + ' by ' + X.me().operator;
-  const paper = () => Object.assign(P.sheet({ title: now.title, reference: reference(), sub: [reference(), P.letterhead().site, made(), about()].filter(Boolean).join(' \u00b7 '), sections: sections().map(s => [s.title, { heads: s.heads.length ? s.heads : ['Note'], rows: s.rows, none: s.none || 'None' }]).concat(now.foot ? [['Note', [[now.foot, ' ']]]] : []) }), now.wide ? { page: 'A4 landscape' } : {});
-  const ready = () => { if (!got.busy || !sections().some(s => s.missing)) return true; U.toast('The report is still loading.'); return false; };
-  const MOST = 40, none = v => v === '' || v === undefined, table = s => '<h3>' + esc(s.title) + '</h3>' + (s.rows.length ? '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + s.heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + s.rows.slice(0, MOST).map(r => '<tr>' + r.map((v, i) => '<td data-label="' + esc(s.heads[i]) + '"' + (none(v) ? ' class="none"' : String(v).length < 9 ? ' class="short"' : '') + '>' + (none(v) ? '<span class="bp-muted">\u2014</span>' : esc(v)) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' + (s.rows.length > MOST ? '<p class="bp-muted">The first ' + MOST + ' of ' + num(s.rows.length) + ' rows. The paper and the CSV file hold all of them.</p>' : '') : '<p class="bp-empty">' + esc(s.none || 'None') + '</p>');
-  S.add('reports', 'Tool Reports', {
-    /** a: '' for the list of the reports, or a report, and behind a slash the status it opens with, for example purchase/zero */
-    open: (el, a) => {
-      const want = String(a || '').split('/'); now = REPORTS.find(r => r.id === want[0]) || null; el.innerHTML = S.tabs(T.TOOL_TABS, 'reports'); got = {};
-      if (!now) { el.insertAdjacentHTML('beforeend', card('BALSONS tool reports', '<p class="bp-muted">Five reports. Choose one, set the search and the filters, and look at it here. Then print it, save it as a PDF or export it.</p><div class="st-reports">' + REPORTS.map((r, i) => '<button type="button" data-go="reports:' + r.id + '" aria-label="' + esc(r.title) + '"><i>0' + (i + 1) + '</i><span><em>' + esc(r.group) + '</em><b>' + esc(r.title) + '</b><small>' + esc(r.text) + '.</small></span></button>').join('') + '</div>', '', 'reports')); return; }
-      f = Object.assign({}, blank, { from: f.from, to: f.to, status: now.status.some(s => s[0] === want[1]) ? want[1] : '' }); if (!f.from) { f.to = T.today(); f.from = f.to.slice(0, 8) + '01'; }
-      el.insertAdjacentHTML('beforeend', card(now.title, '<p class="bp-muted">' + esc(now.text) + '.' + (now.server ? ' Some sections come from the server and need the internet.' : '') + '</p>' + S.search('rp-find', 'Search', S.pick('rp-cat', 'Category', [['', 'All categories']].concat(T.CATS), '') + S.pick('rp-status', 'Status', [['', 'All']].concat(now.status), f.status) + S.pick('rp-part', 'Section', [['', 'All sections']].concat(now.parts), '') + (now.days ? U.field('rp-from', 'From', { type: 'date', value: f.from }) + U.field('rp-to', 'To', { type: 'date', value: f.to }) : '')) + '<div class="bp-row">' + button('rp-print', 'Print or save as PDF', '') + button('rp-csv', 'Export CSV') + '<button type="button" class="bp-btn soft" data-go="reports">All reports</button></div><div class="st-ref" id="rp-ref"></div><div id="rp-list"></div>', '', 'reports'));
-      ['find', 'cat', 'status', 'part'].forEach(k => { $('rp-' + k).oninput = () => { f[k] = $('rp-' + k).value; S.draw(); }; });
-      if (now.days) ['from', 'to'].forEach(k => { $('rp-' + k).onchange = () => { const v = $('rp-' + k).value; if (!v) return; f[k] = v; if (f.from > f.to) { f[k === 'from' ? 'to' : 'from'] = v; $('rp-from').value = f.from; $('rp-to').value = f.to; } S.draw(); }; });
-      $('rp-print').onclick = () => { if (ready()) P.show(paper()); };
-      $('rp-csv').onclick = () => { if (!ready()) return; const s = sections(), heads = Array.from(new Set(s.flatMap(x => x.heads))); W.csv(reference() + '_' + now.title.replace(/[^A-Za-z]+/g, '_'), [['Section', r => r.part]].concat(heads.map(h => [h, r => r[h] === undefined ? '' : r[h]])), s.flatMap(x => x.rows.map(r => Object.assign({ part: x.title }, Object.fromEntries(x.heads.map((h, i) => [h, r[i]])))))); };
-    },
-    draw: () => {
-      if (!now) return; if (now.server) fetchRows(now);
-      $('rp-ref').innerHTML = '<b>' + esc(reference()) + '</b><span>' + esc(made()) + '</span><span>' + esc(about()) + '</span>';
-      $('rp-list').innerHTML = (got.more ? '<div class="bp-note warn">These days hold ' + num(got.more) + ' more rows than fit. Choose fewer days.</div>' : '') + sections().map(table).join('') + (now.foot ? '<p class="bp-muted">' + esc(now.foot) + '</p>' : '');
-    }
-  });
+  S.add('reports', 'Tool Reports', E.screen(REPORTS));
   /** The quick figures of the dashboard. Each one opens its report with the right filter. */
   T.quick = () => {
     const l = T.active().filter(t => t.itemId), n = k => l.filter(t => available(t) === k).length, buy = l.filter(t => T.kind(t) === 'buy'), e = estimate(buy), out = T.now().loans.filter(x => C.held(x)), all = live('Purchase_Requirements').filter(r => r.requirementId), way = all.filter(ASK.way), left = l.filter(t => !counted(t)).length, hurt = Object.values(aside('Damaged')).concat(Object.values(aside('Needs repair'))).reduce((a, b) => a + b, 0);

@@ -16,8 +16,9 @@
 (function (root) {
   'use strict';
 
-  const DEPARTMENTS = ['admin', 'hr', 'gate', 'store'];
-  const LABEL = { admin: 'Admin', hr: 'HR', gate: 'Main Gate', store: 'Store' };
+  /* Five seats work with four databases. Purchase has a seat and a vault of its own, and its records stand in the Store database. */
+  const DATABASES = ['admin', 'hr', 'gate', 'store'], SEATS = DATABASES.concat('purchase');
+  const LABEL = { admin: 'Admin', hr: 'HR', gate: 'Main Gate', store: 'Store', purchase: 'Purchase' };
 
   // Every record also has these. recordId is the code made by the device when the entry was first saved.
   const STANDARD = [
@@ -35,12 +36,18 @@
   const NEED_REASONS = ['Zero stock', 'Partial stock', 'Low stock', 'Job need'];
   const UNITS = ['EA', 'NOS', 'SET', 'PAIR', 'BOX', 'PKT', 'ROLL', 'PCS', 'KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
 
+  /* What Purchase buys besides the items of the Store: goods that are used up or stand outside the tool stock, and services. Such an item has a code of its own (BUY-0001) and never a stock. */
+  const BUY_GOODS = ['Construction material', 'Safety and PPE', 'Electrical and lighting', 'Fuel and lubricants', 'Office and stationery', 'Camp and kitchen', 'Medical and first aid', 'Vehicles and machines', 'Other goods'],
+    BUY_SERVICES = ['Transport and lifting', 'Labour and manpower', 'Internet and phone', 'Printing', 'Cleaning and camp services', 'Other services'], BUY_CATEGORIES = BUY_GOODS.concat(BUY_SERVICES),
+    BUY_UNITS = UNITS.concat(['BAG', 'CUM', 'CFT', 'SQM', 'RFT', 'TRIP', 'HOUR', 'DAY', 'MONTH', 'JOB']), BUY_FOR = ['Site work', 'Admin', 'HR', 'Main Gate', 'Store', 'Camp', 'Other'];
+  const ORDER_KINDS = ['Goods', 'Hire', 'Repair or testing', 'Service'], TAX_KINDS = ['CGST and SGST', 'IGST', 'No GST'];
   const ID_PROOFS = ['Driving licence', 'Voter ID', 'Aadhaar card', 'PAN card', 'Passport', 'Company ID', 'Other'];
   /* What stands on a Gate entry. */
   const GATE_CATEGORIES = ['Tools', 'Equipment', 'Returnable', 'Consumables'], GATE_CONDITIONS = ['OK', 'Damaged', 'Short Qty'], VEHICLE_TYPES = ['Truck', 'Trailer', 'Pickup / Tempo', 'Crane / Hydra', 'Car / SUV', 'Two-Wheeler'];
 
   /* db: which database. key: the number people read. series: how that number is made.
-   * share: fields another department may read. internal: never sent to a page by the normal sync.
+   * owner: the seat that writes these records and reads all of them, when it is not the seat of the database. then: the seat that writes them as soon as Admin has opened it; the seat of the database goes on reading them.
+   * share: fields another department may read. onlyWith: that department gets a record only when one of these fields is filled. internal: never sent to a page by the normal sync.
    * days: a closed or cancelled record older than this stays on the server only. */
   const TABLES = {
     // ---------------------------------------------------------------- Admin database
@@ -65,11 +72,11 @@
       f('rateId', 's', 'Rate No'), f('name', 's', 'Rate Name', REQ), f('value', 'n', 'Value', REQ), f('startDate', 'd', 'Start Date', REQ), f('source', 'l', 'Source'), f('confirmedBy', 's', 'Confirmed By'),
       status(['Draft', 'Confirmed', 'Cancelled'])] },
     Vault_Documents: { db: 'admin', key: 'documentId', series: 'DOC', rowSeat: 'department', fields: [
-      f('documentId', 's', 'Document No'), f('department', 's', 'Department', { one: DEPARTMENTS, req: true }), f('folder', 's', 'Folder'), f('title', 's', 'Title', REQ), f('category', 's', 'Category'),
+      f('documentId', 's', 'Document No'), f('department', 's', 'Department', { one: SEATS, req: true }), f('folder', 's', 'Folder'), f('title', 's', 'Title', REQ), f('category', 's', 'Category'),
       f('reference', 's', 'Reference'), f('fileId', 's', 'Drive File', { secret: true }), f('fileName', 's', 'File Name'), f('fileType', 's', 'File Type'), f('fileSize', 'n', 'File Size'), f('expiry', 'd', 'Expiry'), f('note', 'l', 'Note'),
       status(['Active', 'Cancelled'])] },
     Sign_Offs: { db: 'admin', key: 'signOffNo', series: 'SIGN', rowSeat: 'department', fields: [
-      f('signOffNo', 's', 'Sign-off No'), f('department', 's', 'Department', { one: DEPARTMENTS, req: true }), f('documentType', 's', 'Document Type'), f('reference', 's', 'Reference', REQ), f('signer', 's', 'Signer', REQ), f('signerRole', 's', 'Signer Role'),
+      f('signOffNo', 's', 'Sign-off No'), f('department', 's', 'Department', { one: SEATS, req: true }), f('documentType', 's', 'Document Type'), f('reference', 's', 'Reference', REQ), f('signer', 's', 'Signer', REQ), f('signerRole', 's', 'Signer Role'),
       f('summary', 'l', 'What Was Signed'), f('signedAt', 't', 'Signed At'), f('fileId', 's', 'Drive File', { secret: true }), status(['Signed', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- HR database
@@ -124,9 +131,10 @@
       f('requisitionId', 's', 'Requisition No'), f('role', 's', 'Role', REQ), f('vacancies', 'n', 'Vacancies'), f('stage', 's', 'Stage'), status(['Open', 'Closed', 'Cancelled']), late('note', 'l', 'Note')] },
 
     // ---------------------------------------------------------------- Main Gate database
-    Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan'] }, fields: movement('party', 'From').concat([late('lineId', 's', 'Challan Line', { link: 'Challan_Items' })]) },
+    Material_Inward: { db: 'gate', key: 'ref', series: 'IN', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan', 'orderId', 'orderLineId', 'noOrder'], purchase: ['ref', 'date', 'party', 'itemCode', 'description', 'qty', 'unit', 'status', 'orderId', 'orderLineId', 'noOrder'] }, onlyWith: { purchase: ['orderId', 'noOrder'] },
+      fields: movement('party', 'From').concat([late('lineId', 's', 'Challan Line', { link: 'Challan_Items' }), late('orderId', 's', 'Purchase Order', { link: 'Purchase_Orders' }), late('orderLineId', 's', 'Order Line', { link: 'Purchase_Order_Lines' }), late('noOrder', 'b', 'Came Without An Order')]) },
     Material_Outward: { db: 'gate', key: 'ref', series: 'OUT', days: 90, share: { store: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan', 'passId'] }, fields: movement('party', 'To').concat([late('expectedBack', 'd', 'Expected Back'), late('passId', 's', 'Tool Pass')]) },
-    Challans: { db: 'gate', key: 'ref', series: 'CHL', days: 90, share: { store: ['ref', 'status', 'passId'], storeOnlyWith: 'passId' }, fields: [
+    Challans: { db: 'gate', key: 'ref', series: 'CHL', days: 90, share: { store: ['ref', 'status', 'passId'] }, onlyWith: { store: ['passId'] }, fields: [
       f('ref', 's', 'Challan No'), f('date', 'd', 'Date', REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('expectedBack', 'd', 'Expected Back'), f('sender', 'j', 'Sender'), f('receiver', 'j', 'Receiver'), f('type', 's', 'Type', { one: ['Returnable', 'Non-Returnable'] }), f('passId', 's', 'Tool Pass'), f('note', 'l', 'Note'), status(['Open', 'Partially Returned', 'Returned', 'Closed', 'Cancelled']), late('outwardRef', 's', 'Made From Outward Entry', { link: 'Material_Outward' })] },
     Challan_Items: { db: 'gate', key: 'lineId', series: 'CHI', days: 90, fields: [
       f('lineId', 's', 'Line No'), f('ref', 's', 'Challan No', and(REQ, { link: 'Challans' })), f('line', 'n', 'Line'), f('itemCode', 's', 'Item Code'), f('description', 's', 'Description', REQ), f('hsn', 's', 'HSN'), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: UNITS }), f('receivedBack', 'n', 'Received Back'), status(['Active', 'Cancelled'])] },
@@ -145,7 +153,7 @@
       f('partyId', 's', 'Party No'), f('name', 's', 'Name', REQ), f('address', 'l', 'Address'), f('gstin', 's', 'GSTIN', { check: 'gstin' }), status(['Active', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- Store database
-    Tools: { db: 'store', key: 'itemId', series: 'ITEM', share: { gate: ['itemId', 'name', 'category', 'uom', 'qty', 'status'] }, fields: [
+    Tools: { db: 'store', key: 'itemId', series: 'ITEM', share: { gate: ['itemId', 'name', 'category', 'uom', 'qty', 'status'], purchase: '*' }, fields: [
       f('itemId', 's', 'Item Code'), f('category', 's', 'Category', REQ), f('name', 's', 'Name', REQ), f('spec', 's', 'Specification'), f('uom', 's', 'Unit', { one: UNITS, req: true }), f('qty', 'q', 'Quantity', { start: 'TBD' }), f('qtyConfirmedBy', 's', 'Quantity Confirmed By'), f('qtyConfirmedAt', 't', 'Quantity Confirmed At'),
       f('bin', 's', 'Bin'), f('minPar', 'n', 'Reorder Level'), f('hsn', 's', 'HSN'), f('unitPrice', 'm', 'Unit Price'), f('buyOrRent', 's', 'Buy or Rent', { one: ['Buy', 'Rent'] }), f('certRequired', 'b', 'Certificate Needed'), f('certNo', 's', 'Certificate No'), f('agency', 's', 'Testing Agency'), f('certDueDate', 'd', 'Certificate Due'), f('documentId', 's', 'File'), f('notes', 'l', 'Notes'), status(['Active', 'Not in use', 'Cancelled']),
       late('specStatus', 's', 'Specification Status', { one: SPEC_STATES }), late('searchWords', 's', 'Picture Search Words'), late('certLink', 's', 'Certificate Link', { check: 'webLink' }), late('gapId', 's', 'Safety Item No', { link: 'HSE_Gaps' }), late('needQty', 'q', 'Quantity Needed')] },
@@ -156,18 +164,51 @@
     Tool_Passes: { db: 'store', key: 'passId', series: 'PASS', share: { gate: ['passId', 'itemId', 'qty', 'issuedTo', 'status', 'challanNo', 'returned', 'due', 'purpose'] }, fields: [
       f('passId', 's', 'Pass No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('issuedTo', 's', 'Issued To', REQ), status(['At gate', 'Out', 'Returned', 'Accepted', 'Cancelled']), f('challanNo', 's', 'Challan No'), f('returned', 't', 'Returned At'), f('accepted', 't', 'Accepted At'),
       late('due', 'd', 'Expected Back'), late('purpose', 'l', 'Purpose'), late('acceptedQty', 'n', 'Quantity Accepted'), late('condition', 's', 'Condition', { one: CONDITIONS }), late('note', 'l', 'Note')] },
-    Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', days: 90, share: { gate: ['gateRef', 'status'] }, fields: [
-      f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code', { link: 'Tools' }), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason'), late('requirementId', 's', 'Purchase Requirement')] },
+    Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', days: 90, share: { gate: ['gateRef', 'status'], purchase: '*' }, fields: [
+      f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code', { link: 'Tools', or: 'Buy_Items' }), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason'), late('requirementId', 's', 'Purchase Requirement'), late('orderLineId', 's', 'Order Line', { link: 'Purchase_Order_Lines' })] },
     Stock_Counts: { db: 'store', key: 'countId', series: 'CNT', fields: [
       f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled']), late('expected', 'q', 'In The List'), late('sheet', 's', 'Count Sheet'), late('first', 'b', 'First Count')] },
-    Quotes: { db: 'store', key: 'quoteId', series: 'QTN', fields: [
+    Quotes: { db: 'store', then: 'purchase', share: { purchase: '*' }, key: 'quoteId', series: 'QTN', fields: [
       f('quoteId', 's', 'Quote No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity'), f('vendorRates', 'j', 'Vendor Rates'), f('gst', 'n', 'GST %', { check: 'percent', start: 18 }), status(['Open', 'Ordered', 'Cancelled'])] },
-    Rfqs: { db: 'store', key: 'rfqId', series: 'RFQ', fields: [
-      f('rfqId', 's', 'RFQ No'), f('date', 'd', 'Date', REQ), f('vendor', 's', 'Vendor'), f('lines', 'j', 'Items', REQ), f('note', 'l', 'Note'), status(['Sent', 'Cancelled'])] },
-    /* What the store asks to be bought. Store writes the quantity. The server alone moves the status: a request to vendors, a quote marked as ordered, and goods that Store accepts. */
-    Purchase_Requirements: { db: 'store', key: 'requirementId', series: 'PRQ', fields: [
+    Rfqs: { db: 'store', then: 'purchase', share: { purchase: '*' }, key: 'rfqId', series: 'RFQ', fields: [
+      f('rfqId', 's', 'RFQ No'), f('date', 'd', 'Date', REQ), f('vendor', 's', 'Vendor'), f('lines', 'j', 'Items', REQ), f('note', 'l', 'Note'), status(['Sent', 'Cancelled']), late('vendorId', 's', 'Vendor No', { link: 'Vendors' })] },
+    /* What the store asks to be bought. Store writes the quantity. The server alone moves the status: a request to vendors, an order that was sent (before the Purchase seat is open: a quote marked as ordered), and goods that Store accepts. */
+    Purchase_Requirements: { db: 'store', share: { purchase: '*' }, key: 'requirementId', series: 'PRQ', fields: [
       f('requirementId', 's', 'Requirement No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('itemId', 's', 'Item Code', and(REQ, { link: 'Tools' })), f('qty', 'n', 'Quantity To Buy', and(REQ, { check: 'moreThan0' })), f('uom', 's', 'Unit'), f('needed', 'q', 'Needed At That Time'), f('inStock', 'q', 'Owned At That Time'),
-      f('reason', 's', 'Reason', { one: NEED_REASONS, req: true }), f('neededBy', 'd', 'Needed By'), f('note', 'l', 'Note'), status(['Open', 'Enquiry', 'Ordered', 'Part received', 'Received', 'Cancelled']), f('rfqId', 's', 'RFQ No'), f('quoteId', 's', 'Quote No'), f('received', 'n', 'Quantity Received'), f('receivedAt', 't', 'Received At')] },
+      f('reason', 's', 'Reason', { one: NEED_REASONS, req: true }), f('neededBy', 'd', 'Needed By'), f('note', 'l', 'Note'), status(['Open', 'Enquiry', 'Ordered', 'Part received', 'Received', 'Cancelled']), f('rfqId', 's', 'RFQ No'), f('quoteId', 's', 'Quote No'), f('received', 'n', 'Quantity Received'), f('receivedAt', 't', 'Received At'), late('orderId', 's', 'Purchase Order')] },
+    // ---------------------------------------------------------------- Purchase. The records stand in the Store database, so that nothing is kept twice. The seat purchase writes them.
+    Vendors: { db: 'store', owner: 'purchase', key: 'vendorId', series: 'VEN', share: { store: ['vendorId', 'name', 'status'], gate: ['vendorId', 'name', 'status'] }, fields: [
+      f('vendorId', 's', 'Vendor No'), f('name', 's', 'Name', REQ), f('contact', 's', 'Contact Person'), f('phone', 's', 'Mobile', { check: 'mobile' }), f('email', 's', 'E-mail', { check: 'email' }), f('address', 'l', 'Address'), f('gstin', 's', 'GSTIN', { check: 'gstin' }),
+      f('size', 's', 'Size Of The Enterprise', { one: ['Micro', 'Small', 'Other'] }), f('udyam', 's', 'Udyam No', { check: 'udyam' }), f('agreement', 'b', 'Written Payment Agreement'), f('payDays', 'n', 'Payment Days', { check: 'days' }), f('goods', 'l', 'Supplies'), f('note', 'l', 'Note'), status(['Active', 'Blocked', 'Cancelled'])] },
+    /* Goods and services that are not in the Store list. They never get a stock. The category says whether it is goods or a service. */
+    Buy_Items: { db: 'store', owner: 'purchase', key: 'itemId', series: 'BUY', share: { store: '*' }, fields: [
+      f('itemId', 's', 'Item Code'), f('category', 's', 'Category', { one: BUY_CATEGORIES, req: true }), f('name', 's', 'Name', REQ), f('spec', 's', 'Specification'), f('uom', 's', 'Unit', { one: BUY_UNITS, req: true }), f('hsn', 's', 'HSN'), f('note', 'l', 'Note'), status(['Active', 'Not in use', 'Cancelled'])] },
+    /* What a department needs of them. The number stands in the same field as that of a requirement of Store, because an order treats both alike. The server moves the status, as with Purchase_Requirements. */
+    Site_Requests: { db: 'store', owner: 'purchase', key: 'requirementId', series: 'SRQ', share: { store: '*' }, fields: [
+      f('requirementId', 's', 'Request No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('itemId', 's', 'Item Code', and(REQ, { link: 'Buy_Items' })), f('qty', 'n', 'Quantity To Buy', and(REQ, { check: 'moreThan0' })), f('uom', 's', 'Unit'), f('department', 's', 'Needed For', { one: BUY_FOR, req: true }), f('person', 's', 'Asked By'),
+      f('neededBy', 'd', 'Needed By'), f('note', 'l', 'Note'), status(['Open', 'Enquiry', 'Ordered', 'Part received', 'Received', 'Cancelled']), f('rfqId', 's', 'RFQ No'), f('quoteId', 's', 'Quote No'), f('received', 'n', 'Quantity Received'), f('receivedAt', 't', 'Received At'), f('orderId', 's', 'Purchase Order')] },
+    /* The server fills everything from Revision on. */
+    Purchase_Orders: { db: 'store', owner: 'purchase', key: 'orderId', series: 'PO', onlyWith: { gate: ['sentAt'] },
+      share: { store: ['orderId', 'date', 'kind', 'vendorId', 'requiredBy', 'place', 'hireUnit', 'revision', 'approvedBy', 'approvedAt', 'sentAt', 'endReason', 'status'], gate: ['orderId', 'date', 'kind', 'vendorId', 'requiredBy', 'sentAt', 'status'] }, fields: [
+      f('orderId', 's', 'Order No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('kind', 's', 'Kind', { one: ORDER_KINDS, start: ORDER_KINDS[0], req: true }), f('vendorId', 's', 'Vendor', and(REQ, { link: 'Vendors' })), f('requiredBy', 'd', 'Delivery Date'), f('place', 'l', 'Place Of Delivery'),
+      f('hireUnit', 's', 'Hire Rate For One', { one: ['Day', 'Week', 'Month'] }), f('taxKind', 's', 'GST Kind', { one: TAX_KINDS }), f('taxReason', 'l', 'Why This GST Kind'), f('charges', 'j', 'Other Charges'), f('paymentDays', 'n', 'Payment Days', { check: 'days' }), f('terms', 'l', 'Terms'),
+      f('quoteReason', 'l', 'Why Fewer Than 3 Quotes'), f('vendorReason', 'l', 'Why Not The Lowest Vendor'), f('note', 'l', 'Note For Admin'),
+      f('revision', 'n', 'Revision', { start: 0 }), f('value', 'm', 'Value'), f('tax', 'm', 'GST'), f('total', 'm', 'Total'), f('aboveLowest', 'm', 'Above The Lowest'), f('vendorCopy', 'j', 'Vendor Details On The Order'), f('comment', 'l', 'Comment Of Admin'), f('approvedBy', 's', 'Approved By'), f('approvedAt', 't', 'Approved At'),
+      f('sentAt', 't', 'Sent At'), f('sentHow', 's', 'Sent By'), f('sentCopies', 'j', 'Orders As Sent'), f('endReason', 'l', 'Why Closed Or Cancelled'), status(['Draft', 'With Admin', 'Returned', 'Approved', 'Sent', 'Part received', 'Received', 'Closed', 'Cancelled'])] },
+    Purchase_Order_Lines: { db: 'store', owner: 'purchase', key: 'lineId', series: 'POL', onlyWith: { gate: ['released'] },
+      share: { store: ['lineId', 'orderId', 'line', 'itemId', 'description', 'requirementId', 'qty', 'unit', 'times', 'accepted', 'acceptedAt', 'doneBy', 'status'], gate: ['lineId', 'orderId', 'line', 'itemId', 'description', 'qty', 'unit', 'accepted', 'status'] }, fields: [
+      f('lineId', 's', 'Order Line No'), f('orderId', 's', 'Order No', and(REQ, { link: 'Purchase_Orders' })), f('line', 'n', 'Line'), f('itemId', 's', 'Item Code', { link: 'Tools', or: 'Buy_Items' }), f('description', 's', 'Description', REQ), f('requirementId', 's', 'Requirement No', { link: 'Purchase_Requirements', or: 'Site_Requests' }), f('hsn', 's', 'HSN'),
+      f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: BUY_UNITS, req: true }), f('times', 'n', 'Hire Periods', { check: 'moreThan0' }), f('rate', 'm', 'Rate'), f('gst', 'n', 'GST %', { check: 'percent', start: 18 }),
+      f('offers', 'j', 'Quotes Seen'), f('accepted', 'n', 'Quantity Accepted', { start: 0 }), f('acceptedAt', 't', 'Last Accepted At'), f('released', 'b', 'Sent To The Vendor'), f('doneBy', 's', 'Work Confirmed By'), status(['Active', 'Cancelled'])] },
+    /* lines: [[order line, or charge-0 for the first other charge, quantity, rate, GST %]]. passedLines: [[the same, quantity, rate, amount, GST]] as the server allowed them. */
+    Vendor_Bills: { db: 'store', owner: 'purchase', key: 'billId', series: 'VB', fields: [
+      f('billId', 's', 'Bill Entry No'), f('orderId', 's', 'Order No', and(REQ, { link: 'Purchase_Orders' })), f('vendorId', 's', 'Vendor', { link: 'Vendors' }), f('billNo', 's', 'Bill No Of The Vendor', REQ), f('billDate', 'd', 'Bill Date', and(REQ, { check: 'notFuture' })), f('lines', 'j', 'Billed Lines', REQ), f('file', 's', 'Bill File'), f('note', 'l', 'Note'),
+      f('amount', 'm', 'Billed Value'), f('tax', 'm', 'Billed GST'), f('total', 'm', 'Billed Total'), f('passedLines', 'j', 'Passed Lines'), f('passed', 'm', 'Amount Passed'), f('advance', 'm', 'Advance Taken Off'), f('paid', 'm', 'Paid'), f('dueDate', 'd', 'Due Date'), f('reason', 'l', 'Why On Hold'), f('passedBy', 's', 'Passed By'), f('passedAt', 't', 'Passed At'),
+      status(['To check', 'On hold', 'Passed', 'Part paid', 'Paid', 'Cancelled'])] },
+    Vendor_Payments: { db: 'store', owner: 'purchase', key: 'paymentId', series: 'VP', fields: [
+      f('paymentId', 's', 'Payment No'), f('kind', 's', 'Kind', { one: ['Bill', 'Advance'], req: true }), f('orderId', 's', 'Order No', { link: 'Purchase_Orders' }), f('billId', 's', 'Bill Entry No', { link: 'Vendor_Bills' }), f('vendorId', 's', 'Vendor', { link: 'Vendors' }), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('amount', 'm', 'Amount Paid', REQ),
+      f('tds', 'm', 'Tax Deducted'), f('method', 's', 'Method', { one: ['NEFT', 'RTGS', 'IMPS', 'UPI', 'Cheque', 'Cash', 'Other'], req: true }), f('reference', 's', 'Bank Reference'), f('note', 'l', 'Note'), status(['Noted', 'Cancelled'])] },
+    // ---------------------------------------------------------------- Store again
     Rentals: { db: 'store', key: 'rentalId', series: 'RNT', fields: [
       f('rentalId', 's', 'Rental No'), f('itemId', 's', 'Item Code', REQ), f('hireRate', 'm', 'Hire Rate'), f('hireStart', 'd', 'Hire Start'), f('hireEnd', 'd', 'Hire End'), status(['Active', 'Ended', 'Cancelled']), late('qty', 'n', 'Quantity On Hire', { check: 'moreThan0' })] },
     Kits: { db: 'store', key: 'kitId', series: 'KIT', fields: [f('kitId', 's', 'Kit No'), f('name', 's', 'Kit Name', REQ), f('kitItems', 'j', 'Kit Items'), status(['Active', 'Cancelled'])] },
@@ -179,13 +220,13 @@
   function movement(partyField, partyHeading) {
     return [
       f('ref', 's', 'Reference'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f(partyField, 's', partyHeading, REQ), f('vehicle', 's', 'Vehicle', { check: 'vehicle' }), f('itemCode', 's', 'Item Code'), f('description', 's', 'Description', REQ),
-      f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: UNITS, req: true }), f('category', 's', 'Category'), f('condition', 's', 'Condition'), f('eway', 's', 'E-way Bill'), f('gross', 'n', 'Gross Weight'), f('tare', 'n', 'Tare Weight'), f('net', 'n', 'Net Weight'),
+      f('qty', 'n', 'Quantity', and(REQ, { check: 'moreThan0' })), f('unit', 's', 'Unit', { one: BUY_UNITS, req: true }), f('category', 's', 'Category'), f('condition', 's', 'Condition'), f('eway', 's', 'E-way Bill'), f('gross', 'n', 'Gross Weight'), f('tare', 'n', 'Tare Weight'), f('net', 'n', 'Net Weight'),
       f('tpiDue', 'd', 'TPI Due'), f('photo', 's', 'Photo File'), f('challan', 's', 'Linked Challan', { link: 'Challans' }), status(['Entered', 'Cancelled'])
     ];
   }
 
   // One history and one list of clashing edits in every database, beside the records they describe.
-  DEPARTMENTS.forEach(function (db) {
+  DATABASES.forEach(function (db) {
     TABLES[histName(db)] = { db: db, internal: true, plain: true, fields: [
       f('entryCode', 's', 'Entry Code'), f('table', 's', 'Table'), f('recordId', 's', 'Record Code'), f('version', 'n', 'Record Version'), f('operation', 's', 'Change'), f('changes', 'j', 'Old and New Values'), f('reason', 'l', 'Reason'), f('madeAt', 't', 'Made At'), f('savedAt', 't', 'Saved At'), f('seat', 's', 'Seat'), f('operator', 's', 'Operator'), f('mode', 's', 'Working Mode')] };
     TABLES[clashName(db)] = { db: db, internal: true, plain: true, fields: [
@@ -202,6 +243,7 @@
     REG: { text: 'REG-', digits: 4 }, CMP: { text: 'CMP-', digits: 4 }, LV: { text: 'LV-', digits: 4 }, WO: { text: 'WO-', digits: 3 }, WOR: { text: 'WOR-', digits: 4 }, BLN: { text: 'BLN-', digits: 5 }, ADV: { text: 'ADV-', digits: 4 }, TRF: { text: 'TRF-', digits: 4 }, REQ: { text: 'REQ-', digits: 3 },
     ITEM: { text: '{CAT}-', digits: 3, by: 'category', letters: { 'Hardware & Fasteners': 'HF', 'Lifting & Rigging Equipment': 'LR', 'Power Tools & Equipment': 'PT', 'Measuring & Testing Instruments': 'MT', 'Cables & Connectivity': 'CC', 'Consumables & Chemicals': 'CH', 'Safety & PPE': 'SP' } },
     LN: { text: 'LN-', digits: 5 }, RTN: { text: 'RTN-', digits: 5 }, RFQ: { text: 'BHLS-RFQ-{FY}-', digits: 4 }, PRQ: { text: 'BHLS-PRQ-{FY}-', digits: 4 }, ACC: { text: 'ACC-', digits: 5 }, CNT: { text: 'CNT-', digits: 4 }, QTN: { text: 'QTN-', digits: 4 }, RNT: { text: 'RNT-', digits: 4 }, KIT: { text: 'KIT-', digits: 3 }, GAP: { text: 'GAP-', digits: 3 },
+    VEN: { text: 'VEN-', digits: 3 }, BUY: { text: 'BUY-', digits: 4 }, SRQ: { text: 'BHLS-SRQ-{FY}-', digits: 4 }, PO: { text: 'BHLS-PO-{FY}-', digits: 4 }, POL: { text: 'POL-', digits: 5 }, VB: { text: 'BHLS-VB-{FY}-', digits: 4 }, VP: { text: 'BHLS-VP-{FY}-', digits: 4 },
     RATE: { text: 'RATE-', digits: 3 }, DOC: { text: 'DOC-', digits: 5 }
   };
 
@@ -217,6 +259,8 @@
     { table: 'Challans', date: 'expectedBack', label: ['vehicle'], kind: 'Challan return', open: ['Open', 'Partially Returned'] },
     { table: 'Loans', date: 'due', label: ['itemId', 'empId'], kind: 'Tool on loan', open: ['Open'] },
     { table: 'Tool_Passes', date: 'due', label: ['itemId', 'issuedTo'], kind: 'Tool pass', open: ['At gate', 'Out'] },
+    { table: 'Purchase_Orders', date: 'requiredBy', label: ['vendorId'], kind: 'Delivery of an order', open: ['Sent', 'Part received'] },
+    { table: 'Vendor_Bills', date: 'dueDate', label: ['vendorId', 'billNo'], kind: 'Vendor bill to pay', open: ['Passed', 'Part paid'] },
     { table: 'Vault_Documents', date: 'expiry', label: ['title'], kind: 'Vault document', open: ['Active'] }
   ];
 
@@ -224,6 +268,7 @@
     hr: { name: 'HR', folders: { monthly: '01_Monthly_Basis_Employees', daily: '02_Daily_Wages_Employees', contract: '03_Contract_Employees', pending: '04_Pending_Registrations', compliance: '05_Compliance' } },
     gate: { name: 'Main Gate', folders: { challans: '01_Returnable_Challans_v4', inward: '02_Material_Inward_Logs', outward: '03_Material_Outward_Logs', eway: '04_EWay_Bills_and_Photos', daily: '05_Daily_Gate_Reports' } },
     store: { name: 'Store', folders: { tpi: '01_TPI_Certificates', calibration: '02_Calibration_Reports', slips: '03_Issue_and_Return_Slips', labels: '04_Tool_QR_Label_Sheets', audits: '05_Store_Stock_Audits' } },
+    purchase: { name: 'Purchase', folders: { quotations: '01_Vendor_Quotations', orders: '02_Purchase_Orders', bills: '03_Vendor_Bills', vendors: '04_Vendor_Files' } },
     admin: { name: 'Admin', folders: { audit: '01_Security_Audit_Logs', backups: '02_Database_Backups', policy: '03_Policy_and_Compliance', executive: '04_Executive_Summaries' } }
   };
 
@@ -241,7 +286,7 @@
   const WORK_DEPARTMENTS = ['Mechanical & Erection', 'Welding & Fabrication', 'Rigging & Crane', 'Site Engineering', 'HSE & Quality', 'Store & Logistics', 'HR & Accounts'];
 
   /* Working modes inside one seat. The first is the full mode. Going back to it needs the seat's PIN. */
-  const MODES = { admin: ['Full access'], hr: ['Full access'], gate: ['Full access', 'Guard'], store: ['Full access', 'Storekeeper', 'Procurement'] };
+  const MODES = { admin: ['Full access'], hr: ['Full access'], gate: ['Full access', 'Guard'], store: ['Full access', 'Storekeeper', 'Procurement'], purchase: ['Full access'] };
   const MODE_TABLES = {
     Guard: ['Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties'],
     Storekeeper: ['Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Kits'],
@@ -255,7 +300,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.19', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.20', DATABASES: DATABASES, SEATS: SEATS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

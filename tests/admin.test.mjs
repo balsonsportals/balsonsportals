@@ -41,17 +41,17 @@ test('NEW-01, NEW-02, R-AC-02, R-AC-05 first run opens the Seats screen, and eac
   const g = createGoogle(); g.run('setupFreshEnvironment()');
   const d = await W.device(browser, g, main.base), p = await d.page();
   await p.waitForSelector('#in-code'); await p.fill('#in-code', g.setupCode()); await p.fill('#in-user', 'chief'); await p.fill('#in-pin', '482915'); await p.fill('#in-pin2', '482915'); await p.fill('#in-name', 'Test Admin'); await p.click('#bp-gate [type=submit]');
-  await p.waitForSelector('[data-seat=store] [data-do=create]'); assert.equal(await p.locator('[data-do=create]').count(), 3);
-  const first = { hr: '573826', gate: '264917', store: '918264' }, own = { hr: '740318', gate: '630417', store: '851093' };
-  for (const seat of ['hr', 'gate', 'store']) {
+  await p.waitForSelector('[data-seat=store] [data-do=create]'); assert.equal(await p.locator('[data-do=create]').count(), 4);
+  const first = { hr: '573826', gate: '264917', store: '918264', purchase: '604731' }, own = { hr: '740318', gate: '630417', store: '851093', purchase: '392746' };
+  for (const seat of ['hr', 'gate', 'store', 'purchase']) {
     await p.click(`[data-seat=${seat}] [data-do=create]`); await p.fill('#se-user', seat + '.desk'); await p.fill('#se-p1', '123456'); await p.fill('#se-p2', '123456'); await p.click('.bp-win [type=submit]'); await p.waitForFunction(() => /too easy/.test(document.querySelector('.bp-win .bp-msg').textContent));
     await p.fill('#se-p1', first[seat]); await p.fill('#se-p2', first[seat]); await p.click('.bp-win [type=submit]'); await p.waitForSelector(`[data-seat=${seat}] [data-do=off]`);
   }
-  assert.equal(await p.locator('[data-do=create]').count(), 0); assert.equal(g.table('Seats').length, 4); assert.ok(!JSON.stringify(g.table('Audit_Log')).includes(first.hr), 'no PIN in the log');
-  for (const seat of ['hr', 'gate', 'store']) {
+  assert.equal(await p.locator('[data-do=create]').count(), 0); assert.equal(g.table('Seats').length, 5); assert.ok(!JSON.stringify(g.table('Audit_Log')).includes(first.hr), 'no PIN in the log');
+  for (const seat of ['hr', 'gate', 'store', 'purchase']) {
     const e = await W.device(browser, g, main.base), q = await e.page(); await signIn(q, g, seat, first[seat]); await q.waitForSelector('#in-old');
     await q.fill('#in-old', first[seat]); await q.fill('#in-pin', own[seat]); await q.fill('#in-pin2', own[seat]); await q.click('#bp-gate [type=submit]'); await open(q);
-    assert.match(q.url(), { hr: /hr\.html$/, gate: /gate\.html$/, store: /store\.html$/ }[seat], 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
+    assert.match(q.url(), { hr: /hr\.html$/, gate: /gate\.html$/, store: /store\.html$/, purchase: /purchase\.html$/ }[seat], 'R-AC-01 a department never stays on the Admin page'); assert.deepEqual(e.errors, []); await e.ctx.close();
   }
   await d.ctx.close();
 });
@@ -71,7 +71,7 @@ test('ADM-06 to ADM-11, DOS-01 command centre: true figures, TBD apart, cards, t
   const a = await admin(), { p, g } = a; await p.waitForSelector('#k-events li');
   const tile = n => p.locator('#k-tiles .ad-tile').nth(n).innerText();
   assert.match(await tile(0), /Active workforce\s+3\b/); assert.match(await tile(1), /Open challans\s+0\b/); assert.match(await tile(2), /Store stock, all units\s+4\b[^]*1 items with a stock, 1 TBD/); assert.match(await tile(3), /Vault documents\s+0\b/);
-  assert.match(await p.textContent('#k-time'), /read from the server on/); assert.equal(await p.locator('#k-launch a[href^="https://drive.google.com/"]').count(), 3);
+  assert.match(await p.textContent('#k-time'), /read from the server on/); assert.equal(await p.locator('#k-launch a[href^="https://drive.google.com/"]').count(), 4);
   assert.match(await p.innerText('#k-health'), /Main Gate[^]*Last backup[^]*Google storage/); assert.equal(await p.locator('#k-events li').count(), 8); assert.match(await p.innerText('#k-events'), /Test Admin/);
   assert.match(await p.innerText('#k-rules'), /HR\s+Employees\s+Main Gate\s+Employee ID, Name, Department, Status/); assert.doesNotMatch(await p.innerText('#k-rules'), /Aadhaar|Basic|Bank/);
   seed(g, 'store', HELMET); await p.click('#k-refresh'); await p.waitForFunction(() => /24/.test(document.querySelectorAll('#k-tiles .ad-tile')[2].innerText));
@@ -163,7 +163,7 @@ test('ADM-15, ADM-19 to ADM-21 vault: add, filter, edit in the row, archive with
   assert.equal(g.table('Vault_Documents').length, 2); await p.selectOption('#va-exp', 'expired'); assert.match(await box().innerText(), /Old permit/); assert.doesNotMatch(await box().innerText(), /New permit/); await p.selectOption('#va-exp', '');
   await a.says(async () => { await a.row('#va-list', 'New permit').locator('.bp-cell').first().click(); await p.fill('#c-title', 'Better permit'); await p.keyboard.press('Enter'); }, /was saved/); assert.equal(last(g, 'Vault_Documents').title, 'Better permit');
   await W.step(a.row('#va-list', 'Old permit'), 'text=Delete'); await p.fill('#w-why', 'Replaced'); await a.save(/was saved/); assert.doesNotMatch(await box().innerText(), /Old permit/); await p.selectOption('#va-exp', 'archive'); assert.match(await box().innerText(), /Old permit/);
-  await p.click('#va-test'); await p.waitForSelector('.ad-check'); assert.equal(await p.locator('.ad-check .bad').count(), 0); assert.equal(await p.locator('.ad-check .ok').count(), 5); await a.end();
+  await p.click('#va-test'); await p.waitForSelector('.ad-check'); assert.equal(await p.locator('.ad-check .bad').count(), 0); assert.equal(await p.locator('.ad-check .ok').count(), 6); await a.end();
 });
 
 test('NEW-02, ADM-14, R-AC-01, R-AC-07 seats: disable, unlock, new first PIN and own PIN', async () => {
@@ -200,7 +200,7 @@ test('ADM-03, ADM-09, ADM-12, ADM-13, NEW-36 system: idle time, backup, connecti
 test('R-AD-03, DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and Expiry Radar', async () => {
   const a = await admin({}, g => seed(g, 'gate', ['Vehicles', { vehicle: 'OD02ZT4455', timeIn: new Date().toISOString() }])), { p, g } = a;
   await p.fill('#find', 'BHLS-OR-D-001'); await p.waitForSelector('#hits button'); assert.match(await p.textContent('#hits button >> nth=0'), /BHLS-OR-D-001/); await p.fill('#find', 'zt4455'); await p.waitForFunction(() => /Vehicle/.test(document.querySelector('#hits').textContent)); await p.keyboard.press('Escape'); assert.ok(await p.isHidden('#hits'));
-  await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(4 + 1 + 2 + 0 + 4)); assert.equal(await count('tbd'), '1');
+  await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(4 + 1 + 2 + 0 + 5)); assert.equal(await count('tbd'), '1');
   await p.click('#do-chips [data-k=tbd]'); const tbd = await p.innerText('#do-list'); assert.match(tbd, /SAMPLE-002[^]*TBD/); assert.doesNotMatch(tbd, /No stock/); await p.click('#do-chips [data-k=Employees]'); await W.step(a.row('#do-list', 'BHLS-OR-D-001'), 'button'); await p.waitForSelector('#do-print');
   const n = () => g.table('Audit_Log').filter(x => /PRIVATE/.test(x.action)).length, had = n(); await p.click('#do-reveal'); await p.waitForFunction(() => !document.querySelector('#do-reveal')); assert.equal(n(), had + 1); await p.click('#do-print'); assert.match(await a.paper(), /360° DOSSIER[^]*Reference DOS-BHLS-OR-D-001Printed|360° DOSSIER[^]*Reference DOS-BHLS-OR-D-001\s+Printed/i);
   const [f] = await Promise.all([p.waitForEvent('download'), p.click('#do-csv')]); assert.match(readFileSync(await f.path(), 'utf8'), /BHLS-OR-D-001/);

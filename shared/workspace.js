@@ -132,6 +132,7 @@
   /**
    * o: table, rows, empty, page, cols: [{ name, label, html(rec), edit: true or settings for input(), num, table and value(rec) when the value stands in another table }], actions(rec): [[label, run, kind]], pick: Set of chosen record codes
    * entries(rec, value, reason) of a column returns the entries to save, when the value does not belong to the record of the row itself.
+   * A row with _sum holds totals: it cannot be chosen.
    * A cell with edit is changed in the row: click or press Enter, type, Enter saves, Escape leaves it as it was.
    */
   const MANY = 3;                                                       // more steps than this stand behind the key with three dots
@@ -146,7 +147,7 @@
     const label = c => c.label || D.field(c.table || o.table, c.name).heading;
     const cell = (r, c) => c.html ? c.html(r) : esc(show(c.table || o.table, c.name, c.value ? c.value(r) : r[c.name]));
     el.innerHTML = !o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
-      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick"><input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '></td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
+      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick' + (r._sum ? ' none' : '') + '">' + (r._sum ? '' : '<input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '>') + '</td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
         (o.actions ? '<td class="act">' + steps(o.actions(r)) + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
       (o.rows.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + o.rows.length + ')</button>' : '');
     const left = el.dataset.open ? rows.findIndex(r => r.recordId === el.dataset.open) : -1, dots = left >= 0 && el.querySelector('tr[data-i="' + left + '"] [data-rest]'); if (dots) rest(dots);      // a new drawing leaves the open steps open
@@ -169,13 +170,15 @@
     td.replaceChildren(holder);
     const i = holder.querySelector('input, select, textarea'), msg = holder.querySelector('.bp-bad');
     const leave = () => { over = true; td.innerHTML = before; const x = td.querySelector('button'); if (x) x.focus(); X.emit('records'); };
+    /** The list waits with its new drawing while somebody types in it. The other columns of a row that was just typed show the new state at once. */
+    const again = (tr, own) => { const now = R.list(o.table).find(x => x.recordId === r.recordId); if (now) o.cols.forEach((x, k) => { const cell = tr.children[k + (o.pick ? 1 : 0)]; if (cell && cell !== own && x.html && !x.edit) cell.innerHTML = x.html(now) || '<span class="bp-muted">\u2014</span>'; }); };
     /** A column with next: Enter sends the value and opens the same column of the next row at once. The answer comes as a message. */
     const onward = () => {
       const v = read(holder, table, [c.name])[c.name], tr = td.parentElement; if (v === '' || c.reason && c.reason(r, v)) { save(); return; }
       let list; try { list = c.entries ? c.entries(r, v, '') : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId }]]; } catch (e) { msg.textContent = e.message; return; }
       over = true; td.innerHTML = '<b>' + esc(v) + '</b>'; let n = tr.nextElementSibling; while (n && !n.querySelector('[data-k="' + b.dataset.k + '"]')) n = n.nextElementSibling;
       if (n) n.querySelector('[data-k="' + b.dataset.k + '"]').click(); else { U.clean(); X.emit('records'); }
-      send(list).then(a => U.toast(U.outcome(a[0], (r.itemId || c.label) + ' ' + v)), e => U.toast((r.itemId || '') + ' was not saved. ' + e.message)).then(() => X.emit('records'));
+      send(list).then(a => { U.toast(U.outcome(a[0], (r.itemId || c.label) + ' ' + v)); again(tr, td); }, e => U.toast((r.itemId || '') + ' was not saved. ' + e.message)).then(() => X.emit('records'));
     };
     const save = async () => {
       if (over) return;

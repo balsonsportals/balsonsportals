@@ -18,7 +18,7 @@ const inward = more => ['Material_Inward', { date: day(0), party: 'Sample Vendor
 
 async function gate(o = {}) {
   const g = readyGoogle(); save(g, 'store', ['Tools', { itemId: 'HF-001', category: 'Hardware & Fasteners', name: 'Test wrench', uom: 'EA', qty: 10 }]); if (o.prepare) await o.prepare(g);
-  const d = await W.device(browser, g, site.base + 'gate.html' + (o.at || ''), o.device), p = await d.page(); p.setDefaultTimeout(8000);
+  const d = await W.device(browser, g, site.base + 'gate.html' + (o.at || ''), o.device); if (o.before) await d.ctx.addInitScript(o.before); const p = await d.page(); p.setDefaultTimeout(8000);
   await W.signIn(p, g, o.seat || 'gate'); await W.open(p); await W.settled(p);
   if (!o.seat) await W.until(p, async () => (await window.BALSONS.records.numbersLeft('VIS')).length >= 20);
   const a = { g, d, p,
@@ -48,6 +48,11 @@ test('GT-01 to GT-05 dashboard: figures, overdue challans, certificates, things 
   assert.match(await p.innerText('#h-late'), /6 days late[^]*Sample Works[^]*Late gear 3 NOS/); assert.match(await p.innerText('#h-tpi'), /Test chain[^]*HF-001 Test wrench[^]*Due/); const todo = await p.innerText('#h-do'); assert.match(todo, /1 tool pass from Store/); assert.match(todo, /1 not marked out/); assert.match(todo, /1 returnable without a challan/);
   assert.match(await a.whats(() => p.click('#h-late [data-wa]')), /^https:\/\/wa\.me\/\?text=BALSONS Main Gate reminder: challan BHLS-CHL-.*6 days late.*Late gear 3 NOS/); assert.match(await p.innerText('#h-chart'), /Tools\s+1\s+0[^]*Consumables\s+0\s+1/); assert.equal(await p.locator('#h-last li').count(), 8); assert.deepEqual([await p.textContent('#nav [data-badge=challans]'), await p.textContent('#nav [data-badge=newchallan]')], ['1', '1']);
   await p.click('#h-late [data-go]'); assert.match(await p.innerText('#o-head'), /Late gear|6 days late/); await a.end();
+});
+
+test('On a slow connection the dashboard says by itself when the page files have arrived', async () => {
+  const a = await gate({ before: () => { const w = navigator.serviceWorker, first = w.register.bind(w); w.register = (...x) => new Promise(ok => setTimeout(ok, 6000)).then(() => first(...x)); } }), { p } = a, says = re => p.waitForFunction(x => new RegExp(x).test(document.querySelector('#h-offline').innerText), re.source, { timeout: 12000 });
+  await says(/page files are not kept yet/); await says(/^Ready for work without internet/); await a.end();
 });
 
 test('GT-07, GT-08, GT-09, GT-11, GT-12 inward: Store item, weights, photo, unusual vehicle, tag, filters, edit, cancel and CSV', async () => {

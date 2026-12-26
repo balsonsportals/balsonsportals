@@ -1,7 +1,7 @@
 // ===========================================================================
 // PART 1. Functions that you run by hand in the Apps Script editor
 // ===========================================================================
-const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS, Y = BALSONS_PAYROLL, K = BALSONS_STOCK;
+const D = BALSONS_DICTIONARY, C = BALSONS_CHECKS, Y = BALSONS_PAYROLL, K = BALSONS_STOCK, Q = BALSONS_PURCHASE;
 const ZONE = 'Asia/Kolkata';
 const IS_TEST = ENVIRONMENT !== 'LIVE';
 const TAG = IS_TEST ? ' (TEST)' : '';
@@ -28,17 +28,12 @@ function setupFreshEnvironment() {
       return 'kept in the private script settings, never shown';
     });
     step('3. Private vault folders', function () {
-      const root = ensureFolder_('root', null, 'BALSONS v2027 Vault' + TAG, made);
-      let n = 0;
-      Object.keys(D.VAULTS).forEach(function (dep) {
-        const vault = ensureFolder_(dep, root, D.VAULTS[dep].name, made);
-        Object.keys(D.VAULTS[dep].folders).forEach(function (k) { ensureFolder_(dep + '.' + k, vault, D.VAULTS[dep].folders[k], made); n++; });
-      });
+      const root = ensureFolder_('root', null, 'BALSONS v2027 Vault' + TAG, made), n = vaultFolders_(root, made);
       ensureFolder_('databases', root, 'Databases', made);
       checkPrivate_(root);
-      return '4 vaults with ' + n + ' folders, private to this account. ' + root.getUrl();
+      return D.SEATS.length + ' vaults with ' + n + ' folders, private to this account. ' + root.getUrl();
     });
-    D.DEPARTMENTS.forEach(function (db) {
+    D.DATABASES.forEach(function (db) {
       step('4. ' + DB_NAME[db] + ' database', function () {
         const tables = ensureDatabase_(db, made);
         return tables + ' tables, headings match the dictionary';
@@ -98,7 +93,7 @@ function resetAdminPin() {
 function restoreOneBackup() {
   checkOwner_();
   const db = prop_('RESTORE_DB') || 'gate';
-  if (D.DEPARTMENTS.indexOf(db) === -1) throw new Error('RESTORE_DB must be admin, hr, gate or store.');
+  if (D.DATABASES.indexOf(db) === -1) throw new Error('RESTORE_DB must be admin, hr, gate or store.');
   const text = withLock_(function () {
     const backup = chosenBackup_(db);
     const keep = db === 'admin' ? rows_('Counters') : [];
@@ -120,7 +115,7 @@ function restoreOneBackup() {
       });
       const end = sheet_('Audit_Log').getLastRow(), last = end > 1 ? rowAt_('Audit_Log', end) : null;
       setJson_('AUDIT_HEAD', last ? { seq: last.seq, hash: last.hash } : { seq: 0, hash: 'START' });
-      D.DEPARTMENTS.forEach(function (s) { delProp_('SESSION_' + s); });
+      D.SEATS.forEach(function (s) { delProp_('SESSION_' + s); });
       delProp_('SEATS');
     }
     audit_({ seat: 'system', operator: 'Google account owner' }, 'BACKUP_RESTORED', DB_NAME[db], backup.getName());
@@ -168,7 +163,7 @@ function backupAll_() {
   const folder = folder_('admin.backups');
   // The lock keeps entries out while the four copies are made, so that they belong together.
   const names = withLock_(function () {
-    return D.DEPARTMENTS.map(function (db) {
+    return D.DATABASES.map(function (db) {
       const counts = {};
       tablesOf_(db).forEach(function (t) { counts[t] = sheet_(t).getLastRow() - 1; });
       const copy = DriveApp.getFileById(prop_('DB_' + db)).makeCopy('Backup_' + DB_NAME[db] + '_' + stamp, folder);
@@ -176,7 +171,7 @@ function backupAll_() {
       return copy.getName();
     });
   });
-  D.DEPARTMENTS.forEach(removeOldBackups_);
+  D.DATABASES.forEach(removeOldBackups_);
   return { detail: names.join(', '), files: names };
 }
 function backupsOf_(db) {
@@ -213,12 +208,14 @@ function digest_() {
   const line = function (i) { return '  ' + i.date + '  ' + i.kind + ': ' + i.id + ' ' + i.label.map(function (l) { return l[1]; }).join(' '); };
   let body = [];
   C.DATE_GROUPS.forEach(function (g) { body = body.concat(part((g[0] === 'expired' ? '' : 'due ').toUpperCase() + g[1].toUpperCase(), items.filter(function (i) { return i.days >= g[2] && i.days <= g[3]; }).map(line))); });
+  const asked = rows_('Purchase_Orders').filter(function (o) { return o.status === 'With Admin'; }), vendor = {}; if (asked.length) rows_('Vendors').forEach(function (v) { vendor[v.vendorId] = v.name; });
+  body = part('ORDERS THAT WAIT FOR YOUR APPROVAL', asked.map(function (o) { return '  ' + o.orderId + '  ' + (vendor[o.vendorId] || o.vendorId) + ', Rs ' + Number(o.total).toLocaleString('en-IN'); })).concat(body);
   body = body.concat(part('AT OR BELOW THE REORDER LEVEL', low.map(function (t) { return '  ' + t.itemId + ' ' + t.name + ': ' + t.qty + ' ' + t.uom + ', reorder level ' + t.minPar; })));
   body = body.concat(part('COUNT NOT CONFIRMED (TBD)', tbd.map(function (t) { return '  ' + t.itemId + ' ' + t.name; })));
   body = body.concat(part('FAILED JOBS', failed.map(function (j) { return '  ' + j.job + ': ' + j.detail; })));
   if (!body.length) return { detail: 'Nothing to report, no e-mail sent', emailed: false, items: 0 };
   MailApp.sendEmail(OWNER_EMAIL, 'BALSONS' + TAG + ' daily digest ' + C.todayIndia(), body.join('\n') + '\nOpen the portal for details. This e-mail is sent by the BALSONS gateway.');
-  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs', emailed: true, items: items.length };
+  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs' + (asked.length ? ', ' + asked.length + ' orders to approve' : ''), emailed: true, items: items.length };
 }
 // ---------------------------------------------------------------------------
 // Set-up helpers
@@ -241,6 +238,15 @@ function ensureFolder_(key, parent, name, made) {
   ids[key] = f.getId();
   setJson_('FOLDERS', ids);
   return f;
+}
+/** The vault of every seat with its folders. Returns the number of folders. */
+function vaultFolders_(root, made) {
+  let n = 0;
+  Object.keys(D.VAULTS).forEach(function (dep) {
+    const vault = ensureFolder_(dep, root, D.VAULTS[dep].name, made);
+    Object.keys(D.VAULTS[dep].folders).forEach(function (k) { ensureFolder_(dep + '.' + k, vault, D.VAULTS[dep].folders[k], made); n++; });
+  });
+  return n;
 }
 function checkPrivate_(folder) {
   if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('The vault folder is shared by link. Open its sharing settings and choose Restricted.');
@@ -278,16 +284,17 @@ function ensureDatabase_(db, made) {
   book.getSheets().forEach(function (s) { if (names.indexOf(s.getName()) === -1 && s.getLastRow() === 0) book.deleteSheet(s); });
   return names.length;
 }
-function oldTables_() { return prop_('SCHEMA') !== D.VERSION && D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); }); }
-/** After an update of this script the databases get their new tables and columns at the first request, before anything is read or written. */
+function oldTables_() { return prop_('SCHEMA') !== D.VERSION && D.DATABASES.every(function (d) { return prop_('DB_' + d); }); }
+/** After an update of this script the vaults and databases get their new folders, tables and columns at the first request, before anything is read or written. */
 function upgrade_() {
   if (oldTables_()) withLock_(function () {
     if (!oldTables_()) return;
-    D.DEPARTMENTS.forEach(function (db) { ensureDatabase_(db, []); });
+    vaultFolders_(ensureFolder_('root', null, 'BALSONS v2027 Vault' + TAG, []), []);
+    D.DATABASES.forEach(function (db) { ensureDatabase_(db, []); });
     SpreadsheetApp.flush();
     startingSettings_([]);
     const samples = IS_TEST ? sampleRecords_([]) : '', cards = cardCodes_();
-    D.DEPARTMENTS.forEach(function (db) { setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1)); });      // a seat may now read other fields: every device loads its records once more
+    D.DATABASES.forEach(function (db) { setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1)); });      // a seat may now read other fields: every device loads its records once more
     setProp_('SCHEMA', D.VERSION);
     audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (samples ? ', ' + samples : ''));
   });

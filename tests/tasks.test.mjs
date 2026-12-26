@@ -5,5 +5,5 @@ import assert from 'node:assert/strict';
 import { runTasks } from '../tools/manual/tasks.mjs';
 
 test('every task of the operator sheets can be done with the names that the manual gives', async () => {
-  const done = await runTasks([], 3); assert.equal(done.length, 48); assert.deepEqual(done.filter(x => x[2]), []);
+  const done = await runTasks([], 3); assert.equal(done.length, 69); assert.deepEqual(done.filter(x => x[2]), []);
 });

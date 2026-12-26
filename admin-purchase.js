@@ -1,0 +1,96 @@
+/* BALSONS v2027 Admin Portal: the orders of Purchase that wait for a decision, the quick screen of Purchase and report R04 with prices.
+ * No order goes to a vendor before Admin has approved it here. The records are written in the Purchase Portal. */
+(function (root) {
+  'use strict';
+  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, O = B.orders, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE, D = root.BALSONS_DICTIONARY;
+  const esc = B.paper.esc, $ = U.$, tag = W.tag, num = n => Number(n).toLocaleString('en-IN'), rupees = n => n === null || n === undefined || n === '' ? '' : '\u20b9\u00a0' + O.money(n), today = () => C.todayIndia();
+  const live = t => R.list(t).filter(r => r.status !== 'Cancelled' && !r._refused), many = (n, one) => num(n) + ' ' + one + (n === 1 ? '' : 's');
+
+  // ---------------------------------------------------------------- What is known, worked out once for each change
+  let memo = null; X.on('records', () => { memo = null; });
+  function now() {
+    if (memo) return memo;
+    const group = (list, key) => { const m = {}; list.forEach(x => { (m[x[key]] = m[x[key]] || []).push(x); }); return m; }, decided = {}, vendor = {}; live('Vendors').forEach(v => { vendor[v.vendorId] = v; }); live('Gate_Acceptance').forEach(a => { decided[a.gateRef] = true; });
+    const inward = live('Material_Inward');
+    return memo = { vendor: vendor, orders: live('Purchase_Orders'), lines: group(live('Purchase_Order_Lines').sort((a, b) => a.line - b.line), 'orderId'), bills: live('Vendor_Bills'), billsOf: group(live('Vendor_Bills'), 'orderId'), gate: Q.atGate(inward, decided), loose: inward.filter(m => m.noOrder && m.ref && !decided[m.ref]) };
+  }
+  // A draft that has no number yet has not reached this page, so the number is enough.
+  const linesOf = o => now().lines[o.orderId] || [], billsOf = o => now().billsOf[o.orderId] || [], vendorName = id => (now().vendor[id] || {}).name || id || '', numberOf = o => o.orderId || 'No number yet';
+  const unlike = (o, b) => (b.status === 'To check' || b.status === 'On hold') && Q.billCheck(o, linesOf(o), b, billsOf(o).filter(x => x.recordId !== b.recordId)).lines.some(l => l.bad.length), trouble = o => billsOf(o).some(b => unlike(o, b));
+  const totalOf = o => typeof o.total === 'number' && !['Draft', 'Returned'].includes(o.status) ? o.total : Q.orderSum(linesOf(o), o.charges || [], o.taxKind).total;
+  const way = o => O.way(o, { lines: linesOf(o), gate: now().gate, bills: billsOf(o), trouble: trouble(o) }), state = o => O.state(o, trouble(o)), paper = o => P.show(O.orderPaper(o, linesOf(o), now().vendor[o.vendorId]));
+  const waiting = () => now().orders.filter(o => o.status === 'With Admin').sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt))), late = () => now().orders.filter(o => Q.isLate(o)), due = () => now().bills.filter(b => Q.payable(b) > 0).sort((a, b) => a.dueDate < b.dueDate ? -1 : 1);
+  const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'long', timeZone: 'UTC' }), monthName = m => MONTH.format(new Date(m + '-01T00:00:00Z')), before = m => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+  const orderedIn = (m, not) => Q.paiseSum(...now().orders.filter(o => o !== not && Q.COUNTED.includes(o.status) && O.india(o.approvedAt).slice(0, 7) === m).map(o => Q.orderValue(o, linesOf(o))));
+
+  const buyable = id => live('Buy_Items').find(t => t.itemId === id);
+
+  // ---------------------------------------------------------------- One card for each order that waits
+  /** The other vendors that gave a rate for every item of the order: [[name, sum without GST]], the lowest first. */
+  function others(o) {
+    const m = {}, lines = linesOf(o); lines.forEach(l => (l.offers || []).forEach(x => { if (!(x[1] > 0)) return; const k = x[3] || x[0], v = m[k] = m[k] || { name: x[0], n: 0, sum: 0 }; v.n++; v.sum += K.paise(x[1] * l.qty * (l.times || 1)); }));
+    return Object.entries(m).filter(([k, v]) => v.n === lines.length && k !== o.vendorId && v.name !== vendorName(o.vendorId)).map(x => [x[1].name, K.paise(x[1].sum)]).sort((a, b) => a[1] - b[1]);
+  }
+  function quoteText(o) {
+    const lines = linesOf(o), seen = lines.map(l => Q.offers(l)), above = Q.paiseSum(...seen.map(s => s.above)), rest = others(o), few = seen.filter(s => s.count < Q.QUOTES).length, none = seen.filter(s => !s.count).length, out = [];
+    const ask = rest.length ? ' The ' + (rest.length === 1 ? 'other asks ' : 'others ask ') + rest.slice(0, 3).map(x => rupees(x[1])).join(' and ') + ' without GST.' : '';
+    if (above > 0) out.push(['warn', '<b>' + rupees(above) + ' more than the lowest quotes, without GST.</b>' + ask + (o.vendorReason ? '<br>Reason: ' + esc(o.vendorReason) : '')]);
+    else if (none < lines.length) out.push(['good', '<b>Cheapest of ' + (rest.length ? many(rest.length + 1, 'vendor') : 'the quotes that came') + '.</b>' + ask]);
+    if (few) out.push(['warn', '<b>' + (few === lines.length ? '' : many(few, 'item') + ' with ') + (none === lines.length ? 'No quote.' : 'Fewer than ' + Q.QUOTES + ' quotes.') + '</b>' + (o.quoteReason ? '<br>Reason: ' + esc(o.quoteReason) : '')]);
+    if (o.taxReason) out.push(['warn', '<b>' + esc(o.taxKind) + ' was chosen by hand.</b><br>Reason: ' + esc(o.taxReason)]); if (o.note) out.push(['', '<b>Note of Purchase:</b> ' + esc(o.note)]);
+    return out;
+  }
+  function cardOf(o, i) {
+    const lines = linesOf(o), sum = Q.orderSum(lines, o.charges || [], o.taxKind), m = today().slice(0, 7), had = orderedIn(m, o), hire = o.kind === 'Hire', old = (o.sentCopies || []).slice(-1)[0], was = old && Q.orderSum(old.lines.map(l => ({ qty: l[4], times: l[6] || 1, rate: l[7], gst: l[8] })), old.charges || [], old.taxKind).total;
+    const row = l => '<tr><td>' + esc(l.description) + '<br><span class="bp-muted">' + num(l.qty) + ' ' + esc(l.unit) + (hire ? ', ' + num(l.times || 1) + ' ' + esc(String(o.hireUnit || '').toLowerCase()) + ((l.times || 1) === 1 ? '' : 's') : '') + ' at ' + rupees(l.rate) + (C.isOther(l.itemId) ? ', ' + esc(((buyable(l.itemId) || {}).category || '').toLowerCase()) : '') + '</span></td><td>' + rupees(K.paise(l.qty * (l.times || 1) * l.rate)) + '</td></tr>', extra = (a, b, strong) => '<tr' + (strong ? ' class="all"' : '') + '><td>' + esc(a) + '</td><td>' + rupees(b) + '</td></tr>';
+    return '<section class="ad-ask ad-order" data-i="' + i + '"><div class="ad-cardhead"><h3>' + esc(vendorName(o.vendorId)) + '</h3>' + tag('warn', o.revision ? 'Changed order' : o.kind === D.ORDER_KINDS[0] ? 'New order' : o.kind) + '</div><p class="bp-muted"><span class="bp-num">' + esc(numberOf(o)) + '</span>' + (o.revision ? ' R' + o.revision : '') + ', made by ' + esc(o.operator || 'Purchase') + (o.requiredBy ? ', delivery by ' + esc(P.dmy(o.requiredBy)) : '') + '</p>' +
+      '<table class="ad-lines">' + lines.map(row).join('') + (o.charges || []).map(c => extra(c[0], c[1])).join('') + extra(o.taxKind || 'GST', sum.tax) + extra('Total', sum.total, true) + '</table>' + (o.revision && typeof was === 'number' ? '<div class="bp-note"><b>The vendor has this order already</b>, over ' + rupees(was) + '. The change goes out only after your approval.</div>' : '') +
+      quoteText(o).map(x => '<div class="bp-note ' + x[0] + '">' + x[1] + '</div>').join('') + '<p>Ordered in ' + esc(monthName(m)) + ' so far: <b>' + rupees(had) + '</b>. With this order: <b>' + rupees(Q.paiseSum(had, sum.total)) + '</b>.</p><div class="bp-row"><button type="button" class="bp-btn" data-k="yes">Approve the order</button><button type="button" class="bp-btn soft" data-k="quotes">See the quotes</button><button type="button" class="bp-btn soft" data-k="paper">See the paper</button><button type="button" class="bp-btn danger" data-k="no">Return</button></div></section>';
+  }
+  /** What every vendor asked for every item of this order, as Purchase saw it when it was sent here. */
+  function quotes(o) {
+    const lines = linesOf(o), names = []; lines.forEach(l => (l.offers || []).forEach(x => { if (x[1] > 0 && !names.includes(x[0])) names.push(x[0]); }));
+    const cell = (l, n) => { const x = (l.offers || []).find(y => y[0] === n && y[1] > 0), low = Q.offers(l).low; return !x ? '<span class="bp-muted">\u2014</span>' : '<span class="' + (low && x[1] === low[1] ? 'ad-low' : '') + '">' + rupees(x[1]) + '</span>' + (x[2] ? '<br><span class="bp-muted">' + esc(P.dmy(x[2])) + '</span>' : ''); };
+    U.openWindow('Quotes for ' + numberOf(o), '<p class="bp-muted">Rates for one, without GST. The lowest is green. The order goes to ' + esc(vendorName(o.vendorId)) + '.</p>' + (names.length ? '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">On the order</th>' + names.map(n => '<th class="num">' + esc(n) + '</th>').join('') + '</tr></thead><tbody>' + lines.map(l => '<tr><td data-label="Item"><b>' + esc(l.description.split(',')[0]) + '</b></td><td class="num" data-label="Quantity">' + num(l.qty) + ' ' + esc(l.unit) + '</td><td class="num" data-label="On the order"><b>' + rupees(l.rate) + '</b></td>' + names.map(n => '<td class="num" data-label="' + esc(n) + '">' + cell(l, n) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<p class="bp-empty">No quote is typed in for these items.</p>') + quoteText(o).map(x => '<div class="bp-note ' + x[0] + '" style="margin-top:12px">' + x[1] + '</div>').join(''), () => {}, { wide: true });
+  }
+  function decide(o, decision) {
+    const code = X.uid(), yes = decision === 'approve', name = numberOf(o) + (o.revision ? ' R' + o.revision : '');
+    W.ask((yes ? 'Approve ' : 'Return ') + name, yes ? esc(vendorName(o.vendorId)) + ', ' + rupees(totalOf(o)) + ' with GST. Purchase can send it to the vendor after this.' : 'Purchase gets it back with your comment, corrects it and sends it to you again. The vendor sees nothing.', yes ? 'Approve the order' : 'Return to Purchase', async why => {
+      await X.call('decide', { code: code, table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: decision, comment: why }); await R.sync(); return yes ? name + ' is approved. Purchase sends it to the vendor.' : name + ' was returned to Purchase.';
+    }, { optional: yes, calm: yes });
+  }
+  function drawAsks(el) {
+    const list = waiting(), html = list.map(cardOf).join('') || '<p class="bp-empty">No order is waiting for you.</p>'; if (el.dataset.html === html) return; el.dataset.html = html; el.innerHTML = html;
+    el.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const o = waiting()[b.closest('[data-i]').dataset.i]; ({ yes: () => decide(o, 'approve'), no: () => decide(o, 'return'), quotes: () => quotes(o), paper: () => paper(o) })[b.dataset.k](); };
+  }
+
+  // ---------------------------------------------------------------- The quick screen
+  const open = () => !!R.purchaseOpen || now().orders.length > 0, OPENED = o => B.dossier.open('Purchase_Orders', o.recordId);
+  const orderCols = [{ name: 'orderId', label: 'Order', html: o => '<span class="bp-num">' + esc(numberOf(o)) + '</span>' + (o.revision ? ' R' + o.revision : '') + '<br><span class="bp-muted">' + esc(P.dmy(o.date)) + '</span>' }, { name: 'vendorId', label: 'Vendor', html: o => { const l = linesOf(o); return '<b>' + esc(vendorName(o.vendorId)) + '</b><br><span class="bp-muted">' + esc(l.length ? l[0].description.split(',')[0] + (l.length > 1 ? ' and ' + (l.length - 1) + ' more' : '') : 'No item yet') + '</span>'; } }, { name: 'total', label: 'Total with GST', num: true, html: o => rupees(totalOf(o)) }, { name: 'way', label: 'How far', html: way }, { name: 'status', html: o => tag(...state(o)) }];
+  const SHOW = { run: o => !Q.FINAL.includes(o.status) && !(o.status === 'Received' && !due().some(b => b.orderId === o.orderId) && billsOf(o).length), late: o => Q.isLate(o), wait: o => o.status === 'With Admin', '': () => true };
+  /** h: the parts of the Admin screens. */
+  function view(h) {
+    const found = () => h.newest(now().orders.filter(o => SHOW[$('pu-show').value](o) && W.matches($('pu-find').value, o.orderId, vendorName(o.vendorId), linesOf(o).map(l => l.itemId + ' ' + l.description).join(' '))), 'orderId');
+    return {
+      open: (el, a) => {
+        if (!open()) { el.innerHTML = '<div class="bp-note"><b>The Purchase Portal is not open yet.</b> It opens when you create the Purchase seat. Until then the Store Portal asks vendors for quotes. <button type="button" class="bp-link" data-go="seats">Seats and PINs</button></div>'; return; }
+        el.innerHTML = h.syncRow('pu', h.button('pu-report', 'Report R04') + '<a class="bp-btn soft" href="purchase.html">Purchase Portal</a>') + '<div id="pu-tiles"></div>' + h.card('Purchase orders', h.search('pu-find', 'Search order, vendor or item', h.pick('pu-show', 'Show', [['run', 'Running'], ['wait', 'Waiting for you'], ['late', 'Late'], ['', 'All']], a || 'run')) + '<div id="pu-list"></div>') + '<div class="ad-two">' + h.card('Vendor bills to pay', '<div id="pu-bills"></div>') + h.card('Came without an order', '<p class="bp-muted">Goods that the Main Gate has entered and nobody has ordered. Ask Purchase about them.</p><div id="pu-loose"></div>') + '</div>';
+        h.wireSync('pu'); h.redraw('pu-find', 'pu-show'); $('pu-report').onclick = () => { location.hash = 'report'; };
+      },
+      draw: () => {
+        if (!$('pu-tiles')) { if (open()) h.again(); return; }
+        const m = today().slice(0, 7), pay = due(), over = pay.filter(b => b.dueDate < today()), run = now().orders.filter(o => Q.ON_THE_WAY.includes(o.status)), n = late().length, wait = waiting().length;
+        $('pu-tiles').innerHTML = h.tiles([['Waiting for your approval', num(wait), wait ? rupees(Q.paiseSum(...waiting().map(totalOf))) : 'Nothing waits', 'approvals'], ['Orders on the way', num(run.length), n ? tag('bad', n + ' late') : 'None late'], ['Ordered in ' + monthName(m), rupees(orderedIn(m)), monthName(before(m)) + ': ' + rupees(orderedIn(before(m)))], ['Vendor bills to pay', rupees(Q.paiseSum(...pay.map(Q.payable))), over.length ? tag('bad', over.length + ' overdue') : many(pay.length, 'bill')]]);
+        W.grid($('pu-list'), { table: 'Purchase_Orders', rows: found(), page: 15, empty: 'No order here.', cols: orderCols, actions: o => [['Open', OPENED], ['Paper', paper], ['History', x => W.history('Purchase_Orders', x)]] });
+        W.grid($('pu-bills'), { table: 'Vendor_Bills', rows: pay, page: 8, empty: 'Every passed bill is paid.', cols: [{ name: 'vendorId', label: 'Vendor', html: b => '<b>' + esc(vendorName(b.vendorId)) + '</b><br><span class="bp-muted">Bill ' + esc(b.billNo) + '</span>' }, { name: 'left', label: 'Left to pay', num: true, html: b => rupees(Q.payable(b)) }, { name: 'dueDate', html: b => b.dueDate < today() ? tag('bad', 'Overdue, ' + P.dmy(b.dueDate)) : esc(P.dmy(b.dueDate)) }] });
+        W.grid($('pu-loose'), { table: 'Material_Inward', rows: h.newest(now().loose, 'ref'), page: 8, empty: 'Nothing came without an order.', cols: [{ name: 'ref', html: m2 => '<span class="bp-num">' + esc(m2.ref) + '</span><br><span class="bp-muted">' + esc(P.dmy(m2.date)) + '</span>' }, { name: 'description', html: m2 => '<b>' + esc(m2.description) + '</b><br><span class="bp-muted">' + esc(m2.party || '') + '</span>' }, { name: 'qty', num: true, html: m2 => num(m2.qty) + ' ' + esc(m2.unit) }] });
+      }
+    };
+  }
+  /** Report R04 with prices: the same report that Purchase prints. */
+  function report(h) {
+    const E = B.reports.engine({ card: h.card, button: h.button, search: h.search, pick: h.pick, draw: h.draw, problem: e => e.message }, { item: id => C.isOther(id) ? buyable(id) : R.find('Tools', 'itemId', id), cats: Object.keys(D.SERIES.ITEM.letters) });
+    return E.screen([B.reports.procurement(E, live, true)]);
+  }
+  B.adminBuy = { waiting: waiting, late: late, due: due, orderedIn: orderedIn, monthName: monthName, open: open, drawAsks: drawAsks, view: view, report: report, rupees: rupees, vendorName: vendorName, linesOf: linesOf, billsOf: billsOf, totalOf: totalOf, state: state, way: way, paper: paper };
+})(self);

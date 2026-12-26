@@ -2,12 +2,12 @@
 // PART 3. Seats, PINs, devices and sessions
 // ===========================================================================
 const SESSION_HOURS = 12, WRONG_PINS = 5, LOCK_MINUTES = [1, 5, 15, 60];
-const OFFLINE_HOURS = { admin: 24, hr: 24, gate: 72, store: 72 };
+const OFFLINE_HOURS = { admin: 24, hr: 24, gate: 72, store: 72, purchase: 24 };
 
-/** There are four seats at most, so the end of the table is not asked for. */
+/** There are five seats at most, so the end of the table is not asked for. */
 function seatRow_(seat) {
   const cols = D.columns('Seats');
-  return sheet_('Seats').getRange(2, 1, D.DEPARTMENTS.length, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); }).filter(function (s) { return s.seat === seat; })[0] || null;
+  return sheet_('Seats').getRange(2, 1, D.SEATS.length, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); }).filter(function (s) { return s.seat === seat; })[0] || null;
 }
 
 /** What a save must know about a seat, kept in the settings until a row of Seats is written. It holds nothing about the PIN. */
@@ -137,7 +137,7 @@ function startShift_(seat, operator, t) {
 /** Who is calling? Checked for every request. A session made up in the browser finds nothing here. */
 function session_(b, action) {
   const token = String(b.token || ''), name = token.split('.')[0];
-  const known = D.DEPARTMENTS.indexOf(name) !== -1;
+  const known = D.SEATS.indexOf(name) !== -1;
   let s = known ? json_('SESSION_' + name, null) : null, waiting = false;
   const hash = sha256_(token);
   if (!s || !same_(s.hash, hash)) {
@@ -196,6 +196,7 @@ function changeOperator_(b, me) {
 function changeMode_(b, me) {
   const modes = D.MODES[me.seat], mode = String(b.mode || '');
   if (modes.indexOf(mode) === -1) throw fail_('BAD_INPUT', 'Unknown working mode.');
+  if (mode === 'Procurement' && purchaseOpen_()) throw fail_('NOT_ALLOWED', 'Buying is done in the Purchase Portal now. This mode has ended.');
   if (mode !== me.mode && me.mode !== modes[0]) {                 // leaving a restricted mode
     const seat = seatRow_(me.seat), tries = tries_(me.seat + '_' + me.deviceId);
     tries.check();
@@ -210,7 +211,7 @@ function changeMode_(b, me) {
 // ---- Seats, for Admin only
 function seatList_() {
   const rows = rows_('Seats');
-  return { seats: D.DEPARTMENTS.map(function (name) {
+  return { seats: D.SEATS.map(function (name) {
     const s = rows.filter(function (r) { return r.seat === name; })[0], live = json_('SESSION_' + name, null);
     if (!s) return { seat: name, username: '', status: 'Not created' };
     const locked = Object.keys(props_()).some(function (k) { return (k === 'LOCK_' + name || k.indexOf('LOCK_' + name + '_') === 0) && (json_(k, {}).until || 0) > Date.now(); });
@@ -218,7 +219,7 @@ function seatList_() {
   }) };
 }
 function saveSeat_(b, me) {
-  if (D.DEPARTMENTS.indexOf(b.seat) === -1) throw fail_('NOT_ALLOWED', 'There are exactly 4 seats: admin, hr, gate and store. Another one cannot be added.');
+  if (D.SEATS.indexOf(b.seat) === -1) throw fail_('NOT_ALLOWED', 'There are exactly 5 seats: admin, hr, gate, store and purchase. Another one cannot be added.');
   const old = seatRow_(b.seat);
   if (b.seat === 'admin' && b.pin) throw fail_('NOT_ALLOWED', 'Use Change my PIN for the Admin seat.');
   if (b.seat === 'admin' && b.status && b.status !== 'Active') throw fail_('NOT_ALLOWED', 'The Admin seat cannot be disabled.');
@@ -231,30 +232,32 @@ function saveSeat_(b, me) {
   if (old) updateRow_('Seats', seat); else append_('Seats', [seat]);
   if (b.pin || seat.status === 'Disabled') endSession_(b.seat, seat.status === 'Disabled' ? 'Seat disabled' : 'PIN reset');
   audit_(me, old ? 'SEAT_CHANGED' : 'SEAT_CREATED', b.seat, what.join(', '));
+  const store = !old && b.seat === 'purchase' ? json_('SESSION_store', null) : null;
+  if (store && store.mode === 'Procurement') changeSession_('store', { mode: 'Storekeeper' });      // the Purchase Portal takes the buying over. Full access still needs the PIN
   return seatList_();
 }
 function clearLocks_(seat) { Object.keys(props_()).forEach(function (k) { if (k === 'LOCK_' + seat || k.indexOf('LOCK_' + seat + '_') === 0) delProp_(k); }); }
 function unlockSeat_(b, me) {
-  if (D.DEPARTMENTS.indexOf(b.seat) === -1) throw fail_('BAD_INPUT', 'Unknown seat.');
+  if (D.SEATS.indexOf(b.seat) === -1) throw fail_('BAD_INPUT', 'Unknown seat.');
   clearLocks_(b.seat);
   audit_(me, 'SEAT_UNLOCKED', b.seat, '');
   return seatList_();
 }
 function endSeat_(b, me) {
-  if (D.DEPARTMENTS.indexOf(b.seat) === -1 || b.seat === 'admin') throw fail_('BAD_INPUT', 'Choose the hr, gate or store seat.');
+  if (D.SEATS.indexOf(b.seat) === -1 || b.seat === 'admin') throw fail_('BAD_INPUT', 'Choose the hr, gate, store or purchase seat.');
   endSession_(b.seat, 'Ended by Admin');
   audit_(me, 'SESSION_ENDED', b.seat, '');
   return seatList_();
 }
 
 function config_(seat) {
-  const c = { environment: ENVIRONMENT, gateway: D.VERSION, idleMinutes: idleMinutes_(), offlineHours: OFFLINE_HOURS[seat], letterhead: LETTERHEAD };
+  const c = { environment: ENVIRONMENT, gateway: D.VERSION, idleMinutes: idleMinutes_(), offlineHours: OFFLINE_HOURS[seat], letterhead: LETTERHEAD, purchaseOpen: purchaseOpen_() };
   if (seat === 'admin' || seat === 'store') c.rentPercent = setting_('rentPercent');
   if (seat === 'store') c.baseline = baseline_();
   if (seat === 'admin') {
     const ids = json_('FOLDERS', {}), link = function (k) { return ids[k] ? 'https://drive.google.com/drive/folders/' + ids[k] : ''; };
     c.vaultLink = link('root'); c.vaults = {};
-    D.DEPARTMENTS.forEach(function (d) { c.vaults[d] = link(d); });
+    D.SEATS.forEach(function (d) { c.vaults[d] = link(d); });
   }
   return c;
 }

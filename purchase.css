@@ -1,0 +1,28 @@
+/* BALSONS v2027 Purchase Portal */
+
+
+#or-top, #or-more, #bi-top, #ve-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 721px) { #h-tiles .ad-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr)); } }
+.bp-grid td.num { white-space: nowrap; }
+.bu-big { white-space: nowrap; font-size: 19px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bu-sum { margin: 0 0 14px; } .bu-sum div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); } .bu-sum dt { color: var(--muted); } .bu-sum dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; } .bu-sum .all { border-bottom: 0; border-top: 2px solid var(--c-900); font-weight: 700; font-size: 17px; } .bu-sum .all dt { color: var(--ink); }
+.bu-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-bottom: 14px; } .bu-two .bp-card { margin: 0; } .bu-two .best { border: 2px solid var(--c-900); }
+#q-plan { margin-top: 16px; }
+.bu-matrix td.num { white-space: nowrap; } .bu-matrix tr:has(.none.pick) td { background: var(--c-50); border-top: 2px solid var(--c-900); }
+
+/* Typing in rates: one item in each row */
+.bu-rates { margin: 0 0 12px; border-top: 1px solid var(--line); max-height: 46vh; overflow: auto; } .bu-rates > div { display: grid; grid-template-columns: minmax(0, 1fr) 118px 118px; gap: 10px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--line); } .bu-rates.four > div { grid-template-columns: minmax(0, 1fr) 96px 112px 76px; }
+.bu-rates .head { position: sticky; top: 0; z-index: 1; background: #fff; color: var(--muted); font-size: 14px; font-weight: 600; } .bu-rates .head span + span { text-align: right; }
+.bu-rates input { width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid #9AA9AE; border-radius: 8px; background: #fff; font: 16px var(--font); } .bu-rates input[inputmode] { text-align: right; font-variant-numeric: tabular-nums; } .bu-rates small { color: var(--muted); font-size: 14px; } .bu-rates b { overflow-wrap: anywhere; }
+.bu-ticks { margin: 0 0 14px; padding: 0; border: 0; max-height: 34vh; overflow: auto; } .bu-ticks legend { padding: 0; font-weight: 700; } .bu-ticks label { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 4px 2px; border-bottom: 1px solid var(--line); cursor: pointer; } .bu-ticks input { width: 20px; height: 20px; flex: none; accent-color: var(--c-900); } .bu-ticks small { color: var(--muted); }
+
+.bp-card .bp-grid-wrap:has(.bu-check) { margin: 14px 0; } .bu-check tr.bad td { background: var(--red-bg); }
+
+/* Spending */
+.bu-bars { list-style: none; margin: 0; padding: 0; } .bu-bars li { display: grid; grid-template-columns: minmax(84px, 26%) minmax(0, 1fr) minmax(104px, auto); gap: 12px; align-items: center; min-height: 36px; } #sp-months li { grid-template-columns: 60px minmax(0, 1fr) minmax(104px, auto); } .bu-bars .b i { display: block; height: 16px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--c-600); } .bu-bars .v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; } .bu-bars small { display: inline-block; min-width: 42px; color: var(--muted); font-weight: 400; } .bu-bars .n { overflow-wrap: anywhere; } .bu-bars .bp-link { padding: 0; min-height: 36px; text-align: left; }
+
+@media (max-width: 720px) {
+  .bu-matrix td[data-label] { min-height: 50px; } .bu-matrix td[data-label]::before { white-space: normal; }
+  .bu-rates > div { grid-template-columns: 1fr 1fr; } .bu-rates > div > :first-child { grid-column: 1 / -1; } .bu-rates .head { display: none; } .bu-rates.four > div { grid-template-columns: 1fr 1.2fr .8fr; }
+  .bu-bars li { grid-template-columns: minmax(70px, 32%) minmax(0, 1fr) auto; gap: 8px; } .bu-bars small { display: none; }
+}
