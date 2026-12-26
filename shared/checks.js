@@ -207,7 +207,7 @@
     const got = {}, rows = function (t) { return got[t] || (got[t] = read(t)); };
     const today = Date.parse(todayIndia()), out = [], gone = ['Exited', 'Ended', 'Cancelled'];
     const index = function (table, key) { const m = {}; rows(table).forEach(function (r) { if (r[key]) m[r[key]] = r; m['@' + r.recordId] = r; }); return m; };
-    const workers = index('Employees', 'empId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
+    const workers = index('Employees', 'empId'), vendors = index('Vendors', 'vendorId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
     const same = function (d) { return [d.department, d.reference, d.category, d.title].join('|'); };
     rows('Compliance').forEach(function (c) { const k = c.empId + '|' + c.type; if (c.expiry && (c.status === 'Pending' || c.status === 'Verified') && !(certificate[k] > c.expiry)) certificate[k] = c.expiry; });
     rows('Vault_Documents').forEach(function (d) { if (d.status === 'Active' && d.expiry && !(newest[same(d)] > d.expiry)) newest[same(d)] = d.expiry; });
@@ -230,7 +230,7 @@
         if (!r[x.date] || x.open.indexOf(r.status) === -1 || (counts[x.table] && !counts[x.table](r))) return;
         const days = Math.round((Date.parse(r[x.date]) - today) / 86400000);
         if (days > 30) return;
-        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, r[l]]; }), date: r[x.date], days: days,
+        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, l === 'vendorId' && vendors[r[l]] ? vendors[r[l]].name : r[l]]; }), date: r[x.date], days: days,
           kind: x.table === 'Compliance' ? r.type + ' of a worker' : x.table === 'Tools' && r.category === MEASURING ? 'Calibration' : x.kind });
       });
     });

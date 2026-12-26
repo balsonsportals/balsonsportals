@@ -3,7 +3,7 @@
   'use strict';
   const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, O = B.orders, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE;
   const esc = B.paper.esc, $ = U.$, tag = W.tag, live = S.live, card = S.card, button = S.button, num = S.num;
-  const T = B.buy = {}, today = () => C.todayIndia(), rupees = n => n === null || n === undefined || n === '' ? '' : '\u20b9 ' + O.money(n), CATS = Object.keys(D.SERIES.ITEM.letters);
+  const T = B.buy = {}, today = () => C.todayIndia(), rupees = n => n === null || n === undefined || n === '' ? '' : '\u20b9\u00a0' + O.money(n), CATS = Object.keys(D.SERIES.ITEM.letters);
   const isBuyer = () => (X.me() || {}).seat === 'purchase';
 
   // ---------------------------------------------------------------- What is known, worked out once for each change

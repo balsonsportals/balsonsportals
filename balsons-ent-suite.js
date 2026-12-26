@@ -318,7 +318,7 @@
     });
   }
   function modeWindow() {
-    const me = X.me(), all = D.MODES[me.seat];
+    const me = X.me(), all = D.MODES[me.seat].filter(m => m !== 'Procurement' || !B.records.purchaseOpen);   // buying is done in the Purchase Portal then
     openWindow('Working mode', '<form>' + field('m-mode', 'Mode', { options: all, value: me.mode }) + (me.mode !== all[0] ? field('m-pin', 'PIN of this seat', { pin: true, hint: 'Leaving ' + me.mode + ' mode needs the PIN.' }) : '') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Set mode</button></form>', box => {
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { await X.changeMode(val('m-mode'), $('m-pin') ? val('m-pin') : ''); closeWindow(true); toast('Working mode: ' + X.me().mode + '.'); });
     });
