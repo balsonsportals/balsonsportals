@@ -18,7 +18,7 @@ function needOk_(tool, d, x, own) {
   if (!(d.qty > 0)) refuse_('Enter how many to buy.', 'BAD_INPUT');
   fullUnits_(tool, d.qty);
   if (d.reason === 'Job need') { if (text_(d.note, 500).length < 3) refuse_('Write for which job ' + id + ' is needed.', 'BAD_INPUT'); return n; }
-  if (n.why === 'count') refuse_(id + (n.state === 'tbd' ? ' has no confirmed count (TBD)' : ' was not counted yet') + '. Count it first. Then the portal can work out what is missing.');
+  if (n.why === 'count') refuse_(id + (n.state === 'tbd' ? ' has no confirmed count (TBD)' : ' has no stock entered yet') + '. Enter it first. Then the portal can work out what is missing.');
   if (n.why === 'need') refuse_('Nobody has entered how many of ' + id + ' are needed.');
   if (d.qty > n.buy) refuse_((n.buy ? 'Only ' + n.buy + ' ' + tool.uom + ' of ' : 'Nothing of ') + id + ' is missing. For more choose Job need and write why.', 'BAD_INPUT');
   return n;

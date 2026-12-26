@@ -366,7 +366,7 @@ function sampleRecords_(made) {
     ['Employees', { category: 'Daily', name: 'Sample Fitter', trade: 'Fitter', dept: 'Mechanical', status: 'Active', joinDate: day(-90), dailyRate: 800, bata: 100 }],
     ['Employees', { category: 'Contract', name: 'Sample Rigger', trade: 'Rigger', dept: 'Rigging', status: 'Exited', joinDate: day(-60), exitDate: day(-2), contractorId: 'CON-001', workOrderId: 'WO-001', dailyRate: C.TBD }],
     ['Compliance', { empId: 'BHLS-OR-D-001', type: 'Medical', status: 'Verified', issue: day(-370), expiry: day(-5) }],
-    ['Tools', { itemId: 'SAMPLE-001', category: 'Sample', name: 'Sample chain block', uom: 'EA', qty: 4, minPar: 5, certRequired: true, certDueDate: day(6), status: 'Active' }],
+    ['Tools', { itemId: 'SAMPLE-001', category: 'Sample', name: 'Sample chain block', uom: 'EA', qty: 4, minPar: 5, qtyConfirmedBy: 'Sample', qtyConfirmedAt: now_(), certRequired: true, certDueDate: day(6), status: 'Active' }],
     ['Tools', { itemId: 'SAMPLE-002', category: 'Sample', name: 'Sample item without a count', uom: 'EA', qty: C.TBD, status: 'Active' }],
     ['Visitors', { name: 'Sample Visitor', company: 'Sample Company', host: 'Sample Engineer', purpose: 'Site visit', timeIn: now_(), status: 'Inside' }],
     ['Work_Order_Rates', { workOrderId: 'WO-001', trade: 'Rigger', rate: 900, otRate: 110, startDate: day(-30) }],
