@@ -41,9 +41,9 @@ lines = [
     ('How to fill it', 'One line for each person, agency or work order. Orange headings must be filled. Leave a cell empty when you do not know the value. Do not change the headings or the names of the sheets.'),
     ('Dates', 'Type the day first, such as 05-01-2027.'),
     ('Employee ID', 'If a worker already has a BALSONS card, type the ID from the card, so that the old card number stays. Otherwise leave it empty, and the worker gets the next number.'),
-    ('Second person', 'Another person compares each line with the papers and writes the name in the last column, Checked by. The computer does not read that column.'),
+    ('Second person', 'Another person compares each line with the papers and writes the name in the last column, Checked by. If nobody else is there, do it yourself on another day, bank accounts first. The computer does not read that column.'),
     ('Then', 'Open BALSONS_Make_HR_file.html on the same PC and choose this workbook. It names every mistake with its sheet and row. When nothing is wrong, it saves one file for the HR Portal.'),
-    ('Not in this workbook', 'The store catalogue is loaded from its own file. Tools that are out with workers, and returnable challans that are still open, are entered in the Store and Gate Portals on the first day.'),
+    ('Not in this workbook', 'The stock of the Store. Every item starts with stock 0 in LIVE, and Store adds the real stock in the portal, one item after the other. The list of items is loaded from its own file. Tools that are out with workers, and returnable challans that are still open, are entered in the Store and Gate Portals on the first day.'),
     ('', None),
     ('Sheet', 'What to enter'),
 ]
