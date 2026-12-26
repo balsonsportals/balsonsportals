@@ -297,7 +297,7 @@
     let list;
     try { list = (await X.call('clashes')).clashes; } catch (e) { return; }
     if (!el.isConnected || !list.length) return;
-    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? JSON.stringify(v) : B.work ? B.work.readable(v) : String(v);
     el.innerHTML = '<h3 style="margin-top:18px">Changed in two places (' + list.length + ')</h3><ul class="bp-list">' + list.map(c => '<li><b>' + esc(c.key) + '</b>, by ' + esc(c.operator) + ' (' + esc(D.LABEL[c.seat]) + ') at ' + esc(when(c.madeAt)) +
       '<table style="width:100%;margin:8px 0;border-collapse:collapse"><tr style="text-align:left"><th>Field</th><th>Now</th><th>Other version</th></tr>' + Object.keys(c.other).map(k => '<tr><td>' + esc(k === 'cancel' ? 'Cancel this record' : (D.field(c.table, k) || {}).heading) + '</td><td>' + esc(show((c.now || {})[k])) + '</td><td>' + esc(show(c.other[k])) + '</td></tr>').join('') + '</table>' +
       '<div class="bp-row"><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="now">Keep the present one</button><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="other">Use the other version</button></div></li>').join('') + '</ul>';

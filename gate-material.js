@@ -125,7 +125,7 @@
     const choose = v => { const i = Array.from(document.querySelectorAll('#m-orders input')).find(x => x.value === v); if (i) { i.checked = true; sides(); } return !!i; };
     if (key === 'order') { const o = kind === 'inward' && G.now().buys.find(x => x.orderId === id); if (!o || !choose(o.recordId)) { U.toast('Nothing more is expected on ' + id + '.'); return false; } e.vehicle.focus(); return true; }
     if (key === 'line') { if (buying()) choose('challan'); $('m-line').value = id; $('m-line').onchange(); e.vehicle.focus(); return true; }
-    const m = key === 'tag' ? G.now().inward.concat(G.now().outward).find(r => r.ref === id) : null, t = G.now().tool[id]; if (!m && !t) { U.toast(id + ' is not on this device.'); return false; }
+    const m = key === 'tag' ? G.now().inward.concat(G.now().outward).find(r => r.ref === id) : null, t = G.now().tool[id]; if (!m && !t) { U.toast(key === 'tag' ? G.missing(/^IN/.test(id) ? 'Material_Inward' : 'Material_Outward', 'ref', id) : id + ' is not on this device.'); return false; }
     if (kind === 'inward') { if (buying()) choose('none'); $('m-line').value = ''; $('m-line').onchange(); } else { $('m-pass').value = ''; $('m-pass').onchange(); }
     e.description.value = m ? (m.itemCode ? m.itemCode + ' ' : '') + m.description : t.itemId + ' ' + t.name; e.unit.value = m ? m.unit : t.uom; if (m) { e.qty.value = m.qty; if (m.category) e.category.value = m.category; }
     $('m-form').dispatchEvent(new Event('input')); e.qty.focus(); U.toast((m || t).name || m.description + ' is filled in. Check the quantity.'); return true;

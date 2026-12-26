@@ -6,9 +6,9 @@
   function scanned(c) {
     const m = G.now();
     if (c.type === 'worker') G.workerWindow(c.id);
-    else if (c.type === 'material') { const r = m.inward.concat(m.outward).find(x => x.ref === c.id); if (G.fillOpen(c)) return; if (r) G.openEntry(/^IN/.test(c.id) ? 'Material_Inward' : 'Material_Outward', r.recordId); else U.toast(c.id + ' is not on this device.'); }
+    else if (c.type === 'material') { const r = m.inward.concat(m.outward).find(x => x.ref === c.id); if (G.fillOpen(c)) return; if (r) G.openEntry(/^IN/.test(c.id) ? 'Material_Inward' : 'Material_Outward', r.recordId); else U.toast(G.missing(/^IN/.test(c.id) ? 'Material_Inward' : 'Material_Outward', 'ref', c.id)); }
     else if (c.type === 'tool') { if (G.fillOpen(c)) return; const t = m.tool[c.id]; if (!t) { U.toast(c.id + ' is not in the Store list on this device.'); return; } choose(t); }
-    else if (c.type === 'challan') { const r = m.challans.find(x => x.ref === c.id); if (r) S.run('challan:' + r.recordId); else U.toast(c.id + ' is not on this device.'); }
+    else if (c.type === 'challan') { const r = B.records.find('Challans', 'ref', c.id); if (r) S.run('challan:' + r.recordId); else U.toast(c.id + ' is not on this device.'); }
     else if (c.type === 'order') { if (!G.fillOpen(c)) S.run('inward:order=' + c.id); }
     else if (/^VIS-/.test(c.id)) G.visitorWindow(c.id);
     else if (/^LN-/.test(c.id)) U.scan(c.id);
