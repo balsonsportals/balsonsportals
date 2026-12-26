@@ -1,29 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-portal="admin">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#003B47">
+<meta name="theme-color" content="#22313A">
 <title>BALSONS Enterprise Command Portal</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="16x16" href="icons/tab-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/tab-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/tab-48.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="balsons-ent-suite.css">
 <link rel="stylesheet" href="admin.css">
 <link rel="stylesheet" href="balsons-admin-dossier.css">
 </head>
-<body>
+<body class="ad-app">
 <a class="ad-skip" href="#main">Go to the content</a>
-<header class="ad-top">
-  <img src="icons/logo.png" alt="BALSONS" width="98" height="42">
-  <div class="ad-title"><h1>Admin Portal</h1><p>Command centre of the JTRWF Project</p></div>
-  <span class="bp-tag warn" id="env" hidden></span>
-  <div class="ad-who"><span class="bp-tag">Admin</span> <button type="button" class="bp-link" id="who" title="Change operator"></button><button type="button" class="bp-btn soft" id="lock">Lock</button></div>
-</header>
 <nav class="ad-nav" id="nav" aria-label="Main menu"></nav>
+<header class="ad-top" id="top"></header>
 <div class="ad-old" id="old" role="status" hidden></div>
 <main id="main" tabindex="-1"></main>
 <nav class="ad-tabs" id="tabs" aria-label="Quick menu"></nav>
@@ -38,6 +36,7 @@
 <script src="shared/print.js"></script>
 <script src="balsons-ent-suite.js"></script>
 <script src="shared/workspace.js"></script>
+<script src="shared/frame.js"></script>
 <script src="shared/documents.js"></script>
 <script src="balsons-admin-dossier.js"></script>
 <script src="common-help.js"></script>

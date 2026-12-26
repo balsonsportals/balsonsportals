@@ -3,7 +3,7 @@
   'use strict';
   const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, H = B.hr, C = root.BALSONS_CHECKS, Y = root.BALSONS_PAYROLL;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, live = S.live, num = S.num, days = S.days, button = S.button, card = S.card, today = () => C.todayIndia();
-  const AGREED = ['Approved', 'Part paid', 'Paid'], OPEN = ['Draft', 'Returned'], rs = n => typeof n === 'number' ? '\u20b9 ' + num(n) : tag('warn', 'TBD');
+  const AGREED = ['Approved', 'Part paid', 'Paid'], OPEN = ['Draft', 'Returned'], rs = n => typeof n === 'number' ? '\u20b9 ' + num(n) : tag('tbd', 'TBD');
   const FILES = ['Labour licence', 'Insurance policy', 'GST certificate', 'PAN', 'Agreement', 'Other'];
   const order = id => R.find('Work_Orders', 'workOrderId', id), orderName = id => { const o = order(id); return o ? o.number : id || '\u2014'; };
   const workersOf = con => live('Employees').filter(e => e.category === 'Contract' && e.contractorId === con && e.status === 'Active');
@@ -28,8 +28,8 @@
 
   // ---------------------------------------------------------------- Frame of the tab
   const SECTIONS = [['Contractors', 'contractors'], ['Work orders', 'orders'], ['Workers', 'workers'], ['Muster and man-days', 'muster'], ['Bills', 'bills'], ['Advances', 'advances'], ['Statement', 'statement']], PART = {};
-  let part = 'contractors';
-  S.add('contract', 'Workforce: Contract Employees', {
+  let part = 'contractors', needs = false;   // needs: the list of dates stands open
+  S.add('contract', 'Contract Employees', {
     open: (el, arg) => {
       const a = String(arg || '').split(':'); if (PART[a[0]]) part = a[0];
       el.innerHTML = H.workTabs('contract') + S.tabs(SECTIONS.map(s => [s[0], 'contract:' + s[1]]), 'contract:' + part) + '<div id="k-alerts"></div><div class="ad-view" id="k"></div>';
@@ -37,7 +37,9 @@
     },
     draw: () => {
       const l = H.contractDates().filter(x => x.days <= 30), m = limits();
-      $('k-alerts').innerHTML = l.length || m.length ? '<div class="bp-note warn"><b>Needs attention:</b><ul class="bp-list">' + l.slice(0, 8).map(x => '<li>' + tag(x.days < 0 ? 'bad' : 'warn', word(x.days)) + ' ' + esc(x.what) + (x.what.startsWith('Work order') ? ' (' : ' of ') + esc(x.title) + (x.what.startsWith('Work order') ? ')' : '') + ', ' + esc(P.dmy(x.date)) + '</li>').join('') + m.map(x => '<li>' + tag(x[0], x[0] === 'bad' ? 'Above the limit' : 'Nearly used') + ' ' + esc(x[1]) + '</li>').join('') + '</ul></div>' : '';
+      const late = l.filter(x => x.days < 0).length;
+      $('k-alerts').innerHTML = l.length || m.length ? '<details class="bp-note warn hr-need"' + (needs ? ' open' : '') + '><summary><b>Needs attention: ' + (l.length + m.length) + '</b>' + (late ? ' ' + tag('bad', late + ' expired') : '') + '</summary><ul class="bp-list">' + l.slice(0, 8).map(x => '<li>' + tag(x.days < 0 ? 'bad' : 'warn', word(x.days)) + ' ' + esc(x.what) + (x.what.startsWith('Work order') ? ' (' : ' of ') + esc(x.title) + (x.what.startsWith('Work order') ? ')' : '') + ', ' + esc(P.dmy(x.date)) + '</li>').join('') + m.map(x => '<li>' + tag(x[0], x[0] === 'bad' ? 'Above the limit' : 'Nearly used') + ' ' + esc(x[1]) + '</li>').join('') + '</ul></details>' : '';
+      const box = $('k-alerts').firstElementChild; if (box) box.ontoggle = () => { needs = box.open; };
       refill(); PART[part].draw();
     }
   });
@@ -92,7 +94,7 @@
   }
   PART.orders = {
     open: el => { el.innerHTML = card('Work orders', '<div class="bp-row">' + button('ko-add', 'Add a work order', '') + button('ko-csv', 'Export CSV') + '</div>' + S.search('ko-find', 'Search', conPick('ko-con') + S.pick('ko-state', 'Status', [['Active', 'Active'], ['', 'All'], ['Closed', 'Closed']])) + '<div id="ko-list"></div>', '', 'orders'); S.redraw('ko-find', 'ko-state'); $('ko-con').onchange = () => { sel.con = $('ko-con').value; S.draw(); }; $('ko-add').onclick = () => { if (!live('Contractors').some(c => c.contractorId && c.status !== 'Ended')) { U.toast('Add the contractor first.'); return; } editOrder(null); }; $('ko-csv').onclick = () => W.csv('Work_Orders', W.csvCols('Work_Orders', ['workOrderId', 'number']).concat([['Contractor', o => H.agency(o.contractorId)]], W.csvCols('Work_Orders', ['scope', 'site', 'start', 'end', 'value', 'taxTreatment', 'retentionPercent', 'status']), [['Billed', o => billed(o.workOrderId)]]), orders()); },
-    draw: () => W.grid($('ko-list'), { table: 'Work_Orders', rows: orders(), empty: 'No work order matches.', cols: [{ name: 'number', edit: true, html: o => '<b>' + esc(o.number) + '</b><br><span class="bp-num">' + esc(o.workOrderId || 'No number yet') + '</span>' }, { name: 'contractorId', html: o => esc(H.agency(o.contractorId)) }, { name: 'scope', edit: true }, { name: 'end', edit: true, html: o => S.expiry(o.end) }, { name: 'value', num: true, edit: true, html: o => typeof o.value === 'number' ? rs(o.value) : tag('warn', 'TBD') }, { name: 'used', label: 'Billed', num: true, html: o => { const u = billed(o.workOrderId), p = o.value > 0 ? Math.round(u / o.value * 100) : null; return rs(u) + (p === null ? '' : '<br>' + tag(p > 100 ? 'bad' : p >= 80 ? 'warn' : 'ok', p + '%')); } }, { name: 'left', label: 'Left', num: true, html: o => typeof o.value === 'number' ? rs(Y.paise(o.value - billed(o.workOrderId))) : '' }, { name: 'status', html: o => tag(o.status === 'Active' ? 'ok' : '', o.status) }],
+    draw: () => W.grid($('ko-list'), { table: 'Work_Orders', rows: orders(), empty: 'No work order matches.', cols: [{ name: 'number', edit: true, html: o => '<b>' + esc(o.number) + '</b><br><span class="bp-num">' + esc(o.workOrderId || 'No number yet') + '</span>' }, { name: 'contractorId', html: o => esc(H.agency(o.contractorId)) }, { name: 'scope', edit: true }, { name: 'end', edit: true, html: o => S.expiry(o.end) }, { name: 'value', num: true, edit: true, html: o => typeof o.value === 'number' ? rs(o.value) : tag('tbd', 'TBD') }, { name: 'used', label: 'Billed', num: true, html: o => { const u = billed(o.workOrderId), p = o.value > 0 ? Math.round(u / o.value * 100) : null; return rs(u) + (p === null ? '' : '<br>' + tag(p > 100 ? 'bad' : p >= 80 ? 'warn' : 'ok', p + '%')); } }, { name: 'left', label: 'Left', num: true, html: o => typeof o.value === 'number' ? rs(Y.paise(o.value - billed(o.workOrderId))) : '' }, { name: 'status', html: o => tag(o.status === 'Active' ? 'ok' : '', o.status) }],
       actions: o => !o.workOrderId ? [] : [['Rates (' + live('Work_Order_Rates').filter(r => r.workOrderId === o.workOrderId).length + ')', () => rates(o)], ['Edit', () => editOrder(o)], ['Muster', () => { sel.wo = o.workOrderId; S.run('contract:muster'); }], ['History', () => W.history('Work_Orders', o)], ['Cancel', () => W.cancel('Work_Orders', o)]] })
   };
   const orders = () => S.newest(live('Work_Orders').filter(o => (!sel.con || o.contractorId === sel.con) && (!$('ko-state').value || o.status === $('ko-state').value) && W.matches($('ko-find').value, o.workOrderId, o.number, o.scope, H.agency(o.contractorId))));
@@ -212,7 +214,7 @@
     draw: () => {
       const l = bills(), agreed = l.filter(b => AGREED.includes(b.status));
       $('kb-tiles').innerHTML = S.tiles([['With HR', num(l.filter(b => OPEN.includes(b.status)).length)], ['With Admin', num(l.filter(b => b.status === 'Checked').length)], ['Approved, still to pay', '\u20b9 ' + num(Y.paise(agreed.reduce((n, b) => n + b.net - paidOf(b), 0)))], ['Paid', '\u20b9 ' + num(Y.paise(agreed.reduce((n, b) => n + paidOf(b), 0)))]]);
-      W.grid($('kb-list'), { table: 'Contract_Bills', rows: l, empty: 'No bill matches.', cols: [{ name: 'billId', html: b => '<span class="bp-num">' + esc(b.billId) + '</span>' }, { name: 'contractorId', html: b => '<b>' + esc(H.agency(b.contractorId)) + '</b><br><span class="bp-muted">' + esc(orderName(b.workOrderId)) + '</span>' }, { name: 'period' }, { name: 'manDays', num: true }, { name: 'amount', num: true }, { name: 'net', label: 'To be paid', num: true, html: b => typeof b.gstPercent === 'number' && typeof b.tdsPercent === 'number' ? num(b.net) : tag('warn', 'TBD') }, { name: 'paid', label: 'Paid', num: true, html: b => num(paidOf(b)) }, { name: 'status', html: b => tag(BILL_TAG[b.status], BILL_WORD[b.status] || b.status) }], actions: b => [['Open', () => showBill(b.recordId)], ['History', () => W.history('Contract_Bills', b)]] });
+      W.grid($('kb-list'), { table: 'Contract_Bills', rows: l, empty: 'No bill matches.', cols: [{ name: 'billId', html: b => '<span class="bp-num">' + esc(b.billId) + '</span>' }, { name: 'contractorId', html: b => '<b>' + esc(H.agency(b.contractorId)) + '</b><br><span class="bp-muted">' + esc(orderName(b.workOrderId)) + '</span>' }, { name: 'period' }, { name: 'manDays', num: true }, { name: 'amount', num: true }, { name: 'net', label: 'To be paid', num: true, html: b => typeof b.gstPercent === 'number' && typeof b.tdsPercent === 'number' ? num(b.net) : tag('tbd', 'TBD') }, { name: 'paid', label: 'Paid', num: true, html: b => num(paidOf(b)) }, { name: 'status', html: b => tag(BILL_TAG[b.status], BILL_WORD[b.status] || b.status) }], actions: b => [['Open', () => showBill(b.recordId)], ['History', () => W.history('Contract_Bills', b)]] });
     }
   };
   const bills = () => S.newest(live('Contract_Bills').filter(b => (!sel.con || b.contractorId === sel.con) && (!$('kb-state').value || b.status === $('kb-state').value) && W.matches($('kb-find').value, b.billId, b.period, orderName(b.workOrderId), H.agency(b.contractorId))));

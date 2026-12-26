@@ -239,7 +239,7 @@ test('R-GT-01, R-NF-08 on a 360-pixel phone nothing runs off the screen and butt
   assert.ok(await wide() <= 360); assert.deepEqual(await small(), []);
   await signIn(p, g, 'gate'); await open(p); await p.waitForFunction(() => document.querySelectorAll('#tests .ok').length > 3, null, { timeout: 30000 });
   assert.ok(await wide() <= 360, String(await wide())); assert.deepEqual(await small(), []);
-  await p.click('#bp-more'); assert.ok(await p.isVisible('#bp-cam')); await p.click('#bp-cam'); assert.ok(await wide() <= 360); assert.deepEqual(await small(), []);
+  assert.ok(await p.isVisible('#bp-cam')); await p.click('#bp-cam'); assert.ok(await wide() <= 360); assert.deepEqual(await small(), []);
   await d.ctx.close();
 });
 });

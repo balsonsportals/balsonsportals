@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { readyGoogle, code } from '../../tests/google-emulator.mjs';
 
 const Y = createRequire(import.meta.url)('../../shared/payroll.js');
-export const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(Date.now() - h * 3600000).toISOString();
+export const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(h < 24 ? Math.max(Date.now() - h * 3600000, Date.parse(day(0) + 'T00:00:01+05:30')) : Date.now() - h * 3600000).toISOString();
 export const MONTH = Y.addMonths(day(0).slice(0, 7), -1), CAR = 'OD02ZT4455', CRANE = 'OD05ZT1180', ENGINEER = 'BHLS-OR-M-001', FITTER = 'BHLS-OR-D-001', RIGGER = 'BHLS-OR-C-002';
 /* Joined here, so that the release check does not take them for real numbers. */
 export const MOBILE = ['98765', '43210'].join(''), AADHAAR = ['2341', '2341', '2346'].join(''), ACCOUNT = '001234567890', IFSC = 'TEST0123456';

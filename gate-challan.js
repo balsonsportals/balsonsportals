@@ -3,24 +3,32 @@
   'use strict';
   const B = root.BALSONS, X = B.session, U = B.ui, W = B.work, P = B.docs, S = B.shell, G = B.gate, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
   const esc = B.paper.esc, $ = U.$, tag = W.tag, card = S.card, button = S.button, num = S.num, days = S.days, live = S.live;
-  const state = c => tag(c.status === 'Open' || c.status === 'Partially Returned' ? 'warn' : 'ok', c.status), name = p => (p || {}).name || '';
+  const state = c => tag(c.status === 'Open' || c.status === 'Partially Returned' ? 'run' : 'done', c.status), name = p => (p || {}).name || '';
   const due = c => c.type !== 'Returnable' ? 'Not returnable' : !G.isOpen(c) ? esc(P.dmy(c.expectedBack)) : days(c.expectedBack) < 0 ? tag('bad', -days(c.expectedBack) + ' day' + (days(c.expectedBack) === -1 ? '' : 's') + ' late') + '<br><span class="bp-muted">' + esc(P.dmy(c.expectedBack)) + '</span>' : S.expiry(c.expectedBack);
   const print = c => P.show(P.challan(c, c.items)), find = id => G.now().challans.find(c => c.recordId === id);
 
   // ---------------------------------------------------------------- All challans
   S.add('challans', 'Material challans', {
     open: (el, arg) => {
-      el.innerHTML = '<div class="bp-row">' + button('c-new', 'New challan', '') + (G.whole() ? button('c-csv', 'Export CSV') + button('c-parties', 'Saved senders and receivers') : '') + '</div><div id="c-passes"></div>' + card('Challans', S.search('c-find', 'Search', S.pick('c-state', 'Status', [['open', 'Open'], ['late', 'Overdue'], ['', 'All'], 'Returned', 'Closed'], arg === 'all' ? '' : 'open') + G.between('c')) + '<div id="c-list"></div>', '', 'challan');
+      el.innerHTML = '<div class="bp-row">' + button('c-new', 'New challan', '') + (G.whole() ? button('c-csv', 'Export CSV') + button('c-parties', 'Saved senders and receivers') : '') + '</div><div id="c-passes"></div>' + card('Challans', S.choice('c-state', 'Status', [['open', 'Open'], ['late', 'Late'], ['Returned', 'Returned'], ['Closed', 'Closed'], ['', 'All']], arg === 'all' ? '' : arg === 'late' ? 'late' : 'open') + S.search('c-find', 'Search', G.between('c')) + '<div id="c-list"></div>', '', 'challan');
       S.redraw('c-find', 'c-state', 'c-from', 'c-to'); $('c-new').onclick = () => S.run('newchallan'); if ($('c-csv')) { $('c-csv').onclick = () => G.exportCsv('Challans', shown()); $('c-parties').onclick = parties; }
     },
     draw: () => {
-      const p = G.now().passes.filter(x => x.status === 'At gate');
+      const p = G.now().passes.filter(x => x.status === 'At gate'), every = G.now().challans;
+      S.count('c-state', { open: every.filter(c => fits(c, 'open')).length, late: every.filter(c => fits(c, 'late')).length });
       $('c-passes').innerHTML = p.length ? card('Tool passes from Store, waiting for a challan (' + p.length + ')', '<ul class="bp-list">' + p.map(x => '<li class="bp-row gt-line"><span><b>' + esc(x.passId) + '</b><br><span class="bp-muted">' + esc(G.passText(x).slice(x.passId.length + 2) + (x.due ? ', back ' + P.dmy(x.due) : '')) + '</span></span><button type="button" class="bp-btn soft" data-go="newchallan:pass=' + esc(x.passId) + '">Make the challan</button></li>').join('') + '</ul>') : '';
-      W.grid($('c-list'), { table: 'Challans', rows: shown(), page: 20, empty: 'No challan here.', cols: [{ name: 'ref', html: c => G.ref('Challans', c) + '<br><span class="bp-muted">' + esc(P.dmy(c.date)) + '</span>' }, { name: 'receiver', label: 'To', html: c => esc(name(c.receiver)) }, { name: 'vehicle' }, { name: 'items', label: 'Items', html: c => esc(P.unitTotals(c.items)) + (c.open.length && c.open.length < c.items.length + 1 && c.status === 'Partially Returned' ? '<br><span class="bp-muted">' + esc(P.unitTotals(c.open.map(i => ({ qty: C.pending(i), unit: i.unit })))) + ' pending</span>' : '') }, { name: 'expectedBack', html: due }, { name: 'status', html: state }],
-        actions: c => [['Open', () => S.run('challan:' + c.recordId)], ['Print', () => print(c)]].concat(G.isOpen(c) ? [['Material came back', () => S.run('challan:' + c.recordId)]] : []) });
+      W.grid($('c-list'), { table: 'Challans', rows: shown(), page: 20, empty: 'No challan here.', cols: [{ name: 'ref', html: c => G.ref('Challans', c) + '<br><span class="bp-muted">' + esc(P.dmy(c.date)) + '</span>' }, { name: 'receiver', label: 'To', html: c => esc(name(c.receiver)) }, { name: 'vehicle' }, { name: 'items', label: 'Items', html: c => esc(P.unitTotals(c.items)) + came(c) }, { name: 'expectedBack', html: due }, { name: 'status', html: state }],
+        actions: c => (G.isOpen(c) ? [['Take back', () => S.run('challan:' + c.recordId)]] : [['Open', () => S.run('challan:' + c.recordId)]]).concat([['Print', () => print(c)]]) });
     }
   });
-  const shown = () => { const s = $('c-state').value; return S.newest(G.now().challans.filter(c => (!s || (s === 'open' ? G.isOpen(c) || (c.type !== 'Returnable' && c.status === 'Open') : s === 'late' ? G.isOpen(c) && days(c.expectedBack) < 0 : c.status === s)) && G.within('c', c.date) && W.matches($('c-find').value, c.ref, c.vehicle, c.type, name(c.receiver), name(c.sender), c.passId, c.items.map(i => i.description).join(' '))), 'createdAt'); };
+  const fits = (c, s) => !s || (s === 'open' ? G.isOpen(c) || (c.type !== 'Returnable' && c.status === 'Open') : s === 'late' ? G.isOpen(c) && days(c.expectedBack) < 0 : c.status === s);
+  /** How much of a returnable challan is back, as a bar and in words. */
+  function came(c) {
+    if (c.type !== 'Returnable' || !c.items.length) return '';
+    const sum = f => Math.round(c.items.reduce((n, i) => n + f(i), 0) * 1000) / 1000, one = new Set(c.items.map(i => i.unit)).size === 1, all = one ? sum(i => i.qty) : c.items.length, back = one ? sum(i => i.receivedBack || 0) : c.items.length - c.open.length;
+    return '<div class="gt-came"><i><b style="width:' + Math.min(100, Math.round(back / all * 100)) + '%"></b></i><span>' + esc(num(back) + ' of ' + num(all) + (one ? '' : ' items')) + ' back</span></div>';
+  }
+  const shown = () => { const s = $('c-state').value; return S.newest(G.now().challans.filter(c => fits(c, s) && G.within('c', c.date) && W.matches($('c-find').value, c.ref, c.vehicle, c.type, name(c.receiver), name(c.sender), c.passId, c.items.map(i => i.description).join(' '))), 'createdAt'); };
 
   // ---------------------------------------------------------------- Senders and receivers that are kept
   const saved = () => live('Parties').sort((a, b) => a.name.localeCompare(b.name));

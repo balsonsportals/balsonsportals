@@ -7,10 +7,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MANUAL, manualHtml } from './manual/page.mjs';
 
 export const HOME = join(dirname(fileURLToPath(import.meta.url)), '..');
-const FOLDERS = ['shared', 'libs', 'fonts', 'icons', 'help'];
+const FOLDERS = ['shared', 'libs', 'fonts', 'icons', 'help', 'photos'];
 const isPage = f => /\.(html|css|js)$/.test(f) || f === 'manifest.json';
 const NOT_STORED = ['sw.js'];                                          // the browser keeps the helper itself
-export const isHelp = f => /^help\/(pictures\/|[^/]+\.(html|pdf)$)/.test(f);   // large: a page asks for those that it needs, see sw.js
+export const isHelp = f => /^help\/(pictures\/|[^/]+\.(html|pdf)$)|^photos\/[^/]+\.webp$/.test(f);   // large: a page asks for those that it needs, see sw.js
 
 export function walk(dir) { return readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]); }
 

@@ -1,5 +1,5 @@
 /* Device check page */
-.top { display: flex; align-items: center; gap: 18px; padding: 14px 20px; background: #fff; border-bottom: 3px solid var(--teal-500); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 14px 20px; background: #fff; border-bottom: 3px solid var(--c-500); }
 .top h1 { font-size: 19px; } .top p { margin: 0; color: var(--muted); font-size: 14px; } .top .bp-tag { margin-left: auto; }
 .check { max-width: 1120px; margin: 0 auto; padding: 20px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: start; }
 .check .bp-card > p { margin: 0 0 8px; }
@@ -9,3 +9,5 @@
 #health { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 #health dt { color: var(--muted); } #health dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .top { flex-wrap: wrap; gap: 8px 14px; } .top img { height: 34px; width: auto; } #health { grid-template-columns: 1fr; gap: 0; } #health dd { margin-bottom: 8px; } }
+
+.top #bp-bar { order: 3; width: 100%; margin: 0 -8px; }

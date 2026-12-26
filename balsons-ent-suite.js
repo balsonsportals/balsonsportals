@@ -12,16 +12,39 @@
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     sign: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
     links: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
-    vault: '<rect width="8" height="5" x="14" y="17" rx="1"/><path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5"/><path d="M20 17v-2a2 2 0 1 0-4 0v2"/>',
     lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
-    home: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
     tools: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
-    move: '<path d="m18 8 4 4-4 4"/><path d="M2 12h20"/><path d="m6 8-4 4 4 4"/>',
     paper: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h8"/>',
     truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
     person: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
-    money: '<path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>'
+    vault: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+    home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    money: '<path d="M6 3h12M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3c6.7 0 6.7-10 0-10"/>',
+    people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>',
+    badge: '<rect x="4" y="5" width="16" height="17" rx="2"/><path d="M10 2h4v5h-4z"/><circle cx="12" cy="13" r="2.5"/><path d="M8 19c.6-1.7 2-2.5 4-2.5s3.4.8 4 2.5"/>',
+    in: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/>',
+    out: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 21h16"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19.5 7"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    stop: '<path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M12 7v6"/><path d="M12 16.5h.01"/>',
+    ask: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.4.9c0 1.9-2.7 2.4-2.7 4"/><path d="M12 17.2h.01"/>',
+    search: '<circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.5-4.5"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    sync: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4h11l2.3-9H6"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
+    chart: '<path d="M4 20V11M10 20V4M16 20v-8M22 20H2"/>',
+    gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    next: '<path d="m9 5 7 7-7 7"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
+    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+    print: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
+    sites: '<path d="M12 21s7-6 7-11.5a7 7 0 0 0-14 0C5 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'
   };
   const icon = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>';
   let page = null, opened = false;
@@ -124,7 +147,7 @@
     const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}');
     const again = 'Do not use 123456, repeated digits or a birthday.';
     const V = {
-      signIn: ['Sign in', 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
+      signIn: ['Sign in', ({ hr: 'HR Portal, ', gate: 'Main Gate Portal, ', store: 'Store Portal, ' }[page.portal] || '') + 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
       change: ['Choose your own PIN', 'The first PIN came from Admin. Replace it before you continue.', field('in-old', 'Present PIN', { pin: true }) + field('in-pin', 'New PIN', { pin: true, hint: again }) + field('in-pin2', 'New PIN again', { pin: true }), 'Save new PIN'],
       first: ['First-run setup', 'This is done once. The setup code is in the Execution log of the Google script.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
       closed: ['This portal is not open yet', cfg.environment === 'LIVE' ? 'The live system starts after all tests are signed.' : 'The test site is ready, but the address of its Google script has not been added yet.', '', '']
@@ -182,27 +205,26 @@
     });
   }
 
-  // ---------------------------------------------------------------- Toolbar
+  // ---------------------------------------------------------------- Shared tools. The frame of a portal (shared/frame.js) has places for them; the device check page shows them in its own top line.
+  async function syncNow() { toast('Exchanging with the server\u2026'); return await R.sync() ? 'Up to date. The server confirmed everything.' : 'Not finished: ' + R.status().error; }
   function drawBar() {
-    let bar = $('bp-bar');
-    if (!bar) { bar = doc.createElement('nav'); bar.id = 'bp-bar'; bar.setAttribute('aria-label', 'Shared tools'); doc.body.appendChild(bar); }
-    bar.classList.toggle('left', localStorage.getItem(S.NAME + '-bar') === 'left');
-    const b = (id, i, t, title) => '<button type="button" id="' + id + '" title="' + title + '">' + icon(i) + t + '</button>';
-    bar.innerHTML = '<button type="button" class="state" id="bp-state" aria-live="polite"></button><span class="idle" id="bp-idle" title="Time until this portal locks by itself"></span><button type="button" class="more" id="bp-more" aria-expanded="false">' + icon('tools') + 'Tools</button><div class="tools">' +
-      (X.me().seat === 'admin' && page.portal !== 'admin' && PAGE.admin !== (location.pathname.split('/').pop() || 'index.html') ? '<a href="' + PAGE.admin + '">' + icon('home') + 'Admin</a>' : '') +
-      b('bp-qr', 'qr', 'Scan', 'Scan a QR code') + b('bp-cam', 'camera', 'Camera', 'Save a photo or PDF in the vault') + b('bp-sig', 'sign', 'Sign', 'Sign-off pad') + b('bp-links', 'links', 'Links', 'Waiting entries and exchange with the database') +
-      b('bp-vault', 'vault', 'Vault', 'Documents of this department') + b('bp-move', 'move', 'Move', 'Move this bar to the other side') + b('bp-lock', 'lock', 'Lock', 'Lock the portal') + '</div>';
-    const on = (id, fn) => { $(id).onclick = () => { bar.classList.remove('open'); $('bp-more').setAttribute('aria-expanded', 'false'); fn(); }; };
+    const line = $('bp-line'), old = $('bp-bar'), bar = doc.createElement('nav'); bar.id = 'bp-bar'; bar.setAttribute('aria-label', 'Shared tools');
+    const b = (id, i, t, title) => '<button type="button" id="' + id + '" title="' + title + '">' + icon(i) + t + '</button>', state = '<button type="button" class="state" id="bp-state" aria-live="polite"></button>';
+    if (line) line.innerHTML = state + '<button type="button" class="sync" id="bp-sync" title="Exchange with the server now">Sync</button>';
+    bar.innerHTML = (line ? '' : state + '<span class="idle">Locks in <span id="bp-idle"></span></span>') +
+      (X.me().seat === 'admin' && page.portal !== 'admin' && PAGE.admin !== (location.pathname.split('/').pop() || 'index.html') ? '<a href="' + PAGE.admin + '" title="Back to the Admin Portal">' + icon('home') + 'Admin</a>' : '') +
+      b('bp-qr', 'qr', 'Scan', 'Scan a QR code') + b('bp-cam', 'camera', 'Camera', 'Save a photo or PDF in the vault') + b('bp-sig', 'sign', 'Sign', 'Sign-off pad') + b('bp-vault', 'vault', 'Vault', 'Documents of this department') + b('bp-links', 'links', 'Links', 'Waiting entries and exchange with the database') + ($('lock') ? '' : b('bp-lock', 'lock', 'Lock', 'Lock the portal'));
+    if (old) old.replaceWith(bar); else ($('bp-tools') || doc.querySelector('header')).appendChild(bar);
+    const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
     on('bp-state', linksWindow); on('bp-qr', () => scanWindow()); on('bp-cam', () => cameraWindow()); on('bp-sig', signWindow); on('bp-links', linksWindow); on('bp-vault', vaultWindow); on('bp-lock', () => X.lock('person'));
-    on('bp-move', () => { localStorage.setItem(S.NAME + '-bar', bar.classList.toggle('left') ? 'left' : 'right'); });
-    $('bp-more').onclick = () => { $('bp-more').setAttribute('aria-expanded', String(bar.classList.toggle('open'))); };
+    on('bp-sync', async () => { const s = $('bp-sync'); s.disabled = true; toast(await syncNow()); s.disabled = false; });
     drawState(); drawIdle();
   }
   /** The visible countdown to the automatic lock. */
   function drawIdle() {
     const el = $('bp-idle'), s = Math.ceil(X.idleLeft() / 1000);
-    if (!el || !X.me()) return;
-    el.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); el.classList.toggle('soon', s <= 60);
+    if (!el || !X.me() || !X.me().config) return;
+    el.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); doc.documentElement.classList.toggle('bp-soon', s <= 60);
     el.setAttribute('aria-label', 'Locks after ' + X.me().config.idleMinutes + ' minutes without activity');
   }
   function drawState() {
@@ -210,7 +232,8 @@
     if (!b || !me) return;
     const st = R.status(), online = navigator.onLine !== false && X.connected() && !st.error;
     const text = st.refused ? st.refused + ' need attention' : st.waiting ? st.waiting + (st.tooLong ? ' waiting over 24 hours' : ' waiting to send') : full ? 'Device nearly full' : online ? 'Online' : navigator.onLine === false ? 'Offline' : 'Not connected';
-    b.innerHTML = '<span class="dot ' + (st.refused || st.tooLong || full ? 'bad' : online && !st.waiting ? '' : 'off') + '"></span>' + esc(D.LABEL[me.seat]) + ': ' + esc(text);
+    const more = st.refused ? 'Press here to see why' : st.waiting ? 'Kept safely on this device' : full ? 'Press here to see why' : online ? (st.lastSync ? 'All sent, ' + when(st.lastSync).split(', ').pop() : 'All sent') : 'New entries wait on this device';
+    b.innerHTML = '<span class="dot ' + (st.refused || st.tooLong || full ? 'bad' : online && !st.waiting ? '' : 'off') + '"></span><b>' + esc(text) + '</b> <small>' + esc(more) + '</small>';
     b.title = me.operator + (me.mode === D.MODES[me.seat][0] ? '' : ', ' + me.mode + ' mode');
   }
 
@@ -327,13 +350,13 @@
       body = !w ? tag('warn', 'Not in the HR list on this device') : '<b>' + esc(w.name) + '</b>, ' + esc(w.dept || 'no department') + '<br>' + (w.status === 'Active' ? tag('ok', 'Active') : tag('bad', w.status + ': do not admit')) + ' ' + worker(w, tag);
     } else if (c.type === 'tool') {
       const t = R.find('Tools', 'itemId', c.id);
-      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('warn', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (C.certState(t) === 'expired' ? ' ' + tag('bad', 'Certificate expired: do not issue') : '') + away(t);
+      body = !t ? tag('warn', 'Not in the Store list on this device') : '<b>' + esc(t.name) + '</b>, ' + esc(t.category) + '<br>' + (t.qty === C.TBD ? tag('tbd', 'TBD: count not confirmed') : 'Stock: ' + esc(t.qty) + ' ' + esc(t.uom)) + (C.certState(t) === 'expired' ? ' ' + tag('bad', 'Certificate expired: do not issue') : '') + away(t);
     } else if (c.type === 'material') {
       const m = R.find('Material_Inward', 'ref', c.id) || R.find('Material_Outward', 'ref', c.id);
       body = m ? '<b>' + esc(m.description) + '</b>, ' + esc(m.qty) + ' ' + esc(m.unit) : tag('warn', 'Not on this device') + (c.name ? ' ' + esc(c.name) : '');
     } else if (c.type === 'pass' && /^LN-/.test(c.id)) {
       const l = R.find('Loans', 'loanId', c.id), t = l && R.find('Tools', 'itemId', l.itemId), w = l && R.find('Employees', 'empId', l.empId);
-      body = !l ? tag('warn', 'Not on this device') : '<b>' + esc(t ? t.name : l.itemId) + '</b>, ' + esc(l.qty) + ' ' + esc(t ? t.uom : '') + '<br>Issued to ' + esc(w ? w.name : l.empId) + (l.site ? ', ' + esc(l.site) : '') + '<br>' + (l.status !== 'Open' ? tag('bad', l.status) : l.due && l.due < C.todayIndia() ? tag('bad', 'Overdue since ' + l.due) : tag('ok', 'On loan' + (l.due ? ' until ' + l.due : '')));
+      body = !l ? tag('warn', 'Not on this device') : '<b>' + esc(t ? t.name : l.itemId) + '</b>, ' + esc(l.qty) + ' ' + esc(t ? t.uom : '') + '<br>Issued to ' + esc(w ? w.name : l.empId) + (l.site ? ', ' + esc(l.site) : '') + '<br>' + (l.status !== 'Open' ? tag('bad', l.status) : l.due && l.due < C.todayIndia() ? tag('bad', 'Overdue since ' + l.due) : tag('run', 'On loan' + (l.due ? ' until ' + l.due : '')));
     } else if (c.type === 'pass' && /^VIS-/.test(c.id)) {
       const v = R.find('Visitors', 'passNo', c.id);
       body = v ? '<b>' + esc(v.name) + '</b>, to see ' + esc(v.host) + '<br>' + tag(v.status === 'Inside' ? 'ok' : 'warn', v.status) : tag('warn', 'Not on this device');
@@ -348,7 +371,7 @@
   function worker(w, tag) {
     const seat = X.me().seat, held = seat === 'hr' ? (R.openTools || {})[w.empId] || 0 : seat === 'gate' ? 0 : R.list('Loans').filter(l => l.empId === w.empId).reduce((n, l) => Math.round((n + C.held(l)) * 1000) / 1000, 0);
     const now = seat === 'store' ? null : R.list('Worker_Movements').find(m => m.empId === w.empId && m.status === 'Inside');
-    return (held ? tag('warn', held + (held === 1 ? ' tool' : ' tools') + ' from Store') + ' ' : '') + (seat === 'store' ? '' : now ? tag('ok', 'Inside since ' + when(now.timeIn)) : tag('warn', 'Not inside'));
+    return (held ? tag('warn', held + (held === 1 ? ' tool' : ' tools') + ' from Store') + ' ' : '') + (seat === 'store' ? '' : now ? tag('run', 'Inside since ' + when(now.timeIn)) : tag('done', 'Not inside'));
   }
   function away(t) {
     const out = R.list('Tool_Passes').filter(p => p.itemId === t.itemId && ['At gate', 'Out'].includes(p.status)), loans = R.list('Loans').filter(l => l.itemId === t.itemId && C.held(l));
@@ -489,7 +512,7 @@
     X.on('disconnected', () => { drawState(); toast('The connection to your seat has ended.', { label: 'Enter PIN', run: reconnect }); });
     X.on('clash', a => toast((a.key || 'A record') + ' was changed in two places. Both versions are kept.', { label: 'Choose', run: linksWindow }));
     X.on('refused', q => toast((q.kind === 'upload' ? 'A file' : ((q.data || {})[D.TABLES[q.table].key] || 'An entry in ' + q.table.replace(/_/g, ' '))) + ' was not accepted: ' + q.error, { label: 'Open', run: linksWindow }));
-    X.on('locked', why => { R.clear(); closeWindow(true); const b = $('bp-bar'); if (b) b.remove(); gate('signIn', { idle: 'Locked after a time without activity.', 'offline-over': 'The time for offline use is over. Connect to the internet to sign in. Waiting entries are kept.' }[why] || ''); });
+    X.on('locked', why => { R.clear(); closeWindow(true); ['bp-bar', 'bp-state', 'bp-sync'].forEach(n => { if ($(n)) $(n).remove(); }); gate('signIn', { idle: 'Locked after a time without activity.', 'offline-over': 'The time for offline use is over. Connect to the internet to sign in. Waiting entries are kept.' }[why] || ''); });
     root.addEventListener('online', () => { drawState(); if (X.me() && !X.connected()) toast('The internet is back.', { label: 'Enter PIN to send', run: reconnect }); });
     root.addEventListener('offline', drawState);
     try {
@@ -503,5 +526,5 @@
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 
-  Object.assign(B, { start: start, ui: { $: $, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, install: install, reconnect: reconnect } });
+  Object.assign(B, { start: start, ui: { $: $, syncNow: syncNow, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, install: install, reconnect: reconnect } });
 })(self);

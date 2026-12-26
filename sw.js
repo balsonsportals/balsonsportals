@@ -3,7 +3,7 @@
 'use strict';
 const VERSION = '__VERSION__';
 const FILES = { '__FILES__': '' };                                      // every page file, with a mark of its content
-const HELP = { '__HELP__': '' };                                        // pictures, manual, PDFs and quick-cards, with the same mark
+const HELP = { '__HELP__': '' };                                        // pictures of the help and of the tools, manual, PDFs and quick-cards, with the same mark
 const PREFIX = 'balsons-v2027 ' + self.registration.scope + ' ';
 const HOME = new URL('./', self.location).href, SHELF = PREFIX + 'help', shelved = f => HOME + f + '?' + HELP[f];
 
