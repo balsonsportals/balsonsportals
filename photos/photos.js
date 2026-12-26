@@ -51,7 +51,7 @@ self.BALSONS_PHOTOS = { kinds: {
 "hex-bit-socket": ["Hex bit sockets for hexagon socket screws","Ocdp","CC0","https://commons.wikimedia.org/wiki/File:Bit_socket_001.jpg"],
 "hex-key": ["Hex key","Benjamint444","CC BY-SA 3.0","https://commons.wikimedia.org/wiki/File:Hex_key442.jpg"],
 "hot-air-gun": ["Hot air gun","Suyash Dwivedi","CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Hot_air_gun_(1).jpg"],
-"hydraulic-hose": ["Hydraulic hoses with pressed steel fittings","Jstapko","CC BY-SA 3.0","https://commons.wikimedia.org/wiki/File:Crimped_hose_ends.JPG"],
+"hydraulic-hose": ["Hydraulic hose with nuts","Ilmtaler","CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:Hydraulikschlauch.jpg"],
 "hydraulic-power-unit": ["Hydraulic power unit","Cjp24","CC BY-SA 4.0","https://commons.wikimedia.org/wiki/File:10-Centrale_hydraulique,_syst%C3%A8me_d%27injection.jpg"],
 "hydraulic-torque-wrench": ["Hydraulic torque wrench","value-web","CC BY-SA 3.0","https://commons.wikimedia.org/wiki/File:Hydraulic-wrench1.JPG"],
 "impact-drill": ["Impact drill","Karol Szapsza","CC BY-SA 3.0","https://commons.wikimedia.org/wiki/File:Bosch_PSB_550_RE_drill.JPG"],
