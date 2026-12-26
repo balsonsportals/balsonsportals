@@ -23,6 +23,8 @@
   const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'long', timeZone: 'UTC' }), monthName = m => MONTH.format(new Date(m + '-01T00:00:00Z')), before = m => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
   const orderedIn = (m, not) => Q.paiseSum(...now().orders.filter(o => o !== not && Q.COUNTED.includes(o.status) && O.india(o.approvedAt).slice(0, 7) === m).map(o => Q.orderValue(o, linesOf(o))));
 
+  const buyable = id => live('Buy_Items').find(t => t.itemId === id);
+
   // ---------------------------------------------------------------- One card for each order that waits
   /** The other vendors that gave a rate for every item of the order: [[name, sum without GST]], the lowest first. */
   function others(o) {
@@ -40,7 +42,7 @@
   }
   function cardOf(o, i) {
     const lines = linesOf(o), sum = Q.orderSum(lines, o.charges || [], o.taxKind), m = today().slice(0, 7), had = orderedIn(m, o), hire = o.kind === 'Hire', old = (o.sentCopies || []).slice(-1)[0], was = old && Q.orderSum(old.lines.map(l => ({ qty: l[4], times: l[6] || 1, rate: l[7], gst: l[8] })), old.charges || [], old.taxKind).total;
-    const row = l => '<tr><td>' + esc(l.description) + '<br><span class="bp-muted">' + num(l.qty) + ' ' + esc(l.unit) + (hire ? ', ' + num(l.times || 1) + ' ' + esc(String(o.hireUnit || '').toLowerCase()) + ((l.times || 1) === 1 ? '' : 's') : '') + ' at ' + rupees(l.rate) + '</span></td><td>' + rupees(K.paise(l.qty * (l.times || 1) * l.rate)) + '</td></tr>', extra = (a, b, strong) => '<tr' + (strong ? ' class="all"' : '') + '><td>' + esc(a) + '</td><td>' + rupees(b) + '</td></tr>';
+    const row = l => '<tr><td>' + esc(l.description) + '<br><span class="bp-muted">' + num(l.qty) + ' ' + esc(l.unit) + (hire ? ', ' + num(l.times || 1) + ' ' + esc(String(o.hireUnit || '').toLowerCase()) + ((l.times || 1) === 1 ? '' : 's') : '') + ' at ' + rupees(l.rate) + (C.isOther(l.itemId) ? ', ' + esc(((buyable(l.itemId) || {}).category || '').toLowerCase()) : '') + '</span></td><td>' + rupees(K.paise(l.qty * (l.times || 1) * l.rate)) + '</td></tr>', extra = (a, b, strong) => '<tr' + (strong ? ' class="all"' : '') + '><td>' + esc(a) + '</td><td>' + rupees(b) + '</td></tr>';
     return '<section class="ad-ask ad-order" data-i="' + i + '"><div class="ad-cardhead"><h3>' + esc(vendorName(o.vendorId)) + '</h3>' + tag('warn', o.revision ? 'Changed order' : o.kind === D.ORDER_KINDS[0] ? 'New order' : o.kind) + '</div><p class="bp-muted"><span class="bp-num">' + esc(numberOf(o)) + '</span>' + (o.revision ? ' R' + o.revision : '') + ', made by ' + esc(o.operator || 'Purchase') + (o.requiredBy ? ', delivery by ' + esc(P.dmy(o.requiredBy)) : '') + '</p>' +
       '<table class="ad-lines">' + lines.map(row).join('') + (o.charges || []).map(c => extra(c[0], c[1])).join('') + extra(o.taxKind || 'GST', sum.tax) + extra('Total', sum.total, true) + '</table>' + (o.revision && typeof was === 'number' ? '<div class="bp-note"><b>The vendor has this order already</b>, over ' + rupees(was) + '. The change goes out only after your approval.</div>' : '') +
       quoteText(o).map(x => '<div class="bp-note ' + x[0] + '">' + x[1] + '</div>').join('') + '<p>Ordered in ' + esc(monthName(m)) + ' so far: <b>' + rupees(had) + '</b>. With this order: <b>' + rupees(Q.paiseSum(had, sum.total)) + '</b>.</p><div class="bp-row"><button type="button" class="bp-btn" data-k="yes">Approve the order</button><button type="button" class="bp-btn soft" data-k="quotes">See the quotes</button><button type="button" class="bp-btn soft" data-k="paper">See the paper</button><button type="button" class="bp-btn danger" data-k="no">Return</button></div></section>';
@@ -87,7 +89,7 @@
   }
   /** Report R04 with prices: the same report that Purchase prints. */
   function report(h) {
-    const E = B.reports.engine({ card: h.card, button: h.button, search: h.search, pick: h.pick, draw: h.draw, problem: e => e.message }, { item: id => R.find('Tools', 'itemId', id), cats: Object.keys(D.SERIES.ITEM.letters) });
+    const E = B.reports.engine({ card: h.card, button: h.button, search: h.search, pick: h.pick, draw: h.draw, problem: e => e.message }, { item: id => C.isOther(id) ? buyable(id) : R.find('Tools', 'itemId', id), cats: Object.keys(D.SERIES.ITEM.letters) });
     return E.screen([B.reports.procurement(E, live, true)]);
   }
   B.adminBuy = { waiting: waiting, late: late, due: due, orderedIn: orderedIn, monthName: monthName, open: open, drawAsks: drawAsks, view: view, report: report, rupees: rupees, vendorName: vendorName, linesOf: linesOf, billsOf: billsOf, totalOf: totalOf, state: state, way: way, paper: paper };

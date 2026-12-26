@@ -4,7 +4,7 @@
   'use strict';
   const B = root.BALSONS, X = B.session, U = B.ui, W = B.work, P = B.docs, S = B.shell, T = B.store, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, live = S.live, card = S.card, button = S.button, num = S.num;
-  const E = B.reports.engine(S, { item: T.item, cats: T.CATS, tabs: S.tabs(T.TOOL_TABS, 'reports') }), f = E.f, section = E.section, say = E.say, fromServer = E.fromServer, inCat = E.inCat, inDays = E.inDays, name = E.name, uom = E.uom;
+  const E = B.reports.engine(S, { item: id => T.item(id) || (C.isOther(id) ? live('Buy_Items').find(t => t.itemId === id) : undefined), cats: T.CATS, tabs: S.tabs(T.TOOL_TABS, 'reports') }), f = E.f, section = E.section, say = E.say, fromServer = E.fromServer, inCat = E.inCat, inDays = E.inDays, name = E.name, uom = E.uom;
   const day = B.reports.day, dmy = B.reports.dmy, money = B.reports.money, figure = B.reports.figure, some = B.reports.some, signed = B.reports.signed, isLate = B.reports.isLate, dueText = B.reports.dueText, ASK = B.reports.ASK;
   const counted = t => T.checkState(t) === 'ok', described = t => t.name + (t.spec ? ', ' + t.spec : '');
   const tools = every => T.now().tools.filter(t => t.itemId && (every || t.status === 'Active') && inCat(t.itemId) && W.matches(f.find, t.itemId, t.name, t.spec, t.bin));
