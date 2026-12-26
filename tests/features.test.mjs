@@ -1,7 +1,8 @@
 /* Phase 7: features and requirements that had no test of their own. Each test name carries the numbers of Documents 02 and 06. A real Chrome with the Google stand-in; every person is invented. */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { readyGoogle, code } from './google-emulator.mjs';
 import { day, entry, make } from './known-dates.mjs';
@@ -53,6 +54,7 @@ test('SHR-03 waiting entries can be saved to a file, and stay waiting until the 
 
 test('SHR-04 the portal installs as an app: button, manifest, icons and start page', async () => {
   const m = JSON.parse(readFileSync(site.dir + '/manifest.json', 'utf8')); assert.ok(m.name && m.short_name); assert.equal(m.display, 'standalone'); assert.ok(existsSync(site.dir + '/' + (m.start_url.replace(/^\.?\/?/, '').split(/[?#]/)[0] || 'index.html'))); assert.ok(m.icons.some(i => /512/.test(i.sizes))); for (const i of m.icons) assert.ok(existsSync(site.dir + '/' + i.src), i.src);
+  for (const f of readdirSync(site.dir).filter(x => x.endsWith('.html'))) { const l = readFileSync(join(site.dir, f), 'utf8').match(/<link rel="icon"[^>]+>/g) || []; assert.ok(l.length, f + ' shows the logo in its tab'); for (const x of l) { const h = x.match(/href="([^"]+)"/)[1]; assert.ok(h.startsWith('data:image/png') || existsSync(join(site.dir, h)), f + ': ' + h); } }
   const g = readyGoogle(), a = await on(g, 'admin', { page: 'check.html' }), { p } = a; await p.click('#install'); await a.toast(/browser menu/);
   await p.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.asked = true; }; e.userChoice = Promise.resolve({}); window.dispatchEvent(e); }); await p.click('#install'); await p.waitForFunction(() => window.asked); await a.end();
 });
