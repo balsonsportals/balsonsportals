@@ -3,7 +3,7 @@
   'use strict';
   const D = root.BALSONS_DICTIONARY || require('./dictionary.js');
   const TBD = 'TBD';
-  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
+  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML', 'CUM', 'CFT', 'SQM', 'RFT', 'HOUR', 'DAY'];
 
   function todayIndia() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
   /** April to March, for example 26-27. day: YYYY-MM-DD, or empty for today. */
@@ -50,11 +50,14 @@
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
+    email: [function (s) { return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(s); }, 'must be an e-mail address'],
+    udyam: [function (s) { return /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(s); }, 'looks like UDYAM-OD-01-0000001'],
+    days: [function (n) { return n >= 0 && n <= 365 && n % 1 === 0; }, 'must be 0 to 365 whole days'],
     webLink: [function (s) { return /^https:\/\/[^\s"'<>]+$/.test(s); }, 'must be a link that starts with https://'],
     last4: [function (s) { return /^[A-Za-z0-9]{1,4}$/.test(s); }, 'takes the last 4 characters only. The full number is not kept'],
     vehicle: [function () { return true; }, '']              // an unusual number is allowed after a warning, see vehicleWarning
   };
-  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle'];
+  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle', 'udyam'];
   const NO_SPACES = ['aadhaar', 'pan', 'gstin', 'ifsc', 'account', 'uan', 'esic', 'mobile', 'vehicle'];
 
   function vehicleWarning(value) {
@@ -167,6 +170,10 @@
   function pending(line) { return Math.round(((line.qty || 0) - (line.receivedBack || 0)) * 1000) / 1000; }
 
   /** One piece is written EA, NOS or PCS. */
+  /** An order for work: nothing comes in at the Gate for it, and Store confirms that it is done. */
+  function isWork(order) { return order.kind === 'Repair or testing' || order.kind === 'Service'; }
+  /** The code of goods or a service that is not in the Store list. */
+  function isOther(itemId) { return /^BUY-/.test(String(itemId || '')); }
   function sameUnit(a, b) { const one = ['EA', 'NOS', 'PCS']; return a === b || (one.indexOf(a) !== -1 && one.indexOf(b) !== -1); }
 
   /** What is wrong with a contractor today: ended, on hold, or a licence, insurance or work order that has run out. orders: all its work orders. */
@@ -204,7 +211,7 @@
     const got = {}, rows = function (t) { return got[t] || (got[t] = read(t)); };
     const today = Date.parse(todayIndia()), out = [], gone = ['Exited', 'Ended', 'Cancelled'];
     const index = function (table, key) { const m = {}; rows(table).forEach(function (r) { if (r[key]) m[r[key]] = r; m['@' + r.recordId] = r; }); return m; };
-    const workers = index('Employees', 'empId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
+    const workers = index('Employees', 'empId'), vendors = index('Vendors', 'vendorId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
     const same = function (d) { return [d.department, d.reference, d.category, d.title].join('|'); };
     rows('Compliance').forEach(function (c) { const k = c.empId + '|' + c.type; if (c.expiry && (c.status === 'Pending' || c.status === 'Verified') && !(certificate[k] > c.expiry)) certificate[k] = c.expiry; });
     rows('Vault_Documents').forEach(function (d) { if (d.status === 'Active' && d.expiry && !(newest[same(d)] > d.expiry)) newest[same(d)] = d.expiry; });
@@ -227,7 +234,7 @@
         if (!r[x.date] || x.open.indexOf(r.status) === -1 || (counts[x.table] && !counts[x.table](r))) return;
         const days = Math.round((Date.parse(r[x.date]) - today) / 86400000);
         if (days > 30) return;
-        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, r[l]]; }), date: r[x.date], days: days,
+        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, l === 'vendorId' && vendors[r[l]] ? vendors[r[l]].name : r[l]]; }), date: r[x.date], days: days,
           kind: x.table === 'Compliance' ? r.type + ' of a worker' : x.table === 'Tools' && r.category === MEASURING ? 'Calibration' : x.kind });
       });
     });
@@ -245,7 +252,16 @@
     return '';
   }
 
-  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  /** What stands at the Gate for each order line and Store has not decided about: { line number: quantity }. decided: { Gate reference: anything } */
+  function atGate(inward, decided) {
+    const m = {};
+    inward.forEach(function (g) { if (g.orderLineId && g.status !== 'Cancelled' && !decided[g.ref]) m[g.orderLineId] = Math.round(((m[g.orderLineId] || 0) + g.qty) * 1000) / 1000; });
+    return m;
+  }
+  /** What may still come on this order line. */
+  function stillOpen(line, waiting) { return Math.max(0, Math.round((line.qty - (line.accepted || 0) - (waiting || 0)) * 1000) / 1000); }
+
+  const C = { TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

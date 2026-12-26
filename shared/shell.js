@@ -93,7 +93,9 @@
       F.start(Object.assign({ head: headOf, view: () => view }, o));
       $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) run(b.dataset.go); const k = e.target.closest('.ad-choice button'); if (k) { const f = $(k.parentElement.dataset.for); f.value = k.dataset.value; f.dispatchEvent(new Event('input')); } const s = e.target.closest('[data-sync]'); if (s) busy(s, syncNow); });
       let mode = (X.me() || {}).mode; ['entered', 'changed'].forEach(n => X.on(n, () => { const now = (X.me() || {}).mode; if (now && now !== mode) { mode = now; go(); } }));
-      let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); });
+      /* The first records of a new device, and the day on which Purchase opens, change what a screen offers, also its filters. It is built again then, unless somebody is typing. */
+      const stage = () => (R.status().lastSync ? 1 : 0) + (R.purchaseOpen ? 2 : 0), free = () => !document.querySelector('.bp-win') && !Array.from($('main').querySelectorAll('input:not([type=hidden]), textarea')).some(i => i === document.activeElement || i.value !== i.defaultValue); let known = stage();
+      let queued = false; X.on('records', () => { if (queued) return; queued = true; setTimeout(() => { queued = false; if (stage() !== known && X.me() && free()) { known = stage(); go(); } else draw(); }, 60); });
       root.addEventListener('hashchange', go); go(); B.help.prepare(portal, o.keep);
     } });
   }

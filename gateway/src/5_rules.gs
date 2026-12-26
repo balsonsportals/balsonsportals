@@ -35,9 +35,9 @@ function resolveLinks_(t, data) {
   t.fields.forEach(function (f) {
     const v = data[f.name];
     if (!f.link || typeof v !== 'string' || v[0] !== '@') return;
-    const parent = findRow_(f.link, 'recordId', v.slice(1));
+    const at = findRow_(f.link, 'recordId', v.slice(1)) || !f.or ? f.link : f.or, parent = findRow_(at, 'recordId', v.slice(1));
     if (!parent) throw fail_('WAIT', 'This entry waits for the record that it belongs to.');
-    data[f.name] = parent[D.TABLES[f.link].key];
+    data[f.name] = parent[D.TABLES[at].key];
   });
 }
 /** Changes another record because of this entry. It is done once, also when the entry is finished after an interruption. */
@@ -98,11 +98,12 @@ function checkCompliance_(c) {
 // ---- Main Gate
 function checkMaterial_(c) {
   if (c.rec) {
-    const what = ['qty', 'unit', 'itemCode', 'description', 'challan', 'lineId', 'passId'], touched = c.operation === 'cancel' || what.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; });
+    const what = ['qty', 'unit', 'itemCode', 'description', 'challan', 'lineId', 'passId', 'orderId', 'orderLineId', 'noOrder'], touched = c.operation === 'cancel' || what.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; });
     if (touched && live_('Gate_Acceptance', 'gateRef', c.rec.ref).length) refuse_('Store has already decided about ' + c.rec.ref + '. Store must cancel that decision first.');
     if (c.table === 'Material_Outward' && c.rec.challan && touched) refuse_(c.rec.ref + ' stands on challan ' + c.rec.challan + '. Cancel that challan first.');
     if (c.operation === 'cancel') return;
     if (c.rec.passId) fixed_(c, what, c.rec.ref + ' belongs to tool pass ' + c.rec.passId + '. Cancel this entry and enter it again.');
+    if (c.rec.orderLineId || c.data.orderLineId) fixed_(c, what, c.rec.ref + (c.rec.orderId ? ' belongs to order ' + c.rec.orderId : ' came without an order') + '. Cancel this entry and enter it again.');
     if (c.rec.challan) fixed_(c, what, c.rec.ref + ' belongs to challan ' + c.rec.challan + '. Cancel this entry and enter it again.');
     else if (c.data.challan) refuse_('A challan is linked when the entry is made. Cancel this entry and enter it again.');
   }
@@ -120,6 +121,7 @@ function checkMaterial_(c) {
   }
   if (c.data.lineId && !c.data.challan) refuse_('Choose the challan of this line.', 'BAD_INPUT');
   if (c.data.challan) c.data.lineId = challanLine_(c.data).lineId;
+  orderEntry_(c);
 }
 /** A tool pass that waits at the Gate. It leaves once, on one challan. */
 function passAtGate_(passId) {
@@ -240,10 +242,11 @@ function setting_(name) {
 }
 function idleMinutes_() { return setting_('idleMinutes'); }
 
-/** Admin approves or returns what HR has submitted, or opens a locked month again. b.decision: approve, return or reopen. */
+/** Admin approves or returns what HR or Purchase has submitted, or opens a locked month again. b.decision: approve, return or reopen. */
 const DECISIONS = {
-  Pay_Runs: { from: 'Submitted', reopen: function (r, me, why) { return { status: 'Returned', approvedBy: '', lockedAt: '', comment: why }; }, approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
-  Contract_Bills: { from: 'Checked', approve: function () { return { status: 'Approved' }; }, back: function (r, me, why) { return { status: 'Returned', note: why }; } }
+  Pay_Runs: { from: 'Submitted', who: 'HR', reopen: function (r, me, why) { return { status: 'Returned', approvedBy: '', lockedAt: '', comment: why }; }, approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
+  Contract_Bills: { from: 'Checked', who: 'HR', approve: function () { return { status: 'Approved' }; }, back: function (r, me, why) { return { status: 'Returned', note: why }; } },
+  Purchase_Orders: { from: 'With Admin', who: 'Purchase', approve: function (r, me, why) { return { status: 'Approved', approvedBy: me.operator, approvedAt: now_(), comment: why }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } }
 };
 function decide_(b, me) {
   const rule = Object.prototype.hasOwnProperty.call(DECISIONS, b.table) ? DECISIONS[b.table] : null, code = String(b.code || ''), why = text_(b.comment, 500);
@@ -254,8 +257,8 @@ function decide_(b, me) {
   const bill = b.table === 'Contract_Bills' && b.decision === 'approve', from = b.decision === 'reopen' ? 'Approved' : rule.from;
   if (rec.entryCode === code) { if (bill) recoverAdvances_(rec, code, me); return answer(); }
   if (rec.status !== from) refuse_(rec[t.key] + ' is ' + rec.status + '. Only a record with the status ' + from + ' can be decided.');
-  if (Number(b.version) !== rec.version) throw fail_('CLASH', 'HR has changed this record in the meantime. Look at it again before you decide.');
-  if (b.decision !== 'approve' && why.length < 3) throw fail_('BAD_INPUT', 'Write what HR has to correct.');
+  if (Number(b.version) !== rec.version) throw fail_('CLASH', rule.who + ' has changed this record in the meantime. Look at it again before you decide.');
+  if (b.decision !== 'approve' && why.length < 3) throw fail_('BAD_INPUT', 'Write what ' + rule.who + ' has to correct.');
   if (b.decision === 'reopen') reopenRun_(rec);
   if (bill) {
     if ((rec.recovery || 0) > recoverable_(rec.contractorId, rec.billId) + 0.001) refuse_('The open advances are smaller now than the recovery on this bill. Return it to HR.');
@@ -264,7 +267,7 @@ function decide_(b, me) {
     if (wo && typeof wo.value === 'number' && used + (rec.amount || 0) > wo.value && why.length < 3) throw fail_('OVER_VALUE', 'This bill takes the work order above its value. Give a reason to approve the extra amount.');
   }
   applyChange_(b.table, rec, b.decision === 'approve' ? rule.approve(rec, me, why) : b.decision === 'reopen' ? rule.reopen(rec, me, why) : rule.back(rec, me, why), code, me, why, '');
-  audit_(me, b.decision === 'approve' ? (b.table === 'Pay_Runs' ? 'PAYROLL_LOCKED' : 'BILL_APPROVED') : b.decision === 'reopen' ? 'PAYROLL_REOPENED' : 'RETURNED_TO_HR', rec[t.key], why, code);
+  audit_(me, b.decision === 'approve' ? { Pay_Runs: 'PAYROLL_LOCKED', Contract_Bills: 'BILL_APPROVED', Purchase_Orders: 'ORDER_APPROVED' }[b.table] : b.decision === 'reopen' ? 'PAYROLL_REOPENED' : 'RETURNED_TO_' + rule.who.toUpperCase(), rec[t.key], why, code);
   if (bill) recoverAdvances_(rec, code, me);
   return answer();
 }

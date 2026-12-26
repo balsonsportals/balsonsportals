@@ -37,8 +37,8 @@ test('SHR-08, R-GT-03, R-LK-02 a change of one department shows in the others by
 });
 
 test('R-AD-03, R-AD-02 known dates: the Radar puts each one in its group, and the Dossier marks the same records', async () => {
-  const g = readyGoogle(); knownDates(g); const { d, p } = await on(g, 'admin'); await go(p, 'radar');
-  const kinds = await p.$$eval('#ra-kind option', x => x.map(e => e.value).filter(Boolean)), rows = () => p.locator('#ra-list tr[data-i]').count(), tiles = await p.innerText('#ra-tiles'); assert.equal(kinds.length, 14);
+  const g = readyGoogle({ purchase: true }); knownDates(g); const { d, p } = await on(g, 'admin'); await go(p, 'radar');
+  const kinds = await p.$$eval('#ra-kind option', x => x.map(e => e.value).filter(Boolean)), rows = () => p.locator('#ra-list tr[data-i]').count(), tiles = await p.innerText('#ra-tiles'); assert.equal(kinds.length, 16);
   for (const [group, head] of [['expired', 'Expired or overdue'], ['7', 'Within 7 days'], ['15', 'Within 15 days'], ['30', 'Within 30 days']]) {
     await p.selectOption('#ra-group', group); let sum = 0;
     for (const k of kinds) { await p.selectOption('#ra-kind', k); await p.waitForTimeout(20); sum += await rows(); assert.ok(await rows() >= 2 && await rows() <= 4, group + ' ' + k + ' ' + await rows()); }

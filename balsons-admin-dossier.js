@@ -1,11 +1,11 @@
-/* BALSONS v2027 360° Dossier: workers, contractors, tools, challans and vaults in one list, and everything that is known about one of them in one window.
+/* BALSONS v2027 360° Dossier: workers, contractors, tools, challans, orders, vendors and vaults in one list, and everything that is known about one of them in one window.
  * It reads the same records as the portals. An unknown quantity stays TBD, and private HR details open only through a logged request. */
 (function (root) {
   'use strict';
   const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, num = n => typeof n === 'number' ? n.toLocaleString('en-IN') : String(n === undefined ? '' : n);
   const live = t => R.list(t).filter(r => r.status !== 'Cancelled' && !r._refused), days = d => Math.round((Date.parse(d) - Date.parse(C.todayIndia())) / 86400000);
-  const TYPES = { Employees: ['Worker', 'Workers', 'hr'], Contractors: ['Contractor', 'Contractors', 'gate'], Tools: ['Tool', 'Tools', 'store'], Challans: ['Challan', 'Challans', 'challan'], Vault: ['Vault', 'Vaults', 'vault'] };
+  const TYPES = { Employees: ['Worker', 'Workers', 'hr'], Contractors: ['Contractor', 'Contractors', 'gate'], Tools: ['Tool', 'Tools', 'store'], Challans: ['Challan', 'Challans', 'challan'], Purchase_Orders: ['Order', 'Orders', 'purchase'], Vendors: ['Vendor', 'Vendors', 'purchase'], Vault: ['Vault', 'Vaults', 'vault'] };
   const MORE = { Visitors: ['Visitor', 'name', 'passNo', ['company', 'host'], 'gate'], Vehicles: ['Vehicle', 'vehicle', 'vehicleEntryId', ['driver', 'purpose'], 'gate'] };
   const RANK = { ok: 0, warn: 1, bad: 2 };
 
@@ -16,7 +16,7 @@
   }
   const group = (list, name) => { const m = new Map(); list.forEach(r => { const k = String(r[name] || ''); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return k => m.get(String(k)) || []; };
 
-  /** Every record of the five kinds with its state and alerts. */
+  /** Every record of these kinds with its state and alerts. */
   function buildUnifiedDossierRecords() {
     const out = [], loans = live('Loans').filter(l => l.status === 'Open'), held = group(loans, 'empId'), lent = group(loans, 'itemId'), certs = group(live('Compliance'), 'empId'), lines = group(live('Challan_Items'), 'ref'), orders = group(live('Work_Orders'), 'contractorId'), docs = live('Vault_Documents'), due = dateFlags();
     const add = (table, rec, id, title, sub, state, flags, search) => out.push({ table: table, rec: rec, recordId: rec.recordId, id: id || '', title: title, sub: sub, state: state, flags: flags, level: flags.reduce((n, f) => Math.max(n, RANK[f[0]]), 0), type: TYPES[table][0], tbd: table === 'Tools' && rec.qty === C.TBD, text: [id, title, sub, state[1], search].concat(flags.map(f => f[1])).join(' ') });
@@ -33,11 +33,16 @@
       add('Tools', t, t.itemId, t.name, t.category + ', ' + (tbd ? 'quantity TBD' : num(t.qty) + ' ' + t.uom), tbd ? ['warn', 'TBD'] : open ? ['warn', 'Not entered yet'] : t.qty === 0 ? ['bad', 'No stock'] : t.status !== 'Active' ? ['warn', t.status] : ['ok', 'In stock'], flags, [t.bin, t.spec].join(' '));
     });
     live('Challans').forEach(c => { const open = c.type === 'Returnable' && (c.status === 'Open' || c.status === 'Partially Returned'), n = open && c.expectedBack ? days(c.expectedBack) : 99; add('Challans', c, c.ref, (c.receiver || {}).name || 'Challan', [c.vehicle, P.dmy(c.date)].filter(Boolean).join(', '), n < 0 ? ['bad', 'Overdue'] : [open ? 'warn' : 'ok', c.status], n < 0 ? [['bad', 'Return overdue by ' + -n + ' days']] : n <= 30 ? [['warn', 'Return due in ' + n + ' days']] : [], lines(c.ref).map(i => i.description).join(' ')); });
-    D.DEPARTMENTS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
+    const Y = B.adminBuy, Q = root.BALSONS_PURCHASE; live('Purchase_Orders').forEach(o => {
+      const lines = Y.linesOf(o), late = Q.isLate(o) ? -days(o.requiredBy) : 0, flags = late ? [['bad', 'Delivery late by ' + late + (late === 1 ? ' day' : ' days')]] : []; if (o.status === 'With Admin') flags.push(['warn', 'Waits for your approval']);
+      add('Purchase_Orders', o, o.orderId, Y.vendorName(o.vendorId), [lines.map(l => l.description.split(',')[0]).slice(0, 2).join(', ') + (lines.length > 2 ? ' and ' + (lines.length - 2) + ' more' : ''), P.dmy(o.date)].filter(Boolean).join(', '), Y.state(o), flags, lines.map(l => l.itemId + ' ' + l.description + ' ' + l.requirementId).join(' '));
+    });
+    live('Vendors').forEach(v => { const over = live('Vendor_Bills').filter(b => b.vendorId === v.vendorId && Q.payable(b) > 0 && b.dueDate < C.todayIndia()).length; add('Vendors', v, v.vendorId, v.name, v.goods || '', [v.status === 'Active' ? 'ok' : 'warn', v.status], over ? [['bad', over + (over === 1 ? ' bill' : ' bills') + ' overdue']] : [], [v.contact, v.gstin].join(' ')); });
+    D.SEATS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
     return out;
   }
 
-  /** The search box of the menu: the five kinds, and also visitors and vehicles. An exact number comes first. */
+  /** The search box of the menu: the kinds above, and also visitors and vehicles. An exact number comes first. */
   function search(text) {
     const t = text.trim().toLowerCase(), out = buildUnifiedDossierRecords().filter(x => W.matches(t, x.text));
     Object.entries(MORE).forEach(([table, m]) => live(table).forEach(r => { if (W.matches(t, r[m[2]], r[m[1]], ...m[3].map(n => r[n]))) out.push({ table: table, rec: r, id: r[m[2]], title: r[m[1]], type: m[0] }); }));
@@ -78,6 +83,21 @@
       S.push(['Challan', [['Number', r.ref], ['Date', P.dmy(r.date)], ['Vehicle', r.vehicle], ['Tool pass', r.passId], ['From', a.name], ['To', b.name], ['Note', r.note]]]);
       S.push(['Items', { heads: ['No', 'Description', 'Quantity', 'Unit', 'Received back'], rows: items.map(i => [i.line, i.description, i.qty, i.unit, i.receivedBack || 0]), none: 'No item.' }]);
       S.push(['Returns at the Gate', { heads: ['Entry', 'Date', 'Item', 'Quantity'], rows: back.map(m => [m.ref, P.dmy(m.date), m.description, num(m.qty) + ' ' + m.unit]), none: 'Nothing has come back yet.' }]);
+    } else if (x.table === 'Purchase_Orders') {
+      const Y = B.adminBuy, Q = root.BALSONS_PURCHASE, lines = Y.linesOf(r), sum = Q.orderSum(lines, r.charges || [], r.taxKind), bills = Y.billsOf(r), pays = all('Vendor_Payments', 'orderId', r.orderId), came = all('Material_Inward', 'orderId', r.orderId);
+      figures = [['Status', Y.state(r)[1]], ['Total with GST', Y.rupees(Y.totalOf(r))], ['Delivery by', P.dmy(r.requiredBy) || 'Not set'], ['Approved', r.approvedAt ? r.approvedBy + ', ' + when(r.approvedAt) : 'Not yet']];
+      S.push(['Order', pairs('Purchase_Orders', r, ['orderId', 'date', 'kind', 'revision']).concat([['Vendor', Y.vendorName(r.vendorId)]], pairs('Purchase_Orders', r, ['place', 'taxKind', 'paymentDays', 'vendorReason', 'quoteReason', 'note', 'comment', 'sentAt', 'sentHow', 'endReason']).filter(p => p[1]))]);
+      S.push(['Items', { heads: ['No', 'Item', 'Description', 'Quantity', 'Rate (\u20b9)', 'GST %', 'Accepted by Store'], rows: lines.map(l => [l.line, l.itemId, l.description, num(l.qty) + ' ' + l.unit + (r.kind === 'Hire' ? ' x ' + (l.times || 1) + ' ' + String(r.hireUnit || '').toLowerCase() : ''), l.rate, l.gst, l.accepted || 0]).concat((r.charges || []).map(c => ['', '', c[0], '', c[1], c[2], ''])), none: 'No item yet.' }]);
+      S.push(['Sum', [['Without GST', Y.rupees(sum.value)], [r.taxKind || 'GST', Y.rupees(sum.tax)], ['Total', Y.rupees(sum.total)]]]);
+      S.push(['At the Main Gate', { heads: ['Entry', 'Date', 'Item', 'Quantity'], rows: came.map(m => [m.ref, P.dmy(m.date), m.description, num(m.qty) + ' ' + m.unit]), none: 'Nothing has come yet. This device keeps the last 90 days.' }]);
+      S.push(['Bills of the vendor', { heads: ['Bill', 'Date', 'Asked (\u20b9)', 'Passed (\u20b9)', 'Left to pay (\u20b9)', 'Due', 'State'], rows: bills.map(b => [b.billNo, P.dmy(b.billDate), b.total, b.passed, Q.payable(b), P.dmy(b.dueDate), b.status]), none: 'No bill yet.' }]);
+      S.push(['Payments', { heads: ['Payment', 'Date', 'For', 'Amount (\u20b9)', 'TDS (\u20b9)', 'Bank reference'], rows: pays.map(p => [p.paymentId, P.dmy(p.date), p.kind, p.amount, p.tds, p.reference]), none: 'No payment is noted.' }]);
+    } else if (x.table === 'Vendors') {
+      const Y = B.adminBuy, Q = root.BALSONS_PURCHASE, orders = all('Purchase_Orders', 'vendorId', r.vendorId), bills = all('Vendor_Bills', 'vendorId', r.vendorId), good = orders.filter(o => Q.COUNTED.includes(o.status));
+      figures = [['Status', r.status], ['Orders approved', num(good.length)], ['Ordered with GST', Y.rupees(Q.paiseSum(...good.map(o => Q.orderValue(o, Y.linesOf(o)))))], ['Left to pay', Y.rupees(Q.paiseSum(...bills.map(Q.payable)))]];
+      S.push(['Vendor', pairs('Vendors', r, ['vendorId', 'name', 'contact', 'phone', 'email', 'address', 'gstin', 'size', 'udyam', 'agreement', 'payDays', 'goods', 'note'])]);
+      S.push(['Orders', { heads: ['Order', 'Date', 'Total (\u20b9)', 'State'], rows: orders.sort((a, b) => String(b.orderId).localeCompare(String(a.orderId))).map(o => [o.orderId, P.dmy(o.date), Y.totalOf(o), Y.state(o)[1]]), none: 'No order yet.' }]);
+      S.push(['Bills to pay', { heads: ['Bill', 'Order', 'Left to pay (\u20b9)', 'Due'], rows: bills.filter(b => Q.payable(b) > 0).map(b => [b.billNo, b.orderId, Q.payable(b), P.dmy(b.dueDate)]), none: 'Nothing is open.' }]);
     } else if (x.table === 'Vault') {
       const mine = live('Vault_Documents').filter(d => d.department === r.department), f = D.VAULTS[r.department].folders, due = C.watchList(live).filter(d => d.table === 'Vault_Documents' && d.rec.department === r.department).length;
       figures = [['Documents', num(mine.length)], ['Expired or due in 30 days', num(due)], ['Folders', num(Object.keys(f).length)], ['Who can open it', r.department === 'admin' ? 'Admin' : D.LABEL[r.department] + ' and Admin']];
@@ -94,7 +114,7 @@
   const table = (heads, rows) => '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map((v, i) => '<td data-label="' + esc(heads[i]) + '">' + (v === '' || v === undefined || v === null ? '<span class="bp-muted">\u2014</span>' : esc(num(v))) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   const kv = list => '<dl class="ad-dl">' + list.map(p => '<dt>' + esc(p[0]) + '</dt><dd>' + (p[1] === '' || p[1] === undefined ? '<span class="bp-muted">Not set</span>' : esc(p[1])) + '</dd>').join('') + '</dl>';
   /** Records without a page of their own open the record that they belong to. */
-  const PARENT = { Compliance: ['Employees', 'empId', 'empId'], Work_Orders: ['Contractors', 'contractorId', 'contractorId'], Loans: ['Tools', 'itemId', 'itemId'], Challan_Items: ['Challans', 'ref', 'ref'], Agency_Drafts: null };
+  const PARENT = { Compliance: ['Employees', 'empId', 'empId'], Work_Orders: ['Contractors', 'contractorId', 'contractorId'], Loans: ['Tools', 'itemId', 'itemId'], Challan_Items: ['Challans', 'ref', 'ref'], Purchase_Order_Lines: ['Purchase_Orders', 'orderId', 'orderId'], Vendor_Bills: ['Purchase_Orders', 'orderId', 'orderId'], Vendor_Payments: ['Purchase_Orders', 'orderId', 'orderId'], Agency_Drafts: null };
   function open(tableName, recordId) {
     let x = null;
     const up = PARENT[tableName], child = up && live(tableName).find(r => r.recordId === recordId);
@@ -102,15 +122,16 @@
     if (TYPES[tableName]) x = buildUnifiedDossierRecords().find(q => q.table === tableName && q.recordId === recordId);
     else { const r = R.list(tableName).find(q => q.recordId === recordId), m = MORE[tableName], t = r && D.TABLES[tableName]; if (r) x = { table: tableName, rec: r, id: r[t.key], title: r[m ? m[1] : tableName === 'Vault_Documents' ? 'title' : /^Material/.test(tableName) ? 'description' : t.key], type: m ? m[0] : tableName.replace(/_/g, ' ').replace(/s$/, ''), sub: '', state: ['ok', r.status], flags: [] }; }
     if (!x) { U.toast('That record is not on this device. Press Sync now and try again.'); return; }
-    const d = details(x), link = (X.me().config.vaults || {})[x.table === 'Vault' ? x.rec.department : { Employees: 'hr', Contractors: 'hr', Tools: 'store' }[x.table] || 'gate'], files = x.id ? live('Vault_Documents').filter(f => f.reference === x.id || (x.table === 'Vault_Documents' && f.recordId === recordId)) : [], priv = ['Employees', 'Contractors'].includes(x.table), screen = TYPES[x.table] ? TYPES[x.table][2] : (MORE[x.table] || [])[4];
+    const d = details(x), link = (X.me().config.vaults || {})[x.table === 'Vault' ? x.rec.department : { Employees: 'hr', Contractors: 'hr', Tools: 'store', Purchase_Orders: 'purchase', Vendors: 'purchase' }[x.table] || 'gate'], files = x.id ? live('Vault_Documents').filter(f => f.reference === x.id || (x.table === 'Vault_Documents' && f.recordId === recordId)) : [], priv = ['Employees', 'Contractors'].includes(x.table), screen = TYPES[x.table] ? TYPES[x.table][2] : (MORE[x.table] || [])[4];
     U.openWindow((x.id ? x.id + ' ' : '') + x.title, '<div class="bp-row ad-dhead"><span class="bp-tag">' + esc(x.type) + '</span>' + tag(...x.state) + '</div><p class="bp-muted">' + esc(x.sub) + '</p>' + (x.flags.length ? '<div class="ad-alerts" role="note" aria-label="Alerts">' + x.flags.map(f => tag(...f)).join(' ') + '</div>' : '') +
-      '<div class="bp-row ad-dbtn">' + '<button type="button" class="bp-btn" id="do-print">Print</button>' + (x.table === 'Employees' && x.id ? '<button type="button" class="bp-btn soft" id="do-card">ID card</button>' : '') + (screen ? '<button type="button" class="bp-btn soft" id="do-screen">Open the ' + { hr: 'HR', gate: 'Main Gate', store: 'Store', challan: 'Challan', vault: 'vault' }[screen] + ' screen</button>' : '') + (link ? '<a class="bp-btn soft" href="' + esc(link) + '" target="_blank" rel="noopener">Vault in Drive</a>' : '') + (x.table !== 'Vault' && x.rec.version ? '<button type="button" class="bp-btn soft" id="do-hist">History</button>' : '') + '</div>' +
+      '<div class="bp-row ad-dbtn">' + '<button type="button" class="bp-btn" id="do-print">Print</button>' + (x.table === 'Employees' && x.id ? '<button type="button" class="bp-btn soft" id="do-card">ID card</button>' : '') + (x.table === 'Purchase_Orders' ? '<button type="button" class="bp-btn soft" id="do-order">See the order on paper</button>' : '') + (screen ? '<button type="button" class="bp-btn soft" id="do-screen">Open the ' + { hr: 'HR', gate: 'Main Gate', store: 'Store', challan: 'Challan', purchase: 'Purchase', vault: 'vault' }[screen] + ' screen</button>' : '') + (link ? '<a class="bp-btn soft" href="' + esc(link) + '" target="_blank" rel="noopener">Vault in Drive</a>' : '') + (x.table !== 'Vault' && x.rec.version ? '<button type="button" class="bp-btn soft" id="do-hist">History</button>' : '') + '</div>' +
       (d.figures.length ? '<div class="ad-tiles">' + d.figures.map(f => '<div class="ad-tile"><span>' + esc(f[0]) + '</span><strong>' + esc(f[1]) + '</strong></div>').join('') + '</div>' : '') +
       d.sections.map(([h, s]) => '<h3 class="bp-group">' + esc(h) + '</h3>' + (Array.isArray(s) ? kv(s) : s.rows.length ? table(s.heads, s.rows) : '<p class="bp-muted">' + esc(s.none || 'None') + '</p>')).join('') +
       (files.length ? '<h3 class="bp-group">Files in the vault</h3><ul class="bp-list">' + files.map(f => '<li class="bp-row"><span><b>' + esc(f.title) + '</b><br><span class="bp-muted">' + esc([f.category, f.expiry && 'valid until ' + P.dmy(f.expiry)].filter(Boolean).join(', ')) + '</span></span><button type="button" class="bp-btn soft" data-file="' + esc(f.recordId) + '">Open</button></li>').join('') + '</ul>' : '') +
       (priv ? '<h3 class="bp-group">Private details</h3><div id="do-priv"><p class="bp-muted">Contact, identity, bank and pay details are hidden. Opening them is written to the audit log.</p><button type="button" class="bp-btn soft" id="do-reveal">Open private details</button></div>' : ''), box => {
       $('do-print').onclick = () => P.show(P.sheet({ title: '360\u00b0 Dossier', sub: x.type + ' ' + x.id, reference: 'DOS-' + (x.id || 'NEW'), sections: [['Summary', [['Name', x.title], ['State', x.state[1]]].concat(d.figures.filter(f => f[0] !== 'Status'), [['Alerts', x.flags.map(f => f[1]).join('; ') || 'None']])]].concat(d.sections) }));
       if ($('do-card')) $('do-card').onclick = e => help.idCard(x.rec, e.currentTarget);
+      if ($('do-order')) $('do-order').onclick = () => B.adminBuy.paper(x.rec);
       if ($('do-screen')) $('do-screen').onclick = () => { U.closeWindow(true); root.location.hash = screen; };
       if ($('do-hist')) $('do-hist').onclick = () => W.history(x.table, x.rec);
       box.querySelectorAll('[data-file]').forEach(b => { b.onclick = () => U.openFile(b, b.dataset.file); });
@@ -122,7 +143,7 @@
   }
   /** Opens what a scanned code stands for. */
   function byCode(c) {
-    const at = { worker: ['Employees', 'empId'], tool: ['Tools', 'itemId'], challan: ['Challans', 'ref'], pass: ['Tool_Passes', 'passId'], material: ['Material_Inward', 'ref'] }[c.type];
+    const at = { worker: ['Employees', 'empId'], tool: ['Tools', 'itemId'], challan: ['Challans', 'ref'], pass: ['Tool_Passes', 'passId'], material: ['Material_Inward', 'ref'], order: ['Purchase_Orders', 'orderId'] }[c.type];
     const r = at && (R.find(at[0], at[1], c.id) || (c.type === 'material' && R.find('Material_Outward', 'ref', c.id)));
     if (!r) { U.toast('That record is not on this device. Press Sync now and try again.'); return; }
     open(c.type === 'material' && /^OUT/.test(c.id) ? 'Material_Outward' : at[0], r.recordId);

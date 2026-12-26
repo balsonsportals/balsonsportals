@@ -9,6 +9,7 @@
     else if (c.type === 'material') { const r = m.inward.concat(m.outward).find(x => x.ref === c.id); if (G.fillOpen(c)) return; if (r) G.openEntry(/^IN/.test(c.id) ? 'Material_Inward' : 'Material_Outward', r.recordId); else U.toast(c.id + ' is not on this device.'); }
     else if (c.type === 'tool') { if (G.fillOpen(c)) return; const t = m.tool[c.id]; if (!t) { U.toast(c.id + ' is not in the Store list on this device.'); return; } choose(t); }
     else if (c.type === 'challan') { const r = m.challans.find(x => x.ref === c.id); if (r) S.run('challan:' + r.recordId); else U.toast(c.id + ' is not on this device.'); }
+    else if (c.type === 'order') { if (!G.fillOpen(c)) S.run('inward:order=' + c.id); }
     else if (/^VIS-/.test(c.id)) G.visitorWindow(c.id);
     else if (/^LN-/.test(c.id)) U.scan(c.id);
     else { const p = m.passes.find(x => x.passId === c.id), ch = p && m.challans.find(x => x.passId === p.passId); if (ch) S.run('challan:' + ch.recordId); else if (p && p.status === 'At gate') S.run('newchallan:pass=' + p.passId); else U.toast(p ? c.id + ': ' + p.status : c.id + ' is not on this device.'); }

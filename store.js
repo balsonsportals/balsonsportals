@@ -5,8 +5,10 @@
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, live = S.live, card = S.card, button = S.button, num = S.num, days = S.days;
   const T = B.store = {}, today = () => C.todayIndia(), CATS = Object.keys(D.SERIES.ITEM.letters), SHORT = { Complete: 'Complete', 'Partial - Verify': 'Partial, verify', 'ACTION: Spec Needed': 'Specification needed' };
   const mode = () => (X.me() || {}).mode, whole = () => mode() === 'Full access', isStore = () => (X.me() || {}).seat === 'store';
+  /** Vendors, quotes and orders are the work of the Purchase Portal as soon as Admin has opened its seat. */
+  const moved = () => !!R.purchaseOpen;
   /** May this seat change these records in its present mode? The gateway checks the same. */
-  const may = table => whole() || (D.MODE_TABLES[mode()] || []).includes(table);
+  const may = table => !(moved() && (table === 'Quotes' || table === 'Rfqs')) && (whole() || (D.MODE_TABLES[mode()] || []).includes(table));
   const buying = () => mode() === 'Procurement', keeps = () => may('Loans');
 
   // ---------------------------------------------------------------- What is known, worked out once for each change

@@ -55,7 +55,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 14px; paddi
 .ad-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .ad-tile { display: grid; gap: 2px; align-content: start; margin: -1px 0 0 -1px; padding: 14px 18px; border: 0 solid var(--line); border-width: 1px 0 0 1px; box-shadow: 1px 1px 0 var(--line); background: #fff; color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; } .ad-tile .bp-tag { white-space: normal; } button.ad-tile { cursor: pointer; } button.ad-tile:hover { background: var(--c-50); } .ad-tile:focus-visible { outline-offset: -3px; }
 .ad-tile > span:first-child { color: var(--muted); font-size: 14px; } .ad-tile b { font-size: 28px; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; } .ad-tile strong { font-size: 16px; line-height: 1.35; color: var(--ink); } .ad-tile small { font-size: 13px; color: var(--muted); line-height: 1.6; }
-.ad-launch { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; } .ad-launch .bp-card { display: grid; gap: 10px; align-content: start; } .ad-launch p, .ad-launch h2 { margin: 0; }
+.ad-launch { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; } .ad-launch .bp-card { display: grid; gap: 10px; align-content: start; } .ad-launch p, .ad-launch h2 { margin: 0; }
 .ad-tools svg { width: 18px; height: 18px; }
 .ad-wait { padding: 0; overflow: hidden; } .ad-wait h2 { padding: 14px 18px 11px; margin: 0; } .ad-wait ul { list-style: none; margin: 0; padding: 0; }
 .ad-wait li { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 10px 18px; border-top: 1px solid var(--line); } .ad-wait li > .bp-tag { justify-self: start; } .ad-wait li b { font-weight: 600; } .ad-wait small { display: block; color: var(--muted); font-size: 14px; } .ad-wait .bp-btn { min-height: 40px; font-size: 14px; } .ad-none { margin: 0 !important; padding: 0 18px 14px; color: var(--muted); }
@@ -135,3 +135,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 14px; paddi
 .ad-plain { overflow-x: auto; margin-bottom: 16px; }
 .ad-plain table { width: 100%; border-collapse: collapse; }
 .ad-plain td, .ad-plain th { padding: 7px 8px 7px 0; border-bottom: 1px solid #e2e8f0; text-align: left; }
+
+/* Orders of Purchase that wait for a decision */
+.ad-order .bp-note { margin: 10px 0 0; } .ad-order > p:not(.bp-muted) { margin: 12px 0; } .ad-lines { width: 100%; border-collapse: collapse; margin-top: 8px; } .ad-lines td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.4; } .ad-lines td + td { padding-left: 14px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .ad-lines .all td { font-size: 18px; font-weight: 700; border-top: 2px solid var(--ink); }
+.bp-note.good { background: var(--green-bg); color: #14532D; } .ad-low { padding: 2px 7px; border-radius: 6px; background: var(--green-bg); color: var(--green); font-weight: 700; }

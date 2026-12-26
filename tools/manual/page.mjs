@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { ABOUT, WORDS } from './words.mjs';
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), '..', '..'), require = createRequire(import.meta.url), D = require('../../shared/dictionary.js');
-export const MANUAL = 'BALSONS_v2027_User_Manual.html', CHAPTERS = ['common', 'admin', 'hr', 'gate', 'store'];
+export const MANUAL = 'BALSONS_v2027_User_Manual.html', CHAPTERS = ['common', 'admin', 'hr', 'gate', 'store', 'purchase'];
 export const HELP = Object.fromEntries(CHAPTERS.map(c => [c, require('../../' + c + '-help.js')]));
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export function pictures() { const f = join(HOME, 'help', 'pictures.js'), self = {}; if (existsSync(f)) new Function('self', readFileSync(f, 'utf8'))(self); return self.BALSONS_PICTURES || { version: D.VERSION, files: {} }; }
@@ -16,8 +16,8 @@ export const fonts = () => readFileSync(join(HOME, 'fonts', 'fonts.css'), 'utf8'
 export const logo = () => data('icons/logo.png', 'image/png');
 
 const T = {
-  en: { title: 'User Manual', sub: 'JTRWF Project. Admin, HR, Main Gate and Store', contents: 'Contents', chapter: 'Chapter', faq: 'Questions and answers', words: 'Words on the screen', wordsNote: 'Buttons and menus are in English in every portal. This list explains the words that you meet most often.', about: 'It describes version ', names: 'Every name, company, vehicle and number in the pictures is invented.', nums: 'The red numbers in a picture are the numbers of the steps.', find: 'Search the manual', none: 'Nothing matches. Try another word.', top: 'Contents', help: 'The same help stands in each portal under Manual & Help/FAQ. Ask Admin when something is not in this manual.' },
-  hi: { title: 'उपयोग पुस्तिका', sub: 'JTRWF प्रोजेक्ट। Admin, HR, Main Gate और Store', contents: 'विषय सूची', chapter: 'अध्याय', faq: 'सवाल और जवाब', words: 'स्क्रीन के शब्द', wordsNote: 'हर पोर्टल में बटन और मेनू अंग्रेज़ी में हैं। यह सूची सबसे ज़्यादा दिखने वाले शब्दों का मतलब बताती है।', about: 'यह इस संस्करण के लिए है: ', names: 'तस्वीरों के सभी नाम, कंपनियाँ, वाहन और नंबर बनावटी हैं।', nums: 'तस्वीर के लाल अंक कदमों के अंक हैं।', find: 'पुस्तिका में खोजें', none: 'कुछ नहीं मिला। दूसरा शब्द लिखें।', top: 'विषय सूची', help: 'यही सहायता हर पोर्टल में Manual & Help/FAQ में है। जो इस पुस्तिका में न हो, वह Admin से पूछें।' }
+  en: { title: 'User Manual', sub: 'JTRWF Project. Admin, HR, Main Gate, Store and Purchase', contents: 'Contents', chapter: 'Chapter', faq: 'Questions and answers', words: 'Words on the screen', wordsNote: 'Buttons and menus are in English in every portal. This list explains the words that you meet most often.', about: 'It describes version ', names: 'Every name, company, vehicle and number in the pictures is invented.', nums: 'The red numbers in a picture are the numbers of the steps.', find: 'Search the manual', none: 'Nothing matches. Try another word.', top: 'Contents', help: 'The same help stands in each portal under Manual & Help/FAQ. Ask Admin when something is not in this manual.' },
+  hi: { title: 'उपयोग पुस्तिका', sub: 'JTRWF प्रोजेक्ट। Admin, HR, Main Gate, Store और Purchase', contents: 'विषय सूची', chapter: 'अध्याय', faq: 'सवाल और जवाब', words: 'स्क्रीन के शब्द', wordsNote: 'हर पोर्टल में बटन और मेनू अंग्रेज़ी में हैं। यह सूची सबसे ज़्यादा दिखने वाले शब्दों का मतलब बताती है।', about: 'यह इस संस्करण के लिए है: ', names: 'तस्वीरों के सभी नाम, कंपनियाँ, वाहन और नंबर बनावटी हैं।', nums: 'तस्वीर के लाल अंक कदमों के अंक हैं।', find: 'पुस्तिका में खोजें', none: 'कुछ नहीं मिला। दूसरा शब्द लिखें।', top: 'विषय सूची', help: 'यही सहायता हर पोर्टल में Manual & Help/FAQ में है। जो इस पुस्तिका में न हो, वह Admin से पूछें।' }
 };
 const name = (c, i) => HELP[c].title[i].replace(/ (help|सहायता)$/, '');
 
@@ -47,7 +47,7 @@ const LOOK = `
 *, *::before, *::after { box-sizing: border-box; } body { margin: 0; color: var(--ink); font: 16px/1.55 var(--font); background: #fff; } [lang=hi] { line-height: 1.7; }
 h1, h2, h3, h4 { color: var(--teal); line-height: 1.25; margin: 0; } [lang=hi] :is(h1, h2, h3, h4) { line-height: 1.45; } a { color: var(--teal-2); }
 /* Each portal keeps its own colour in its chapter. */
-.of-admin { --teal: #22313A; --teal-2: #4C6470; --soft: #F1F4F6; } .of-hr { --teal: #6D2F63; --teal-2: #97508B; --soft: #FAF1F8; } .of-gate { --teal: #1A4C93; --teal-2: #2F6CC4; --soft: #EEF4FC; } .of-store { --teal: #00697A; --teal-2: #028096; --soft: #EAF6F8; }
+.of-admin { --teal: #22313A; --teal-2: #4C6470; --soft: #F1F4F6; } .of-hr { --teal: #6D2F63; --teal-2: #97508B; --soft: #FAF1F8; } .of-gate { --teal: #1A4C93; --teal-2: #2F6CC4; --soft: #EEF4FC; } .of-store { --teal: #00697A; --teal-2: #028096; --soft: #EAF6F8; } .of-purchase { --teal: #7A3F1D; --teal-2: #A55B30; --soft: #FBF3EE; }
 .chapter > header { background: var(--teal); color: #fff; border-radius: 14px; padding: 22px 24px; margin: 0 0 16px; } .chapter > header h2 { color: #fff; font-size: 30px; } .chapter > header p { margin: 4px 0 0; } .chapter > header p:first-child { margin: 0 0 2px; color: #fff; opacity: .88; font-weight: 600; }
 .note { background: var(--soft); border-left: 4px solid var(--teal-2); border-radius: 0 8px 8px 0; padding: 10px 14px; }
 .topic h3, .faq h3 { font-size: 21px; } .topic h3 span, .faq h3 span { color: var(--teal-2); margin-right: 4px; }

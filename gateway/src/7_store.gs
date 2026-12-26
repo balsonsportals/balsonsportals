@@ -6,7 +6,7 @@ Object.assign(RULES, {
   Tool_Passes: { check: checkPass_, after: afterPass_ }, Gate_Acceptance: { check: checkAcceptance_, after: afterAcceptance_ }, Stock_Counts: { check: checkCount_, after: afterCount_ },
   Quotes: { check: checkQuote_, after: afterQuote_ }, Rfqs: { check: checkRfq_, after: afterRfq_ }, Purchase_Requirements: { check: checkRequirement_ }, Rentals: { check: checkRental_ }, Kits: { check: checkKit_ }, HSE_Gaps: { check: checkGap_ }
 });
-const BUYER_FIELDS = ['hsn', 'unitPrice', 'buyOrRent'];
+const BUYER_FIELDS = ['hsn', 'unitPrice', 'buyOrRent'], PRICE_FIELDS = ['hsn', 'unitPrice'];      // what the Procurement mode, and what the Purchase seat may change
 
 /** Is this seat in its full working mode? */
 function whole_(me) { return me.mode === D.MODES[me.seat][0]; }
@@ -18,6 +18,7 @@ function reason_(c) { return text_(c.reason || c.data.reason || c.data.note, 500
 function checkTool_(c) {
   serverOnly_(c, ['qtyConfirmedBy', 'qtyConfirmedAt']);
   const is = c.rec || {}, promoted = c.operation === 'create' && !!c.data.gapId;
+  if (c.me.seat === 'purchase' && (c.operation !== 'update' || Object.keys(c.data).some(function (k) { return PRICE_FIELDS.indexOf(k) === -1; }))) refuse_('Purchase can change only the HSN and the last price of an item. The rest belongs to Store.');
   if (c.me.mode === 'Procurement' && !promoted && (c.operation !== 'update' || Object.keys(c.data).some(function (k) { return BUYER_FIELDS.indexOf(k) === -1; }))) refuse_('In Procurement mode only the HSN, the unit price and buy or rent can be changed.');
   if (c.operation === 'cancel') {
     onlyWhole_(c.me, 'Cancelling an item');
@@ -28,6 +29,7 @@ function checkTool_(c) {
   }
   if (c.operation === 'create' && c.data.itemId) c.data.itemId = c.data.itemId.toUpperCase();
   if (c.data.itemId && !/^[A-Z]{2,6}-\d{3,}$/.test(c.data.itemId)) refuse_('An item code has 2 to 6 letters, a dash and at least 3 digits, for example HF-262.', 'BAD_INPUT');
+  if (C.isOther(c.data.itemId)) refuse_('Codes with BUY belong to the other goods of Purchase. Take another code.', 'BAD_INPUT');
   if (c.data.category !== undefined && c.data.category !== is.category && !D.SERIES.ITEM.letters[c.data.category]) refuse_('Choose one of the 7 Store categories.', 'BAD_INPUT');
   if (is.certRequired && c.data.certRequired === false) onlyWhole_(c.me, 'Taking the certificate off an item');
   fixed_(c, ['gapId'], 'The link to the safety list cannot be changed.');
@@ -149,33 +151,36 @@ function afterPass_(c) {
 function gateEntry_(ref) { return findRow_('Material_Inward', 'ref', ref) || findRow_('Material_Outward', 'ref', ref); }
 /** Stock changes only here: when Store accepts what the Gate has entered. */
 function checkAcceptance_(c) {
-  serverOnly_(c, ['requirementId']);
+  serverOnly_(c, ['requirementId', 'orderLineId']);
   if (c.operation === 'update') refuse_('A decision cannot be edited. Cancel it with a reason and decide again.');
-  if (c.operation === 'cancel') { if (!/^OUT-/.test(c.rec.gateRef) && effectOf_('store', c.rec.recordId, 0)) enough_(c.rec.itemId, c.rec.qty, 'This decision can no longer be taken back.'); return; }
+  if (c.operation === 'cancel') { if (!/^OUT-/.test(c.rec.gateRef) && effectOf_('store', c.rec.recordId, 0)) enough_(c.rec.itemId, c.rec.qty, 'This decision can no longer be taken back.'); orderBack_(c); return; }
   const g = gateEntry_(c.data.gateRef), status = c.data.status || 'Accepted';
   if (!g || g.status === 'Cancelled') refuse_('The Gate entry ' + text_(c.data.gateRef, 40) + ' was not found.', 'BAD_INPUT');
   const ch = g.challan ? findRow_('Challans', 'ref', g.challan) : null, pass = g.passId || (ch && ch.passId);
   if (pass) refuse_(g.ref + ' belongs to tool pass ' + pass + '. Accept the item on the pass, so that it is counted once.');
   if (live_('Gate_Acceptance', 'gateRef', g.ref).length) refuse_('The Gate entry ' + g.ref + ' was already decided.', 'IN_USE');
   if (status !== 'Accepted' && text_(c.data.reason, 500).length < 3) refuse_('Give a reason.', 'BAD_INPUT');
+  if (g.orderLineId) c.data.orderLineId = g.orderLineId;
   if (status === 'Rejected') return;
   if (status === 'Accepted') {
     if (!g.itemCode) refuse_(g.ref + ' has no item code. Correct it by choosing the item.', 'BAD_INPUT');
     if ((c.data.itemId && c.data.itemId !== g.itemCode) || (c.data.qty !== undefined && c.data.qty !== '' && c.data.qty !== g.qty)) refuse_('To change the item or the quantity, correct the entry and give a reason.', 'BAD_INPUT');
     c.data.itemId = g.itemCode; c.data.qty = g.qty;
   }
-  const tool = known_('Tools', c.data.itemId, 'Item');
+  const tool = bought_(c.data.itemId), other = C.isOther(c.data.itemId);
+  if (other && /^OUT-/.test(g.ref)) refuse_(tool.name + ' is not kept in the stock, so nothing can leave the stock.', 'BAD_INPUT');
   if (!(c.data.qty > 0)) refuse_('Quantity must be more than 0.', 'BAD_INPUT');
   fullUnits_(tool, c.data.qty);
-  if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
+  if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the ' + (other ? 'Purchase' : 'Store') + ' list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
   if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
-  c.data.requirementId = /^IN-/.test(g.ref) && !g.challan ? requirementFor_(tool.itemId) : '';      // material that comes back on a challan was not bought
+  c.data.requirementId = g.orderLineId ? orderAccept_(c, g) : /^IN-/.test(g.ref) && !g.challan ? requirementFor_(tool.itemId, g.noOrder) : '';      // material that comes back on a challan was not bought
 }
 function afterAcceptance_(c) {
   const sign = /^OUT-/.test(c.rec.gateRef) ? -1 : 1;
-  if (c.operation === 'create' && c.rec.status !== 'Rejected') moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
+  if (c.operation === 'create' && c.rec.status !== 'Rejected' && !C.isOther(c.rec.itemId)) moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
   if (c.operation === 'cancel' && effectOf_('store', c.rec.recordId, 0)) moveStock_(c, 0, c.rec.itemId, -sign * c.rec.qty);
   if (c.operation !== 'update') receive_(c, c.operation === 'cancel' ? -1 : 1);
+  if (c.rec.orderLineId) orderAccepted_(c);
 }
 
 // ---- Stock counts. The difference is worked out here and moves the stock only after approval.
@@ -212,7 +217,8 @@ function checkQuote_(c) {
   if (c.operation === 'cancel') return;
   fixed_(c, ['itemId']);
   const q = next_(c);
-  if (!c.rec) known_('Tools', q.itemId, 'Item');
+  if (!c.rec) bought_(q.itemId);
+  if (c.data.status === 'Ordered' && (c.rec || {}).status !== 'Ordered' && purchaseOpen_()) refuse_('A quote is marked as ordered when its order is sent.', 'BAD_INPUT');
   if ((q.status || 'Open') === 'Open') oneOpen_(c, q.itemId, 'Open', 'an open quote');
   if (c.data.vendorRates === undefined || c.data.vendorRates === '') return;
   if (!Array.isArray(c.data.vendorRates) || c.data.vendorRates.length > 3) refuse_('A quote compares up to 3 vendors.', 'BAD_INPUT');
@@ -220,7 +226,8 @@ function checkQuote_(c) {
     const v = c.data.vendorRates[i] || {}, rate = C.clean({ type: 'm' }, v.rate), day = C.clean({ type: 'd' }, v.date);
     const bad = C.problem({ type: 'm', heading: 'The rate of vendor ' + 'ABC'[i] }, rate) || C.problem({ type: 'd', heading: 'The quote date of vendor ' + 'ABC'[i] }, day);
     if (bad) refuse_(bad, 'BAD_INPUT');
-    return { name: text_(v.name, 80), rate: rate, date: day };
+    const vendor = v.vendorId ? known_('Vendors', v.vendorId, 'Vendor') : null;
+    return Object.assign({ name: vendor ? vendor.name : text_(v.name, 80), rate: rate, date: day }, vendor ? { vendorId: vendor.vendorId } : {});
   });
 }
 /** lines: [[item code, quantity or TBD, unit, HSN, lowest rate, GST %]] as they stood on that day. */
@@ -228,9 +235,10 @@ function checkRfq_(c) {
   if (c.operation === 'update') refuse_('A request for quotation is not edited. Cancel it and make a new one.');
   if (c.operation === 'cancel') return;
   const l = c.data.lines, known = {};
-  column_('Tools', 'itemId').forEach(function (id) { known[id] = true; });
+  column_('Tools', 'itemId').concat(column_('Buy_Items', 'itemId')).forEach(function (id) { known[id] = true; });
   if (!Array.isArray(l) || !l.length || l.length > 400 || l.some(function (x) { return !Array.isArray(x) || x.length !== 6 || !known[x[0]] || (x[1] !== C.TBD && typeof x[1] !== 'number'); })) refuse_('Choose the items of the request again.', 'BAD_INPUT');
   if (!c.data.date) c.data.date = C.todayIndia();
+  if (c.data.vendorId) { const v = known_('Vendors', c.data.vendorId, 'Vendor'); if (v.status !== 'Active') refuse_(v.name + ' is blocked.'); c.data.vendor = v.name; }
   c.data.status = 'Sent';
 }
 function checkRental_(c) {
@@ -256,8 +264,9 @@ function checkKit_(c) {
 // ---------------------------------------------------------------------------
 // The whole Store workspace: activity, backup, import and reset
 // ---------------------------------------------------------------------------
-/** The last events of the store, newest first: changes to records, and what else this seat did. */
-function storeLog_() {
+/** The last events of the Store or of Purchase, newest first: changes to records, and what else this seat did. */
+function storeLog_(b, me) {
+  const mine = me.seat === 'purchase' ? function (t) { return PURCHASE_TABLES.indexOf(t) !== -1; } : function (t) { return !(D.TABLES[t] || {}).owner; };      // orders, vendors and bills hold prices, which Store does not see
   const last = function (table, count) { const sh = sheet_(table), end = sh.getLastRow(), cols = D.columns(table); if (end < 2) return []; const from = Math.max(2, end - count + 1); return sh.getRange(from, 1, end - from + 1, cols.length).getValues().map(function (l) { return toObject_(cols, l, 0); }); };
   const words = { create: 'Added', update: 'Changed', cancel: 'Cancelled' }, names = {};
   const nameOf = function (t, id) {
@@ -266,11 +275,11 @@ function storeLog_() {
     return names[t][id] || ['', ''];
   };
   const value = function (v) { return v === '' || v === undefined || v === null ? '(empty)' : typeof v === 'object' ? 'changed' : v === true ? 'Yes' : v === false ? 'No' : String(v); };
-  const list = last(D.HISTORY('store'), 1500).filter(function (h) { return h.entryCode.indexOf('~') === -1; }).slice(-300).map(function (h) {
+  const list = last(D.HISTORY('store'), 1500).filter(function (h) { return h.entryCode.indexOf('~') === -1 && mine(h.table); }).slice(-300).map(function (h) {
     const n = nameOf(h.table, h.recordId), what = Object.keys(h.changes || {}).filter(function (k) { return D.field(h.table, k) && k !== 'signature'; }).slice(0, 6).map(function (k) { const v = h.changes[k]; return D.field(h.table, k).heading + ': ' + (h.operation === 'update' && Array.isArray(v) ? value(v[0]) + ' to ' + value(v[1]) : value(v)); });
     return { time: h.madeAt || h.savedAt, operator: h.operator, mode: h.mode || (h.seat === 'admin' ? 'Admin' : ''), action: words[h.operation] + ' ' + h.table.replace(/_/g, ' ').toLowerCase(), item: n[1], detail: text_([n[0] === n[1] ? '' : n[0], what.join(', '), h.reason ? 'Reason: ' + h.reason : ''].filter(String).join('. '), 400) };
   });
-  last('Audit_Log', 3000).filter(function (a) { return a.seat === 'store' && ['SYNC', 'SYNC_FROM_OLDER_DEVICE', 'RECORD_CANCELLED'].indexOf(a.action) === -1; }).forEach(function (a) { list.push({ time: a.time, operator: a.operator, mode: '', action: a.action.replace(/_/g, ' ').toLowerCase(), item: a.record, detail: a.detail }); });
+  last('Audit_Log', 3000).filter(function (a) { return a.seat === me.seat && ['SYNC', 'SYNC_FROM_OLDER_DEVICE', 'RECORD_CANCELLED'].indexOf(a.action) === -1; }).forEach(function (a) { list.push({ time: a.time, operator: a.operator, mode: '', action: a.action.replace(/_/g, ' ').toLowerCase(), item: a.record, detail: a.detail }); });
   return { rows: list.sort(function (a, b) { return a.time < b.time ? 1 : -1; }).slice(0, 300) };
 }
 
@@ -301,6 +310,7 @@ function storeImport_(b, me) {
   onlyWhole_(me, 'This step');
   const reset = b.confirm === 'RESET', code = codeOf_(b), base = json_('STORE_BASELINE', null);
   if (!reset && b.confirm !== 'IMPORT') throw fail_('BAD_INPUT', 'Type IMPORT to confirm.');
+  if (reset) ordersOpen_('Reset would cancel the requirements that they were made for.');
   if (reset && !base) throw fail_('BAD_INPUT', 'No baseline is kept yet. Import the catalogue file first.');
   const source = reset ? JSON.parse(DriveApp.getFileById(base.fileId).getBlob().getDataAsString()) : b.file, file = storeFile_(source);
   withLock_(function () { pinAgain_(b, me); });
@@ -357,7 +367,7 @@ function storePlan_(file, reset, code) {
       if (t === 'Loans') back['loan ' + data.loanId] = true;
       if (was) change.push({ rec: was, data: data }); else add.push({ data: data, code: file.catalogue ? code + '-' + t.slice(0, 3).toLowerCase() + i : String(x.recordId) });
     });
-    const cancel = !reset || !STILL_OPEN[t] ? [] : now.filter(function (r) { return !stay[r.recordId] && STILL_OPEN[t].indexOf(r.status) !== -1; }).map(function (r) { return { rec: r, data: { status: 'Cancelled' } }; });
+    const cancel = !reset || !STILL_OPEN[t] ? [] : now.filter(function (r) { return !stay[r.recordId] && !C.isOther(r.itemId) && STILL_OPEN[t].indexOf(r.status) !== -1; }).map(function (r) { return { rec: r, data: { status: 'Cancelled' } }; });
     return { table: t, add: add, change: change, cancel: cancel };
   });
   return { steps: steps, differences: differences };

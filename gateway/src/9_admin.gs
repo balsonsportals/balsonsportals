@@ -16,6 +16,12 @@ function monthFigures_(month) {
   const dates = C.watchList(all), kinds = {};
   dates.forEach(function (d) { const k = kinds[d.kind] = kinds[d.kind] || [0, 0]; k[d.days < 0 ? 0 : 1]++; });
   const count = function (table) { return rowsWhere_(table, 'timeIn', timeIn).filter(valid).length; };
+  const buying = function () {
+    const lines = {}; all('Purchase_Order_Lines').filter(valid).forEach(function (l) { (lines[l.orderId] = lines[l.orderId] || []).push(l); });
+    const orders = all('Purchase_Orders'), mine = orders.filter(function (o) { return Q.COUNTED.indexOf(o.status) !== -1 && timeIn(o.approvedAt); }), passed = all('Vendor_Bills').filter(function (v) { return Q.PASSED.indexOf(v.status) !== -1; }), inIt = passed.filter(function (v) { return timeIn(v.passedAt); }), paid = all('Vendor_Payments').filter(function (p) { return valid(p) && inMonth(p.date); }), left = passed.filter(function (v) { return Q.payable(v) > 0; });
+    return [['Orders approved', mine.length + (mine.length ? ', ' + rupees(sum(mine, function (o) { return Q.orderValue(o, lines[o.orderId] || []); })) + ' with GST' : '')], ['Vendor bills passed', inIt.length + (inIt.length ? ', ' + rupees(sum(inIt, function (v) { return v.passed; })) : '')], ['Payments and advances', paid.length + (paid.length ? ', ' + rupees(sum(paid, Q.paid)) + ' with TDS' : '')],
+      ['Orders waiting for Admin today', orders.filter(function (o) { return o.status === 'With Admin'; }).length], ['Orders on the way today', orders.filter(function (o) { return Q.ON_THE_WAY.indexOf(o.status) !== -1; }).length], ['Orders late today', orders.filter(function (o) { return Q.isLate(o, today); }).length], ['Vendor bills left to pay today', left.length + (left.length ? ', ' + rupees(sum(left, Q.payable)) : '')], ['Vendor bills overdue today', left.filter(function (v) { return v.dueDate && v.dueDate < today; }).length]];
+  };
   return [
     ['Workforce in the month', [
       ['Workers on ' + last, there.length]].concat(['Monthly', 'Daily', 'Contract'].map(function (c) { return [c + ' workers', there.filter(function (w) { return w.category === c; }).length]; }), [
@@ -27,9 +33,10 @@ function monthFigures_(month) {
       ['Visitors', count('Visitors')], ['Vehicles', count('Vehicles')], ['Worker gate passes', count('Worker_Movements')], ['Returnable challans open today', open.length], ['Returnable challans overdue today', open.filter(function (c) { return c.expectedBack && c.expectedBack < today; }).length]]],
     ['Store', [
       ['Tools issued in the month', loans.filter(function (l) { return timeIn(l.issued); }).length], ['Gate entries accepted in the month', accepted.length], ['Items on the list today', items.length], ['Count not confirmed (TBD)', items.filter(function (t) { return t.qty === C.TBD; }).length],
-      ['At or below the reorder level', items.filter(C.lowStock).length], ['Loans open today', out.length], ['Loans overdue today', out.filter(function (l) { return l.due && l.due < today; }).length]]],
+      ['At or below the reorder level', items.filter(C.lowStock).length], ['Loans open today', out.length], ['Loans overdue today', out.filter(function (l) { return l.due && l.due < today; }).length]]]
+    ].concat(purchaseOpen_() || all('Purchase_Orders').length ? [['Purchase in the month', buying()]] : [], [
     ['Dates to watch on ' + today, { heads: ['Kind', 'Expired or overdue', 'Due in 30 days'], rows: Object.keys(kinds).sort().map(function (k) { return [k, kinds[k][0], kinds[k][1]]; }), none: 'No date has passed or comes within 30 days.' }]
-  ];
+  ]);
 }
 /** Admin reads the summary of a month, or saves it as a PDF in the folder Executive Summaries. */
 function monthlySummary_(b, me) {

@@ -208,7 +208,7 @@ test('ADM-16, ADM-17 the audit log comes in pages and filters by seat, username,
 });
 
 test('ADM-09, NEW-36 System health shows the last sync and the waiting entries of each seat', () => {
-  const g = readyGoogle(); g.as('gate', 'changes', { waiting: 3, page: '2027.2.abc' }); const s = g.as('admin', 'health').seats; assert.deepEqual(s.map(x => [x.seat, x.waiting]), [['admin', 0], ['hr', 0], ['gate', 3], ['store', 0]]); assert.ok(s[2].lastSync); assert.equal(s[2].page, '2027.2.abc');
+  const g = readyGoogle(); g.as('gate', 'changes', { waiting: 3, page: '2027.2.abc' }); const s = g.as('admin', 'health').seats; assert.deepEqual(s.map(x => [x.seat, x.waiting]), [['admin', 0], ['hr', 0], ['gate', 3], ['store', 0], ['purchase', 0]]); assert.ok(s[2].lastSync); assert.equal(s[2].page, '2027.2.abc');
 });
 
 test('ADM-15, ADM-18 vault test, and an Admin backup without PIN hashes or file addresses', () => {

@@ -20,7 +20,7 @@
     }
     await tidy();
     const kept = await S.get('since:' + mine) || {};
-    lastSync = kept.at || 0; B.records.openTools = kept.openTools || {};
+    lastSync = kept.at || 0; B.records.openTools = kept.openTools || {}; B.records.purchaseOpen = kept.purchaseOpen === true;
     changed();
   }
   /** Old finished records leave the device again, by the rule that a new device is loaded with. The server keeps them. Otherwise a gate phone would grow by 50,000 entries a year. */
@@ -233,7 +233,7 @@
     const mine = seat(), kept = await S.get('since:' + mine) || { since: {}, epochs: {} };
     let r;
     do {
-      const full = D.DEPARTMENTS.filter(d => !(kept.since[d] > 0) || (kept.full || []).includes(d));      // loaded from the start, also when that takes several calls
+      const full = D.DATABASES.filter(d => !(kept.since[d] > 0) || (kept.full || []).includes(d));      // loaded from the start, also when that takes several calls
       r = await X.call('changes', { since: kept.since, epochs: kept.epochs, full: full, toolsRev: kept.toolsRev, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
       if (!X.me() || seat() !== mine) return;
       const boxes = await Promise.all(r.rows.map(async ([t, rec]) => [t, rec.recordId, await S.seal(rec)]));
@@ -241,6 +241,7 @@
       kept.full = r.more ? full.concat(r.reset) : [];
       kept.since = r.since; kept.epochs = r.epochs; kept.at = X.now();
       if (r.openTools) { kept.openTools = r.openTools; kept.toolsRev = r.toolsRev; }
+      kept.purchaseOpen = r.purchaseOpen === true;
       await S.tx(['records', 'kv'], 'readwrite', (recs, kv) => {
         old.forEach(t => recs.delete(IDBKeyRange.bound([mine, t], [mine, t, []])));
         boxes.forEach(([t, id, box]) => recs.put({ table: t, box: box }, [mine, t, id]));
@@ -250,7 +251,7 @@
       r.rows.forEach(([t, rec]) => put(t, rec));
     } while (r.more);
     lastSync = kept.at;
-    B.records.clashCount = r.clashes; B.records.openTools = kept.openTools || {};
+    B.records.clashCount = r.clashes; B.records.openTools = kept.openTools || {}; B.records.purchaseOpen = kept.purchaseOpen === true;
     X.setIdle(r.idleMinutes);
     changed();
   }
@@ -322,5 +323,5 @@
     return n;
   }
 
-  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, giveBack: giveBack, numbersLeft: numbersLeft, returnNumbers: returnNumbers, clashCount: 0, openTools: {} };
+  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, giveBack: giveBack, numbersLeft: numbersLeft, returnNumbers: returnNumbers, clashCount: 0, openTools: {}, purchaseOpen: false };
 })(self);

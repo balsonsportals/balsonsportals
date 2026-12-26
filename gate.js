@@ -12,9 +12,14 @@
   let memo = null; X.on('records', () => { memo = null; });
   function now() {
     if (memo) return memo;
-    const m = memo = { worker: by(live('Employees').filter(e => e.empId), 'empId'), con: by(live('Contractors'), 'contractorId'), orders: live('Work_Orders'), tools: live('Tools').filter(t => t.itemId && t.status === 'Active'), passes: live('Tool_Passes'), moves: live('Worker_Movements'), visitors: live('Visitors'), vehicles: live('Vehicles'), inward: live('Material_Inward'), outward: live('Material_Outward'), store: by(live('Gate_Acceptance'), 'gateRef') };
-    m.tool = by(m.tools, 'itemId'); m.challans = challans();
+    const m = memo = { worker: by(live('Employees').filter(e => e.empId), 'empId'), con: by(live('Contractors'), 'contractorId'), orders: live('Work_Orders'), tools: live('Tools').filter(t => t.itemId && t.status === 'Active'), passes: live('Tool_Passes'), moves: live('Worker_Movements'), visitors: live('Visitors'), vehicles: live('Vehicles'), inward: live('Material_Inward'), outward: live('Material_Outward'), store: by(live('Gate_Acceptance'), 'gateRef'), vendor: by(live('Vendors'), 'vendorId') };
+    m.tool = by(m.tools, 'itemId'); m.challans = challans(); m.buys = buys(m);
     return m;
+  }
+  /** Purchase orders that may still bring goods, with what is open on each line. The Gate gets no price. Work without a delivery is left out. */
+  function buys(m) {
+    const waiting = C.atGate(m.inward, m.store), lines = live('Purchase_Order_Lines');
+    return live('Purchase_Orders').filter(o => (o.status === 'Sent' || o.status === 'Part received') && !C.isWork(o)).map(o => { const own = lines.filter(l => l.orderId === o.orderId).sort((a, b) => a.line - b.line); return Object.assign({}, o, { name: (m.vendor[o.vendorId] || {}).name || o.vendorId, part: own.some(l => C.stillOpen(l, waiting[l.lineId]) < l.qty), open: own.map(l => Object.assign({}, l, { left: C.stillOpen(l, waiting[l.lineId]) })).filter(l => l.left > 0) }); }).filter(o => o.open.length).sort((a, b) => String(a.requiredBy || '9').localeCompare(String(b.requiredBy || '9')));
   }
   /** Challans with their lines. Material that came back and still waits to be sent is counted already, so that nothing is taken back twice. */
   function challans() {
@@ -61,10 +66,12 @@
   const noNumbers = async () => (await Promise.all(RESERVED.map(s => R.numbersLeft(s)))).some(l => !l.length);
   U.offlineNeeds.push(async () => isGate() && await noNumbers() ? 'The numbers for papers have not arrived yet.' : '');
   /** Says on the dashboard if this device can go offline now: a number of each kind, and the page files. */
+  let waits = false;
   async function readiness() {
     if (!$('h-offline') || !isGate()) return;
     const empty = await noNumbers(), files = await U.pageFiles(), box = $('h-offline');
     if (!box) return;
+    if (!files && !waits && 'serviceWorker' in navigator) { waits = true; navigator.serviceWorker.ready.then(readiness); }      // on a slow connection the files come after the numbers
     box.innerHTML = empty ? '<div class="bp-note warn">Not ready for work without internet yet. ' + (X.connected() && navigator.onLine !== false ? 'Stay connected for a minute, this device is still getting its numbers.' : 'This device has no numbers. A paper gets its number when the connection is back.') + '</div>'
       : !files ? '<div class="bp-note warn">You can enter without internet as long as this page stays open. The page files are not kept yet, so do not close it.</div>' : '<p class="bp-muted gt-ready">' + tag('ok', 'Ready for work without internet') + '</p>';
   }

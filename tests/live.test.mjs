@@ -53,7 +53,7 @@ test('R-CL-01 LIVE starts empty: no user, no record, no rate and no PIN, and the
 });
 test('R-CL-01 the daily check passes in a new LIVE after its first backup and finds a test record that came in', () => {
   const g = live(); let r = g.run('checkEverything()'); assert.match(r, /FAIL \| Backup/); assert.match(r, /RESULT: 1 LINE/);
-  g.run('dailyBackup()'); r = g.run('checkEverything()'); assert.match(r, /EVERY LINE PASSED/); assert.match(r, /PASS \| Seats \| 4 of 4 made\n/); assert.match(r, /PASS \| No sample or test record/);
+  g.run('dailyBackup()'); r = g.run('checkEverything()'); assert.match(r, /EVERY LINE PASSED/); assert.match(r, /PASS \| Seats \| 4 of 5 made\n/); assert.match(r, /PASS \| No sample or test record/);
   g.run("append_('Tools', [{ itemId: 'SAMPLE-001', recordId: 'sample-7', status: 'Active', qty: 1, name: 'x' }])"); assert.match(g.run('checkEverything()'), /FAIL \| No sample or test record \| found SAMPLE-001/);
 });
 test('R-CL-06 the daily check names what is wrong in the morning e-mail, with numbers of records and never a name', () => {

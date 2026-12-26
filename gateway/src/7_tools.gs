@@ -2,8 +2,8 @@
 // PART 7b. Tool Inventory & Procurement: what must be bought, and every movement of the stock
 // ===========================================================================
 /* Store works out and writes the requirement. Its status is moved by the server alone: Open, then Enquiry (a request to vendors was made),
- * Ordered (the quote was marked as ordered), Part received and Received (Store accepted the goods of a Gate entry). */
-const NEED_BY_SERVER = ['status', 'uom', 'needed', 'inStock', 'rfqId', 'quoteId', 'received', 'receivedAt'];
+ * Ordered (the order was sent. Before the Purchase seat is open: the quote was marked as ordered), Part received and Received (Store accepted the goods of a Gate entry). */
+const NEED_BY_SERVER = ['status', 'uom', 'needed', 'inStock', 'rfqId', 'quoteId', 'orderId', 'received', 'receivedAt'];
 
 /** These steps belong to the Store seat and to Admin. */
 function storeOrAdmin_(b, me) { return me.seat === 'store' || me.seat === 'admin' ? null : refused_(me, b.action, ACTIONS[b.action][2]); }
@@ -26,7 +26,7 @@ function needOk_(tool, d, x, own) {
 function checkRequirement_(c) {
   const r = c.rec;
   if (r && r.status === 'Received') refuse_(r.requirementId + ' is finished.');
-  if (c.operation === 'cancel') { if (r.received > 0) refuse_('A part of ' + r.requirementId + ' has arrived. Change the quantity to what has come instead.'); return; }
+  if (c.operation === 'cancel') { if (r.received > 0) refuse_('A part of ' + r.requirementId + ' has arrived. Change the quantity to what has come instead.'); const on = orderedOf_(r); if (on.qty) refuse_(r.requirementId + ' stands on order ' + on.orders.join(', ') + '. Ask Purchase to cancel the order first.'); return; }
   serverOnly_(c, NEED_BY_SERVER);
   fixed_(c, ['itemId', 'date']);
   const d = next_(c), x = needContext_(), tool = known_('Tools', d.itemId, 'Item');
@@ -39,6 +39,7 @@ function checkRequirement_(c) {
   if (c.data.qty === undefined && c.data.reason === undefined) return;
   if (r.status !== 'Open' && d.qty > r.qty) refuse_(r.requirementId + ' is already with the vendors. Make a new requirement for more.');
   if (d.qty < (r.received || 0)) refuse_('Already ' + r.received + ' have arrived.', 'BAD_INPUT');
+  const on = orderedOf_(r); if (d.qty < on.qty) refuse_(on.qty + ' ' + r.uom + ' stand on order ' + on.orders.join(', ') + '. Ask Purchase to change the order first.', 'BAD_INPUT');
   if (d.qty > r.qty || c.data.reason !== undefined) needOk_(tool, d, x, r); else { if (!(d.qty > 0)) refuse_('Enter how many to buy.', 'BAD_INPUT'); fullUnits_(tool, d.qty); }
   if (r.received > 0 && d.qty <= r.received) c.data.status = 'Received';
 }
@@ -80,10 +81,15 @@ function fillNeeded_(b, me) {
 }
 
 // ---- What moves a requirement on
+/* A requirement of Store is for an item of the stock. A request of the site is for goods or a service outside it. Orders treat both alike. */
+const NEEDS_IN = ['Purchase_Requirements', 'Site_Requests'];
+function needTable_(requirementId) { return /-SRQ-/.test(String(requirementId)) ? 'Site_Requests' : 'Purchase_Requirements'; }
 /** Changes several requirements because of this entry. A second try finds nothing left to change. */
 function moveNeeds_(c, fits, data) {
-  const list = rows_('Purchase_Requirements').filter(fits).map(function (r) { return { rec: r, data: data(r) }; });
-  storeMany_('Purchase_Requirements', list, c.code, c.me, 'Because of ' + c.key).forEach(function (r) { c.also.push({ table: 'Purchase_Requirements', recordId: r.recordId, from: r.version - 1, version: r.version, record: r }); });
+  NEEDS_IN.forEach(function (t) {
+    const list = rows_(t).filter(fits).map(function (r) { return { rec: r, data: data(r) }; });
+    storeMany_(t, list, c.code, c.me, 'Because of ' + c.key).forEach(function (r) { c.also.push({ table: t, recordId: r.recordId, from: r.version - 1, version: r.version, record: r }); });
+  });
 }
 function rfqWith_(itemId) { const r = rows_('Rfqs').filter(function (x) { return x.status === 'Sent' && x.lines.some(function (l) { return l[0] === itemId; }); }); return r.length ? r[r.length - 1].rfqId : ''; }
 function afterRfq_(c) {
@@ -92,22 +98,22 @@ function afterRfq_(c) {
   if (c.operation === 'cancel') moveNeeds_(c, function (r) { return r.status === 'Enquiry' && r.rfqId === id; }, function (r) { const other = rfqWith_(r.itemId); return { status: other ? 'Enquiry' : 'Open', rfqId: other }; });
 }
 function afterQuote_(c) {
-  const q = c.rec; if (c.data.status === undefined && c.operation !== 'cancel') return;
+  const q = c.rec; if ((c.data.status === undefined && c.operation !== 'cancel') || purchaseOpen_()) return;      // with the Purchase Portal the order moves the requirement
   if (q.status === 'Ordered') moveNeeds_(c, function (r) { return r.itemId === q.itemId && (r.status === 'Open' || r.status === 'Enquiry'); }, function () { return { status: 'Ordered', quoteId: q.quoteId }; });
   else moveNeeds_(c, function (r) { return r.quoteId === q.quoteId && r.status === 'Ordered'; }, function (r) { return { status: r.rfqId ? 'Enquiry' : 'Open', quoteId: '' }; });
 }
-/** The requirement that goods of this item belong to: an ordered one first, then the oldest. */
-function requirementFor_(itemId) {
+/** The requirement that goods of this item belong to: an ordered one first, then the oldest. loose: goods without an order leave alone what stands on an order. */
+function requirementFor_(itemId, loose) {
   const rank = function (r) { return ['Part received', 'Ordered', 'Enquiry', 'Open'].indexOf(r.status); };
-  const l = live_('Purchase_Requirements', 'itemId', itemId).filter(K.toCome).sort(function (a, b) { return rank(a) - rank(b) || (a.requirementId < b.requirementId ? -1 : 1); });
+  const l = live_(C.isOther(itemId) ? 'Site_Requests' : 'Purchase_Requirements', 'itemId', itemId).filter(function (r) { return K.toCome(r) && !(loose && r.orderId); }).sort(function (a, b) { return rank(a) - rank(b) || (a.requirementId < b.requirementId ? -1 : 1); });
   return l.length ? l[0].requirementId : '';
 }
 function receive_(c, sign) {
-  const p = c.rec.requirementId ? findRow_('Purchase_Requirements', 'requirementId', c.rec.requirementId) : null;
-  if (p) effect_(c, 1, 'Purchase_Requirements', p.recordId, function (r) {
+  const t = needTable_(c.rec.requirementId), p = c.rec.requirementId ? findRow_(t, 'requirementId', c.rec.requirementId) : null;
+  if (p) effect_(c, 1, t, p.recordId, function (r) {
     if (r.status === 'Cancelled') return {};
     const n = Math.max(0, round_((r.received || 0) + sign * c.rec.qty));
-    return { received: n, receivedAt: n ? now_() : '', status: n >= r.qty ? 'Received' : n ? 'Part received' : r.quoteId ? 'Ordered' : r.rfqId ? 'Enquiry' : 'Open' };
+    return { received: n, receivedAt: n ? now_() : '', status: n >= r.qty ? 'Received' : n ? 'Part received' : r.orderId || r.quoteId ? 'Ordered' : r.rfqId ? 'Enquiry' : 'Open' };
   });
 }
 /** The lines of the log for one table in the days that fit, each with some fields of the record it belongs to: [{ row, of }]. */
@@ -121,13 +127,14 @@ function changesOf_(table, fields, fits) {
 // ---- Reports that need more than a device holds
 /** b.what: moves (every change of a quantity, from the history that nobody can edit), transfers (a tool on loan that went to another site or work bay, from the same history) or receipts (goods that Store accepted at the Gate). b.from and b.to: days in India. */
 function toolMoves_(b, me) {
-  const no = storeOrAdmin_(b, me); if (no) return no;
+  /* Purchase sees what Store accepted, and nothing else of the stock movements. */
+  const no = me.seat === 'purchase' && b.what === 'receipts' ? null : storeOrAdmin_(b, me); if (no) return no;
   const MOST = 2000, from = date_(b.from, 'The first day'), to = date_(b.to, 'The last day'), day = function (t) { return new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10); }, fits = function (t) { const d = t ? day(t) : ''; return d >= from && d <= to; };
   if (to < from) throw fail_('BAD_INPUT', 'The last day cannot be before the first day.');
   let list = [];
   if (b.what === 'receipts') {
     const gate = {}; rows_('Material_Inward').forEach(function (m) { gate[m.ref] = m; });
-    list = rowsWhere_('Gate_Acceptance', 'createdAt', fits).filter(function (a) { return /^IN-/.test(a.gateRef) && (a.status === 'Accepted' || a.status === 'Corrected'); }).map(function (a) { const g = gate[a.gateRef] || {}; return { time: a.createdAt, acceptanceId: a.acceptanceId, gateRef: a.gateRef, date: g.date || '', itemId: a.itemId, qty: a.qty, status: a.status, requirementId: a.requirementId, challan: g.challan || '', reason: a.reason, operator: a.operator }; });
+    list = rowsWhere_('Gate_Acceptance', 'createdAt', fits).filter(function (a) { return /^IN-/.test(a.gateRef) && (a.status === 'Accepted' || a.status === 'Corrected'); }).map(function (a) { const g = gate[a.gateRef] || {}; return { time: a.createdAt, acceptanceId: a.acceptanceId, gateRef: a.gateRef, date: g.date || '', itemId: a.itemId, qty: a.qty, status: a.status, requirementId: a.requirementId, orderLineId: a.orderLineId, challan: g.challan || '', reason: a.reason, operator: a.operator }; });
   } else if (b.what === 'transfers') {
     const has = function (v) { return v === undefined || v === null ? '' : v; };
     changesOf_('Loans', ['loanId', 'itemId', 'empId'], fits).forEach(function (x) {

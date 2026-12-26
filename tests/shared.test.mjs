@@ -42,9 +42,9 @@ test('R-SH-07 field checks', () => {
 test('R-SH-08 every BALSONS code is recognised, the older labels too, and a name never becomes a material', () => {
   const cases = [['BALSONS:W:BHLS-OR-M-001', 'worker', 'BHLS-OR-M-001'], ['BHLS-OR-C-012', 'worker', 'BHLS-OR-C-012'], ['BALSONS JTRWF\nID: BHLS-OR-D-002\nName: Test', 'worker', 'BHLS-OR-D-002'], ['https://x/hr.html?mode=verify&id=BHLS-OR-M-001', 'worker', 'BHLS-OR-M-001'], ['{"empId":"BHLS-OR-M-003","name":"Test"}', 'worker', 'BHLS-OR-M-003'],
     ['BALSONS|HF-010|Allen key', 'tool', 'HF-010'], ['STORE:HF-079', 'tool', 'HF-079'], ['hf-010', 'tool', 'HF-010'], ['BALSONS JTRWF ASSET\nRef: IN-0004\nItem: Steel plate', 'material', 'IN-0004'], ['OUT-0012', 'material', 'OUT-0012'],
-    ['BHLS-CHL-26-27-0001', 'challan', 'BHLS-CHL-26-27-0001'], ['BHLS-GP-26-27-0009', 'pass', 'BHLS-GP-26-27-0009'], ['https://example.com', '', 'https://example.com'], ['Test Person', '', 'Test Person'], ['', '', '']];
+    ['BHLS-CHL-26-27-0001', 'challan', 'BHLS-CHL-26-27-0001'], ['BHLS-GP-26-27-0009', 'pass', 'BHLS-GP-26-27-0009'], ['Order BHLS-PO-26-27-0003', 'order', 'BHLS-PO-26-27-0003'], ['https://example.com', '', 'https://example.com'], ['Test Person', '', 'Test Person'], ['', '', '']];
   for (const [raw, type, id] of cases) { const r = QR.read(raw); assert.deepEqual([r.type, r.id], [type, id], raw); }
-  for (const t of ['worker', 'tool', 'material', 'challan', 'pass']) assert.deepEqual([QR.read(QR.text(t, 'ab-1')).type, QR.read(QR.text(t, 'ab-1')).id], [t, 'AB-1']);
+  for (const t of ['worker', 'tool', 'material', 'challan', 'pass', 'order']) assert.deepEqual([QR.read(QR.text(t, 'ab-1')).type, QR.read(QR.text(t, 'ab-1')).id], [t, 'AB-1']);
 });
 test('R-HO-02, R-HO-03 the release checks stop a deliberate fault of every kind', () => {
   const n = (...p) => p.join('');                                   // the samples are put together here, so that this file passes the scan
@@ -58,8 +58,8 @@ test('R-HO-02, R-HO-03 the release checks stop a deliberate fault of every kind'
 });
 test('R-OF-02 The repository itself passes every release check', () => { assert.deepEqual(runAll(), []); });
 test('R-AC-03 the gateway file holds no PIN, ID or key', () => {
-  const parts = buildGateway('LIVE', 'owner@example.com'); assert.deepEqual(parts.map(p => p.name), ['Code', 'Part2', 'Part3', 'Part4']);
-  parts.forEach((p, i) => { assert.deepEqual(scanText('gateway.gs', p.text), []); assert.ok(p.text.length <= 95000, 'a phone can copy it in one go'); assert.ok(p.text.endsWith(`// END OF PART ${i + 1} OF 4\n`)); });
+  const parts = buildGateway('LIVE', 'owner@example.com'); assert.deepEqual(parts.map(p => p.name), ['Code', 'Part2', 'Part3', 'Part4', 'Part5', 'Part6']);
+  parts.forEach((p, i) => { assert.deepEqual(scanText('gateway.gs', p.text), []); assert.ok(p.text.length <= 95000, 'a phone can copy it in one go'); assert.ok(p.text.endsWith(`// END OF PART ${i + 1} OF 6\n`)); });
 });
 test('The feature check stops a release when a number has no test, does not exist, or no longer waits for a person', () => {
   const files = testFiles(); assert.deepEqual(problems(files), []); const one = Object.fromEntries(Object.entries(files).map(([f, t]) => [f, t.replaceAll('GT-15', 'the list')])); assert.deepEqual(problems(one), ['GT-15 has no test']);

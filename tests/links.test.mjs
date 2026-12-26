@@ -12,7 +12,7 @@ const row = (g, table, key, value) => g.table(table).find(r => r[key] === value)
 const change = (g, seat, table, rec, data, more = {}) => g.as(seat, 'save', { entries: [entry(table, 'update', data, { recordId: rec.recordId, base: rec.version, ...more })] }).results[0];
 /** Everything that a seat receives on a new device, as { table: [records] }. */
 function receive(g, seat, state = {}) {
-  const out = {}; let since = state.since || {}, epochs = state.epochs || {}, full = state.since ? [] : D.DEPARTMENTS, r;
+  const out = {}; let since = state.since || {}, epochs = state.epochs || {}, full = state.since ? [] : D.DATABASES, r;
   do { r = g.as(seat, 'changes', { since, epochs, full }); assert.ok(r.ok, r.error); since = r.since; epochs = r.epochs; r.rows.forEach(([t, x]) => { (out[t] ||= []).push(x); }); } while (r.more);
   return Object.defineProperties(out, { state: { value: { since, epochs } }, last: { value: r } });
 }
@@ -28,7 +28,7 @@ test('R-LK-01, R-GT-07 every link carries exactly the agreed fields, and no othe
   const all = t => D.TABLES[t].fields.filter(f => !f.secret).map(f => f.name), LINKS = {
     gate: { Employees: ['empId', 'name', 'dept', 'status', 'contractorId'], Contractors: ['contractorId', 'agency', 'headcountLimit', 'status', 'licenceExpiry', 'insuranceExpiry'], Work_Orders: ['workOrderId', 'contractorId', 'number', 'start', 'end', 'status'],
       Tools: ['itemId', 'name', 'category', 'uom', 'qty', 'status'], Tool_Passes: ['passId', 'itemId', 'qty', 'issuedTo', 'status', 'challanNo', 'returned', 'due', 'purpose'], Loans: ['loanId', 'itemId', 'qty', 'empId', 'site', 'due', 'status', 'back'], Gate_Acceptance: ['gateRef', 'status'] },
-    store: { Employees: ['empId', 'name', 'dept', 'status'], Material_Inward: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan'], Material_Outward: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan', 'passId'], Challans: ['ref', 'status', 'passId'] },
+    store: { Employees: ['empId', 'name', 'dept', 'status'], Material_Inward: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan', 'orderId', 'orderLineId', 'noOrder'], Material_Outward: ['ref', 'date', 'itemCode', 'description', 'qty', 'unit', 'status', 'challan', 'passId'], Challans: ['ref', 'status', 'passId'] },
     hr: { Rate_Table: all('Rate_Table'), Worker_Movements: ['movementId', 'empId', 'timeIn', 'timeOut', 'status'], Agency_Drafts: all('Agency_Drafts') }
   };
   for (const [seat, links] of Object.entries(LINKS)) {
@@ -62,10 +62,10 @@ const IN = { expired: [-40, -1], 7: [0, 7], 15: [8, 15], 30: [16, 30] };
 const count = (list, by) => list.reduce((o, x) => { const k = by(x); o[k] = (o[k] || 0) + 1; return o; }, {});
 
 test('R-AD-02, SHR-13 every known date appears once, in the right group: radar, e-mail and HR agree', () => {
-  const g = readyGoogle(); g.run("rows_('Employees'); PROPS_ = null"); const before = C.watchList(t => receive(g, 'admin')[t] || []).length; assert.equal(before, 4, 'the samples: one certificate, one licence, one work order, one tool');
+  const g = readyGoogle({ purchase: true }); g.run("rows_('Employees'); PROPS_ = null"); const before = C.watchList(t => receive(g, 'admin')[t] || []).length; assert.equal(before, 4, 'the samples: one certificate, one licence, one work order, one tool');
   knownDates(g);
   const admin = receive(g, 'admin'), list = C.watchList(t => admin[t] || []), mine = list.filter(x => !String(x.rec.recordId).startsWith('sample-'));
-  assert.equal(C.WATCHED_KINDS.length, 14); assert.equal(mine.length, 14 * 8); assert.equal(list.length, mine.length + before); assert.deepEqual(count(mine, x => x.kind), Object.fromEntries(C.WATCHED_KINDS.map(k => [k, 8])));
+  assert.equal(C.WATCHED_KINDS.length, 16); assert.equal(mine.length, 16 * 8); assert.equal(list.length, mine.length + before); assert.deepEqual(count(mine, x => x.kind), Object.fromEntries(C.WATCHED_KINDS.map(k => [k, 8])));
   for (const [key, , from, to] of C.DATE_GROUPS) { const part = mine.filter(x => x.days >= from && x.days <= to); assert.deepEqual([...new Set(part.map(x => x.days))].sort((a, b) => a - b), IN[key]); assert.deepEqual(count(part, x => x.kind), Object.fromEntries(C.WATCHED_KINDS.map(k => [k, 2])), key); }
   assert.ok(mine.every(x => x.date === day(x.days))); assert.deepEqual(list.map(x => x.days), list.map(x => x.days).sort((a, b) => a - b), 'the most urgent first');
   // the morning e-mail, group by group
