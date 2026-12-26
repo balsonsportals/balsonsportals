@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { readyGoogle, code } from './google-emulator.mjs';
 import { HOME } from '../tools/assemble.mjs';
-import { photoList } from '../tools/photos.mjs';
+import { photoList, PAGE } from '../tools/photos.mjs';
 import * as W from './browser.mjs';
 
 let site, browser;
@@ -65,7 +65,7 @@ test('ST-05, ST-06 search, filters, saved filters, categories, cards and table',
 test('every published picture of a tool is used, small, square, free to use and named with its maker', () => {
   const root = {}; new Function('self', readFileSync(join(HOME, 'photos/photos.js'), 'utf8'))(root); const { kinds, items } = root.BALSONS_PHOTOS, dir = readdirSync(join(HOME, 'photos')).filter(f => f !== 'photos.js').sort();
   assert.deepEqual(dir, Object.keys(kinds).map(k => k + '.webp').sort()); assert.deepEqual(Object.keys(kinds).filter(k => !Object.values(items).includes(k)), []); assert.deepEqual(Object.values(items).filter(k => !kinds[k]), []);
-  for (const [k, x] of Object.entries(kinds)) { const b = readFileSync(join(HOME, 'photos', k + '.webp')); assert.ok(b.length < 40000, k + ' is small'); assert.equal(b.toString('latin1', 8, 15), 'WEBPVP8', k); assert.equal(x.length, 4); assert.ok(x.every(Boolean), k); assert.match(x[2], /^(CC0|CC BY(-SA)? \d\.\d( de)?|Public domain)$/); assert.match(x[3], /^https:\/\/commons\.wikimedia\.org\//); }
+  for (const [k, x] of Object.entries(kinds)) { const b = readFileSync(join(HOME, 'photos', k + '.webp')); assert.ok(b.length < 40000, k + ' is small'); assert.equal(b.toString('latin1', 8, 15), 'WEBPVP8', k); assert.equal(x.length, 4); assert.ok(x.every(Boolean), k); assert.match(x[2], /^(CC0|CC BY(-SA)? \d\.\d( de)?|Public domain)$/); assert.match(x[3], PAGE); }
   for (const m of Object.keys(items)) assert.match(m, /^n[0-9a-z]{6,12}$/, 'only marks, no names');
   const { mark } = createRequire(import.meta.url)('../store-photos.js'); assert.equal(mark('  Test  WRENCH '), mark('test wrench')); assert.notEqual(mark('Test wrench'), mark('Test wrench 2'));
   const one = { title: 'Test', by: 'Nobody', licence: 'CC0', page: 'https://commons.wikimedia.org/wiki/File:Test.jpg' }, list = (x, more) => () => photoList({ kinds: { a: { ...one, ...x } }, items: { Test: 'a', ...more } }, k => k === 'a');
