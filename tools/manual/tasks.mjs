@@ -11,20 +11,22 @@ const quote = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The hands and the eyes of a person with the manual. */
 export function person(p, g, seat) {
   const top = async () => { const w = p.locator('.bp-win:visible'); return await w.count() ? w.last() : p.locator('body'); };
-  const first = async list => { const end = Date.now() + 15000; for (;;) { for (const l of list) for (const x of await l.all()) if (await x.isVisible() && await x.isEnabled()) return x; if (Date.now() > end) return null; await p.waitForTimeout(60); } };
+  const first = async list => { const end = Date.now() + 15000; for (;;) { for (const l of typeof list === 'function' ? await list() : list) for (const x of await l.all()) if (await x.isVisible() && await x.isEnabled()) return x; if (Date.now() > end) return null; await p.waitForTimeout(60); } };
   const me = {
     g, p,
     /** Presses what carries this name: the whole name first, then a name that begins with it. near: only in the line or on the card with this text. */
     press: async (name, near) => {
-      const all = await top(), named = p.getByRole('button', { name: new RegExp('^\\s*' + quote(name)) }), box = near ? all.locator('tr, li, article, section, .bp-card').filter({ hasText: near }).filter({ has: named }).last() : all;
-      const x = await first([box.getByRole('tab', { name: new RegExp('^\\s*' + quote(name) + '\\s*\\d*$') }), box.locator('#main, main').getByRole('button', { name: new RegExp('^\\s*' + quote(name) + '\\s*\\d*$') }), box.getByRole('button', { name, exact: true }), box.getByRole('tab', { name, exact: true }), box.getByRole('link', { name, exact: true }), box.getByRole('button', { name: new RegExp('^\\s*' + quote(name)) }), box.locator('summary, [role=button], td').filter({ hasText: new RegExp('^\\s*' + quote(name)) })]);
+      const x = await first(async () => {      // looked up again each time, because a window that saves closes by itself
+        const all = await top(), named = p.getByRole('button', { name: new RegExp('^\\s*' + quote(name)) }), box = near ? all.locator('tr, li, article, section, .bp-card').filter({ hasText: near }).filter({ has: named }).last() : all;
+        return [box.getByRole('tab', { name: new RegExp('^\\s*' + quote(name) + '\\s*\\d*$') }), box.locator('#main, main').getByRole('button', { name: new RegExp('^\\s*' + quote(name) + '\\s*\\d*$') }), box.getByRole('button', { name, exact: true }), box.getByRole('tab', { name, exact: true }), box.getByRole('link', { name, exact: true }), box.getByRole('button', { name: new RegExp('^\\s*' + quote(name)) }), box.locator('summary, [role=button], td').filter({ hasText: new RegExp('^\\s*' + quote(name)) })];
+      });
       if (!x) throw new Error('there is nothing to press with the name "' + name + '"' + (near ? ' beside "' + near + '"' : ''));
       await x.click(); await p.waitForTimeout(120);
     },
     dots: near => me.press('More steps', near),
     /** Fills in the field with this name. A choice is made by its words. */
     fill: async (name, value) => {
-      const box = await top(), x = await first([new RegExp('^\\s*' + quote(name) + '\\s*\\*?\\s*$'), new RegExp('^\\s*' + quote(name))].map(r => box.locator('.bp-field').filter({ has: p.locator('label', { hasText: r }) }).locator('input:not([type=checkbox]), select, textarea')));
+      const x = await first(async () => { const box = await top(); return [new RegExp('^\\s*' + quote(name) + '\\s*\\*?\\s*$'), new RegExp('^\\s*' + quote(name))].map(r => box.locator('.bp-field').filter({ has: p.locator('label', { hasText: r }) }).locator('input:not([type=checkbox]), select, textarea')); });
       if (!x) throw new Error('there is no field with the name "' + name + '"');
       if (Array.isArray(value)) await x.setInputFiles(value[0]); else if (await x.evaluate(e => e.tagName) === 'SELECT') await x.selectOption(value instanceof RegExp ? await x.evaluate((e, r) => Array.from(e.options).find(o => new RegExp(r).test(o.text)).value, value.source) : { label: value }); else { await x.fill(String(value)); await x.press('Tab'); }
       await p.waitForTimeout(60);
