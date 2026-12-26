@@ -9,6 +9,13 @@
   /** The vendor record of a rate. Older rates hold only a name. */
   const vendorOf = v => T.vendor(v.vendorId) || now().vendors.find(x => same(x.name, v.name)), keyOf = v => { const r = vendorOf(v); return r && r.vendorId || 'name:' + String(v.name).trim().toLowerCase(); };
   const rateOf = (t, key) => rates(t).find(v => v.rate !== '' && keyOf(v) === key), lowest = t => rates(t).filter(v => v.rate > 0).reduce((m, v) => !m || v.rate < m.rate ? v : m, null);
+  /** The last rate of a vendor for each item, also from a quote that has become an order: [{ item fields, _rate, _low }]. */
+  function lastRates(vendorId) {
+    const seen = {}; root.BALSONS.records.list('Quotes').filter(q => q.status !== 'Cancelled' && T.item(q.itemId)).sort((a, b) => String(b.quoteId || 'z').localeCompare(String(a.quoteId || 'z'))).forEach(q => {
+      const all = (q.vendorRates || []).filter(v => v.rate > 0), mine = all.find(v => keyOf(v) === vendorId);
+      if (mine && !seen[q.itemId]) seen[q.itemId] = Object.assign({}, T.item(q.itemId), { _rate: mine, _low: Math.min(...all.map(v => v.rate)) });
+    }); return Object.values(seen).sort((a, b) => a.itemId < b.itemId ? -1 : 1);
+  }
   const saveQuote = (t, data) => { const q = quoteOf(t); return q ? ['Quotes', 'update', data, { recordId: q.recordId }] : ['Quotes', 'create', Object.assign({ itemId: t.itemId, gst: K.GST }, data)]; };
   /** The three places of a quote with the rate of this vendor in them. An empty rate takes the vendor out. */
   function withRate(t, v, rate, date) {
@@ -37,7 +44,11 @@
   function sendRfq(r) {
     T.message('Send the enquiry to ' + (r.vendor || 'a vendor'), T.vendor(r.vendorId) || { name: r.vendor }, 'Request for quotation ' + (r.rfqId || ''), 'Dear ' + ((T.vendor(r.vendorId) || {}).contact || 'Sir or Madam') + ',\n\nplease send us your best rates with GST, delivery time and validity for our request ' + (r.rfqId || '') + ':\n\n' + r.lines.map((x, i) => (i + 1) + '. ' + [T.itemName(x[0]), Q.forVendor((T.item(x[0]) || {}).spec)].filter(Boolean).join(', ') + ': ' + (x[1] === C.TBD ? 'quantity to be confirmed' : num(x[1]) + ' ' + x[2])).join('\n') + (r.note ? '\n\n' + r.note : '') + T.signed(), r.rfqId);
   }
-  const answered = r => { const key = r.vendorId || 'name:' + String(r.vendor || '').trim().toLowerCase(); return r.vendor ? r.lines.filter(x => T.item(x[0]) && rateOf(T.item(x[0]), key)).length : null; };
+  /** How many items of an enquiry have a rate of its vendor. A quote that has become an order still counts, when its rate is not older than the enquiry. */
+  const answered = r => {
+    const key = r.vendorId || 'name:' + String(r.vendor || '').trim().toLowerCase(), closed = id => root.BALSONS.records.list('Quotes').some(q => q.itemId === id && q.status === 'Ordered' && (q.vendorRates || []).some(v => v.rate > 0 && v.date >= r.date && keyOf(v) === key));
+    return r.vendor ? r.lines.filter(x => T.item(x[0]) && (rateOf(T.item(x[0]), key) || closed(x[0]))).length : null;
+  };
   S.add('rfqs', 'Enquiries', {
     open: el => { el.innerHTML = card('Requests for quotation', '<p class="bp-muted">The copy for a vendor holds no rate. The copy for us holds the lowest rates of that day.</p>' + S.search('rq-find', 'Search number, vendor or item') + '<div class="bp-row">' + button('rq-make', 'New enquiry', '') + button('rq-csv', 'Export CSV') + '</div><div id="rq-list"></div>', '', 'rfqs'); S.redraw('rq-find'); $('rq-make').onclick = chooseItems; $('rq-csv').onclick = () => W.csv('Enquiries', [['Enquiry', r => r.rfqId], ['Date', r => r.date], ['Vendor', r => r.vendor || 'Several vendors'], ['Items', r => r.lines.length], ['Item codes', r => r.lines.map(x => x[0]).join(' ')], ['Note', r => r.note]], rfqRows()); },
     draw: () => W.grid($('rq-list'), { table: 'Rfqs', rows: rfqRows(), page: 25, empty: 'No enquiry was made yet. Start from the requirements.', cols: [{ name: 'rfqId', label: 'Enquiry', html: r => '<span class="bp-num">' + esc(r.rfqId || 'No number yet') + '</span><br><span class="bp-muted">' + esc(P.dmy(r.date)) + '</span>' }, { name: 'vendor', html: r => r.vendorId ? T.vendorCell(r.vendorId) : esc(r.vendor || 'Several vendors') }, { name: 'lines', label: 'Items', html: r => '<b>' + num(r.lines.length) + '</b> ' + esc(r.lines.slice(0, 2).map(x => T.itemName(x[0])).join(', ') + (r.lines.length > 2 ? ' and more' : '')) + (r.note ? '<br><span class="bp-muted">' + esc(r.note) + '</span>' : '') }, { name: 'came', label: 'Rates typed in', html: r => { const n = answered(r); return n === null ? '' : tag(n >= r.lines.length ? 'ok' : n ? 'run' : 'warn', n + ' of ' + r.lines.length); } }],
@@ -132,5 +143,5 @@
     const list = rates(t).filter(v => v.rate !== ''); if (!list.length) { U.toast('This item has no rate yet.'); return; }
     U.openWindow('Take a rate out of ' + t.itemId, '<p>The rate leaves the comparison. It stays in the history.</p><ul class="bp-list">' + list.map((v, i) => '<li class="bp-row"><span style="flex:1"><b>' + esc(v.name) + '</b><br>' + rupees(v.rate) + '</span><button type="button" class="bp-btn danger" data-n="' + i + '">Take out</button></li>').join('') + '</ul>', box => box.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => S.busy(b, async () => { const a = await W.send([saveQuote(t, { vendorRates: withRate(t, list[b.dataset.n], '') })]); U.closeWindow(true); return U.outcome(a[0], 'The quote'); }); }));
   }
-  Object.assign(T, { request: request, quoteOf: quoteOf, rates: rates, rateOf: rateOf, lowestRate: lowest, gstOf: gstOf });
+  Object.assign(T, { request: request, quoteOf: quoteOf, rates: rates, rateOf: rateOf, lastRates: lastRates, gstOf: gstOf });
 })(self);
