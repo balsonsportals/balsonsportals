@@ -5,7 +5,7 @@ import * as W from '../../tests/browser.mjs';
 import { site, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE } from './data.mjs';
 import { TASKS } from './tasklist.mjs';
 
-const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html' }, NAME = { admin: 'Site Admin', hr: 'Meena Example', gate: 'Bikash Example', store: 'Kavita Example' };
+const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' }, NAME = { admin: 'Site Admin', hr: 'Meena Example', gate: 'Bikash Example', store: 'Kavita Example', purchase: 'Rohit Example' };
 const quote = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The hands and the eyes of a person with the manual. */

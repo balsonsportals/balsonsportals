@@ -3,6 +3,7 @@
 import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { readyGoogle, code } from '../../tests/google-emulator.mjs';
+import { gstin } from '../../tests/purchase-data.mjs';
 
 const Y = createRequire(import.meta.url)('../../shared/payroll.js');
 export const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(h < 24 ? Math.max(Date.now() - h * 3600000, Date.parse(day(0) + 'T00:00:01+05:30')) : Date.now() - h * 3600000).toISOString();
@@ -44,7 +45,8 @@ const HARD = 'Hardware & Fasteners', LIFT = 'Lifting & Rigging Equipment';
 const CATALOGUE = {
   tools: [item('HF-001', HARD, 'Ring spanner 24 mm', 10, { minPar: 4, bin: 'A-1' }), item('HF-002', HARD, 'Torque wrench', 4, { minPar: 2, bin: 'A-2' }), item('HF-003', HARD, 'Bolt cutter', 2, { bin: 'A-3' }), item('HF-004', HARD, 'Feeler gauge set', 3, { bin: 'A-3' }), item('HF-010', HARD, 'Allen key set, long', null, { uom: 'SET', bin: 'A-4' }), item('HF-079', HARD, 'Allen key set, ball end', null, { uom: 'SET', bin: 'A-5' }),
     item('LR-001', LIFT, 'Bow shackle 12 t', 8, { certReq: true, certNo: 'TPI-1041', certDueDate: day(200), bin: 'B-1' }), item('LR-002', LIFT, 'Webbing sling 5 t', 5, { certReq: true, certNo: 'TPI-0977', certDueDate: day(-2), bin: 'B-2' }), item('LR-003', LIFT, 'Chain block 3 t', 2, { certReq: true, certNo: 'TPI-1003', certDueDate: day(10), bin: 'B-3' }),
-    item('PT-001', 'Power Tools & Equipment', 'Air compressor', 1, { buyRent: 'Evaluate Rent', bin: 'C-1' }), item('PT-002', 'Power Tools & Equipment', 'Angle grinder 5 in', 6, { minPar: 2, bin: 'C-2' }), item('CH-001', 'Consumables & Chemicals', 'Lithium grease', 2.5, { uom: 'KG', minPar: 10, bin: 'D-1' }), item('CC-001', 'Cables & Connectivity', 'Welding cable', 0, { uom: 'MTR', minPar: 50, bin: 'D-4' })],
+    item('PT-001', 'Power Tools & Equipment', 'Air compressor', 1, { buyRent: 'Evaluate Rent', bin: 'C-1' }), item('PT-002', 'Power Tools & Equipment', 'Angle grinder 5 in', 6, { minPar: 2, bin: 'C-2' }), item('CH-001', 'Consumables & Chemicals', 'Lithium grease', 2.5, { uom: 'KG', minPar: 10, bin: 'D-1' }), item('CC-001', 'Cables & Connectivity', 'Welding cable', 0, { uom: 'MTR', minPar: 50, bin: 'D-4' }),
+    item('LR-004', LIFT, 'Wire rope sling 10 t', 2, { bin: 'B-4' }), item('HF-005', HARD, 'Impact socket set', 0, { uom: 'SET', bin: 'A-6' })],
   hseGaps: [{ area: 'PPE', item: 'Welding helmet', spec: 'Auto dark', uom: 'EA', trigger: 'Welding', priority: 'High' }]
 };
 const month = (id, off = []) => Y.dates(MONTH + '-01', Y.monthEnd(MONTH)).map((date, i) => ({ empId: id, date, mark: off.includes(i) ? 'A' : Y.isSunday(date) ? 'WO' : 'P' }));
@@ -68,16 +70,40 @@ function contract(g) {
   const now = day(0).slice(0, 7) + '-01'; if (day(-6) > now) { bill(now, day(-6), false); close(day(-5), day(-2)); } else if (day(-1) > now) bill(now, now, false);
 }
 
+/* The three vendors of the site. */
+const VENDORS = [{ name: 'Sample Traders', contact: 'Kiran Example', gstin: gstin('21'), goods: 'Cables, welding, consumables' }, { name: 'Sample Tools Centre', contact: 'Leela Example', gstin: gstin('27'), size: 'Small', goods: 'Hand tools, power tools' }, { name: 'Sample Rigging Supplies', contact: 'Vikram Example', goods: 'Lifting tackle, load tests' }];
+/** The buying of the site, one order at each step. It answers the number of each order by its state. */
+function buying(g) {
+  const buy = (...l) => save(g, 'purchase', ...l), on = n => { g.clock = n * 86400000; for (const s of ['admin', 'purchase', 'gate', 'store']) fine(g.signIn(s)); }, of = (t, k, v) => row(g, t, k, v), ids = VENDORS.map(v => buy(['Vendors', { phone: MOBILE, email: 'office@example.com', address: 'Sample Market 4', ...v }])[0].key);
+  const quote = (itemId, ...rates) => buy(['Quotes', { itemId, vendorRates: rates.map((rate, i) => rate ? { name: VENDORS[i].name, vendorId: ids[i], rate, date: day(-1) } : { name: '', rate: '', date: '' }) }]);
+  const step = (id, name, more) => { const o = of('Purchase_Orders', 'orderId', id); ask(g, 'purchase', 'orderStep', { step: name, recordId: o.recordId, version: o.version, ...more }); };
+  const order = (vendor, itemId, qty, rate, how, more = {}, line = {}) => {
+    const c = code(), id = buy(['Purchase_Orders', { date: day(g.clock / 86400000), kind: 'Goods', vendorId: ids[vendor], requiredBy: day(9), ...more }, null, c], ['Purchase_Order_Lines', { orderId: '@' + c, itemId, qty, rate, gst: 18, ...line }])[0].key;
+    if (how !== 'draft') step(id, 'submit'); if (how === 'approved' || how === 'sent') { const o = of('Purchase_Orders', 'orderId', id); ask(g, 'admin', 'decide', { table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: 'approve' }); } if (how === 'sent') step(id, 'sent', { how: 'WhatsApp' });
+    return id;
+  };
+  const line = id => of('Purchase_Order_Lines', 'orderId', id), come = (id, qty, party, data) => { const ref = save(g, 'gate', ['Material_Inward', { date: day(g.clock / 86400000), party, vehicle: CAR, category: 'Tools', orderLineId: line(id).lineId, qty }])[0].key; if (data) save(g, 'store', ['Gate_Acceptance', { gateRef: ref, ...data }]); };
+  const bill = (id, billNo, qty, ago) => buy(['Vendor_Bills', { orderId: id, billNo, billDate: day(ago), lines: [[line(id).lineId, qty, line(id).rate, 18]] }])[0].key;
+  const near = { quoteReason: 'Only these dealers are near the site' }, o = {};
+  on(-20); o.paid = order(1, 'HF-005', 3, 18200, 'sent', { requiredBy: day(-10), ...near }); on(-12); come(o.paid, 3, 'Sample Tools Centre', {});
+  o.late = order(2, 'LR-004', 6, 3400, 'sent', { requiredBy: day(-3), ...near }); on(-5); o.short = order(1, 'PT-002', 5, 2950, 'sent', { requiredBy: day(-1), ...near });
+  on(0); const first = bill(o.paid, 'STC/2211', 3, -11), b = of('Vendor_Bills', 'billId', first); ask(g, 'purchase', 'billStep', { step: 'pass', recordId: b.recordId, version: b.version });
+  come(o.late, 4, 'Sample Rigging Supplies'); come(o.short, 5, 'Sample Tools Centre', { status: 'Corrected', itemId: 'PT-002', qty: 4, reason: 'The switch of one is broken' }); o.bill = bill(o.short, 'STC/2260', 5, 0);
+  o.work = order(2, 'LR-003', 2, 1500, 'sent', { kind: 'Repair or testing', quoteReason: 'The only laboratory near the site' }, { description: 'Load test with certificate' }); o.approved = order(1, 'HF-003', 2, 4300, 'approved', near);
+  quote('CH-001', 410, 395, 430); o.asked = order(0, 'CH-001', 8, 410, 'asked', { vendorReason: 'Delivers tomorrow, the other one in 2 weeks' }); quote('HF-004', 860, 820, 0); o.draft = order(1, 'HF-004', 3, 820, 'draft', { requiredBy: '' });
+  buy(['Rfqs', { date: day(0), vendor: VENDORS[0].name, vendorId: ids[0], lines: [['CC-001', 50, 'MTR', '', '', 18], ['LR-003', 2, 'EA', '', '', 18]] }]); quote('CC-001', 598, 612, 640); quote('LR-003', 0, 21500, 20900);
+  return o;
+}
+
 /** A small site in the middle of a working day. */
 export function site() {
-  const g = readyGoogle();
+  const g = readyGoogle({ purchase: true });
   ask(g, 'store', 'storeImport', { pin: g.pins.store, confirm: 'IMPORT', file: CATALOGUE });
   // The stock is entered, apart from the bolt cutters, the gauges and the slings. Of the Allen keys nobody knows the number. A part of what the site needs is missing.
   for (const id of ['HF-010', 'HF-079']) change(g, 'store', 'Tools', 'itemId', id, { qty: 'TBD' });
-  const shelf = { 'HF-001': [10, 10], 'HF-002': [4, 8], 'LR-001': [8, 8], 'LR-003': [2, 4], 'PT-001': [1, 1], 'PT-002': [6, 6], 'CH-001': [2.5, 10], 'CC-001': [0, 50] };
+  const shelf = { 'HF-001': [10, 10], 'HF-002': [4, 8], 'LR-001': [8, 8], 'LR-003': [2, 4], 'PT-001': [1, 1], 'PT-002': [6, 6], 'CH-001': [2.5, 10], 'CC-001': [0, 50], 'LR-004': [2, 8], 'HF-005': [0, 3] };
   for (const [id, [n, need]] of Object.entries(shelf)) { change(g, 'store', 'Tools', 'itemId', id, { needQty: need }); save(g, 'store', ['Stock_Counts', { status: 'Approved' }, save(g, 'store', ['Stock_Counts', { itemId: id, counted: n }])[0].recordId]); }
   save(g, 'store', ['Purchase_Requirements', { itemId: 'CC-001', qty: 50, date: day(0), neededBy: day(9), reason: 'Zero stock' }], ['Purchase_Requirements', { itemId: 'LR-003', qty: 2, date: day(0), neededBy: day(14), reason: 'Partial stock' }]);
-  save(g, 'store', ['Rfqs', { date: day(0), vendor: 'Sample Traders', lines: [['CC-001', 50, 'MTR', '', '', 18]] }]);
   // The sample people of the TEST setup get names that read like names, and stay clearly invented.
   change(g, 'hr', 'Employees', 'empId', ENGINEER, { name: 'Asha Example', trade: 'Site engineer', phone: MOBILE, joinDate: MONTH + '-01' });
   change(g, 'hr', 'Employees', 'empId', FITTER, { name: 'Ravi Example', phone: MOBILE, bank: 'Sample Bank', account: ACCOUNT, ifsc: IFSC, joinDate: MONTH + '-01' });
@@ -99,5 +125,6 @@ export function site() {
   save(g, 'gate', inn({ description: 'Ring spanner 24 mm', itemCode: 'HF-001', qty: 6 }), inn({ description: 'Welding rods', qty: 20, unit: 'KG', category: 'Consumables' }), inn({ description: 'Chain sling', qty: 2, unit: 'NOS', category: 'Equipment', tpiDue: day(12) }), out({ description: 'Gear box', qty: 1, expectedBack: day(9) }));
   save(g, 'gate', ['Visitors', { name: 'Neha Example', company: 'Sample Inspection Agency', host: 'Asha Example', purpose: 'Inspection', timeIn: ago(1), phone: MOBILE, idType: 'Voter ID', idLast: '12AB' }], ['Vehicles', { vehicle: CRANE, vehicleType: 'Crane / Hydra', driver: 'Imran Example', purpose: 'Lifting work', timeIn: ago(2) }], ['Worker_Movements', { empId: FITTER, timeIn: ago(3) }], ['Worker_Movements', { empId: ENGINEER, timeIn: ago(3) }], ['Agency_Drafts', { agency: 'Sample Scaffold Works', contact: 'Kiran Example' }]);
   for (const [title, n, category] of [['Crane insurance policy', 21, 'Insurance'], ['Site safety plan', 300, 'Other']]) ask(g, 'admin', 'upload', { file: PDF, department: 'admin', folder: 'policy', title, category, expiry: day(n) });
+  g.orders = buying(g); for (const s of Object.keys(g.seats)) fine(g.signIn(s));
   return g;
 }

@@ -74,7 +74,7 @@
     const add = function (t, a, x) { t.amount = paise(t.amount + a); t.tax = paise(t.tax + x); t.total = paise(t.amount + t.tax); };
     const out = (bill.lines || []).map(function (b) {
       const ref = b[0], qty = Number(b[1]) || 0, rate = Number(b[2]) || 0, gst = Number(b[3]) || 0, had = before[ref] || { qty: 0, amount: 0 }, bad = [], charge = /^charge-(\d+)$/.exec(ref), c = charge && charges[charge[1]], l = charge ? null : lines.filter(function (x) { return x.lineId === ref; })[0];
-      const x = { ref: ref, name: c ? c[0] : l ? l.description : ref, unit: l ? l.unit : '', ordered: l ? units(l, l.qty) : c ? 1 : 0, accepted: l ? units(l, l.accepted || 0) : c && first ? 1 : 0, before: had.qty, qty: qty, rate: rate, orderRate: l ? l.rate : c ? c[1] : 0, gst: gst, orderGst: l ? l.gst : c ? c[2] : 0, bad: bad };
+      const x = { ref: ref, name: c ? c[0] : l ? l.description : ref, unit: l ? l.unit : '', ordered: l ? units(l, l.qty) : c ? 1 : 0, accepted: l ? units(l, l.accepted || 0) : c && first ? 1 : 0, before: had.qty, qty: qty, rate: rate, orderRate: l ? l.rate : c ? c[1] : 0, gst: gst, orderGst: order.taxKind === 'No GST' ? 0 : l ? l.gst : c ? c[2] : 0, bad: bad };
       const say = lineSum({ qty: qty, rate: rate, gst: gst }, order.taxKind === 'No GST' && gst ? 'IGST' : order.taxKind);
       x.amount = say.amount; x.tax = say.tax;
       if (!l && !c) bad.push('It is not on the order');

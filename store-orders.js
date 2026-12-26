@@ -25,7 +25,7 @@
     const l = lineOf(m), got = l.accepted || 0, left = C.stillOpen(l, 0), v = value(m, 'qty', m.qty), n = C.clean({ type: 'n' }, String(v)), less = !(n === m.qty), t = T.item(l.itemId) || {};
     return '<li data-ref="' + esc(m.ref) + '"><span class="st-thumb">' + (t.itemId ? T.face(t) : '') + '</span><div><b>' + esc(first(l)) + '</b><br><span class="bp-muted">' + (l.itemId ? T.code(l.itemId) + ', ' : '') + 'ordered ' + num(l.qty) + unit(l) + (got ? ', accepted before ' + num(got) : '') + ', still open <b>' + num(left) + '</b></span><br><span class="bp-num">' + esc(m.ref) + '</span></div>' +
       '<div class="st-came"><span>The Gate wrote <b>' + num(m.qty) + '</b>' + unit(l) + '</span>' + (may ? '<label>Accepted <input data-k="qty" inputmode="decimal" autocomplete="off" value="' + esc(v) + '" aria-label="Accepted quantity of ' + esc(first(l)) + '"> ' + esc(l.unit) + '</label>' : '') + '</div>' +
-      (may ? '<label class="st-why"' + (less ? '' : ' hidden') + '>Why is it less than the Gate wrote? <span class="bp-need" aria-hidden="true">*</span><input data-k="why" maxlength="200" autocomplete="off" value="' + esc(value(m, 'why', '')) + '" placeholder="Damaged, wrong item, wrong count"></label>' : '') + '</li>';
+      (may ? '<label class="st-why"' + (less ? '' : ' hidden') + '><span>Why is it less than the Gate wrote? <span class="bp-need" aria-hidden="true">*</span></span><input data-k="why" maxlength="200" autocomplete="off" value="' + esc(value(m, 'why', '')) + '" placeholder="Damaged, wrong item, wrong count"></label>' : '') + '</li>';
   }
   /** The decision about one entry, or an error that names it. */
   function decision(m) {

@@ -29,7 +29,8 @@
   const short = id => String(id || '').replace(/^BHLS-/, '').replace(/-\d\d-\d\d-/, '-'), numberOf = o => o.orderId || 'No number yet';
   /** What an order holds, in a few words. */
   const contents = o => { const l = linesOf(o); return !l.length ? 'No item yet' : (l[0].description || '').split(',')[0] + (l.length > 1 ? ' and ' + (l.length - 1) + ' more' : ''); };
-  const missing = o => linesOf(o).filter(l => Q.open(l, 0) > 0);
+  /** What the vendor still has to bring: [[line, quantity]]. Goods that stand at the Gate are not missing. */
+  const missing = o => linesOf(o).map(l => [l, Q.open(l, now().gate[l.lineId])]).filter(x => x[1] > 0);
   const orderCell = o => '<button type="button" class="bp-link st-code" data-go="order:' + esc(o.recordId) + '">' + esc(numberOf(o)) + '</button>' + (o.revision ? ' <span class="bp-muted">R' + o.revision + '</span>' : '') + '<br><span class="bp-muted">' + esc(P.dmy(o.date)) + '</span>';
   const vendorCell = id => id ? '<button type="button" class="bp-link st-code" data-go="vendor:' + esc(id) + '">' + esc(vendorName(id)) + '</button>' : '';
   const itemCell = id => { const t = item(id); return '<b>' + esc(t ? t.name : id) + '</b><br><span class="bp-num">' + esc(id) + '</span>' + (t && t.spec ? ' <span class="bp-muted">' + esc(t.spec.length > 60 ? t.spec.slice(0, 57) + '\u2026' : t.spec) + '</span>' : ''); };
@@ -59,8 +60,8 @@
   }
   const signed = () => '\n\n' + X.me().operator + '\n' + P.letterhead().company + ', ' + P.letterhead().site;
   function remind(o) {
-    const l = missing(o), n = O.lateDays(o.requiredBy || today());
-    message('Remind ' + vendorName(o.vendorId), vendor(o.vendorId), 'Purchase order ' + numberOf(o), 'Dear ' + ((vendor(o.vendorId) || {}).contact || 'Sir or Madam') + ',\n\nour purchase order ' + numberOf(o) + ' of ' + P.dmy(o.date) + (O.isWork(o) ? ' is not finished yet' : ' has not come in full yet') + (o.requiredBy ? '. It was due on ' + P.dmy(o.requiredBy) + (n > 0 ? ', ' + n + (n === 1 ? ' day' : ' days') + ' ago' : '') : '') + '.\n\nStill open:\n' + l.map(x => '- ' + x.description + ': ' + num(Q.open(x, 0)) + ' ' + x.unit).join('\n') + '\n\nPlease tell us today on which day it will be here.' + signed(), numberOf(o));
+    const l = missing(o), n = O.lateDays(o.requiredBy || today()); if (!l.length) { U.toast('Everything of ' + numberOf(o) + ' is at the Gate. Store must accept it.'); return; }
+    message('Remind ' + vendorName(o.vendorId), vendor(o.vendorId), 'Purchase order ' + numberOf(o), 'Dear ' + ((vendor(o.vendorId) || {}).contact || 'Sir or Madam') + ',\n\nour purchase order ' + numberOf(o) + ' of ' + P.dmy(o.date) + (O.isWork(o) ? ' is not finished yet' : ' has not come in full yet') + (o.requiredBy ? '. It was due on ' + P.dmy(o.requiredBy) + (n > 0 ? ', ' + n + (n === 1 ? ' day' : ' days') + ' ago' : '') : '') + '.\n\nStill open:\n' + l.map(x => '- ' + x[0].description + ': ' + num(x[1]) + ' ' + x[0].unit).join('\n') + '\n\nPlease tell us today on which day it will be here.' + signed(), numberOf(o));
   }
 
   // ---------------------------------------------------------------- Steps that go to the server at once
@@ -108,7 +109,7 @@
   function todo() {
     const list = [], most = 3, put = (rows, make, rest) => { rows.slice(0, most).forEach(x => list.push(make(x))); if (rows.length > most) list.push(rest(rows.length - most)); }, n = S.plural, all = now().orders, name = o => 'Order ' + short(numberOf(o)) + ', ' + vendorName(o.vendorId);
     const late = all.filter(o => Q.isLate(o)).sort((a, b) => a.requiredBy < b.requiredBy ? -1 : 1), wrong = now().bills.filter(unlike), due = payDue(), over = due.filter(b => b.dueDate < today()), soon = due.filter(b => b.dueDate >= today() && b.dueDate <= Q.addDays(today(), Q.WARN_DAYS));
-    put(late, o => ['bad', O.state(o)[1], name(o), missing(o).map(l => num(Q.open(l, 0)) + ' ' + l.unit + ' ' + l.description.split(',')[0]).slice(0, 2).join(', ') + ' still to come', 'deliveries:' + o.recordId, 'Remind'], k => ['bad', 'Late', k + ' more late ' + (k === 1 ? 'order' : 'orders'), '', 'orders:late', 'Look']);
+    put(late, o => ['bad', O.state(o)[1], name(o), ...(missing(o).length ? [missing(o).map(x => num(x[1]) + ' ' + x[0].unit + ' ' + x[0].description.split(',')[0]).slice(0, 2).join(', ') + ' still to come', 'deliveries:' + o.recordId, 'Remind'] : ['Everything is at the Gate. Store must accept it.', 'order:' + o.recordId, 'Open'])], k => ['bad', 'Late', k + ' more late ' + (k === 1 ? 'order' : 'orders'), '', 'orders:late', 'Look']);
     put(over, b => ['bad', 'Overdue', 'Bill ' + b.billNo + ', ' + vendorName(b.vendorId), rupees(Q.payable(b)) + ' was due on ' + P.dmy(b.dueDate), 'pay', 'Pay'], k => ['bad', 'Overdue', k + ' more to pay', '', 'pay', 'Look']);
     put(wrong, b => ['bad', 'No match', 'Bill ' + b.billNo + ', ' + vendorName(b.vendorId), (check(b).lines.find(l => l.bad.length) || { bad: [''] }).bad[0] + '. Do not pay it in full.', 'bill:' + b.recordId, 'Check'], k => ['bad', 'No match', k + ' more bills', '', 'bills:wrong', 'Look']);
     put(all.filter(o => o.status === 'Returned'), o => ['warn', 'Returned', name(o), 'Admin: ' + (o.comment || 'no comment'), 'order:' + o.recordId, 'Change'], k => ['warn', 'Returned', k + ' more', '', 'orders', 'Look']);
