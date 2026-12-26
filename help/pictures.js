@@ -15,7 +15,7 @@ self.BALSONS_PICTURES = {
     { "file": "common-menu-3.webp", "w": 400, "h": 740 }
    ],
    "person": [
-    { "file": "common-person-1.webp", "w": 1138, "h": 82 },
+    { "file": "common-person-1.webp", "w": 681, "h": 82 },
     { "file": "common-person-2.webp", "w": 636, "h": 363 }
    ],
    "offline": [
