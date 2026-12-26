@@ -6,7 +6,7 @@
   const esc = B.paper.esc, when = B.paper.when;
   const doc = document, $ = id => doc.getElementById(id);
   /* Page of each seat. */
-  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html' };
+  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' };
   const ICON = {
     qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
@@ -147,7 +147,7 @@
     const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}');
     const again = 'Do not use 123456, repeated digits or a birthday.';
     const V = {
-      signIn: ['Sign in', ({ hr: 'HR Portal, ', gate: 'Main Gate Portal, ', store: 'Store Portal, ' }[page.portal] || '') + 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
+      signIn: ['Sign in', ({ hr: 'HR Portal, ', gate: 'Main Gate Portal, ', store: 'Store Portal, ', purchase: 'Purchase Portal, ' }[page.portal] || '') + 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
       change: ['Choose your own PIN', 'The first PIN came from Admin. Replace it before you continue.', field('in-old', 'Present PIN', { pin: true }) + field('in-pin', 'New PIN', { pin: true, hint: again }) + field('in-pin2', 'New PIN again', { pin: true }), 'Save new PIN'],
       first: ['First-run setup', 'This is done once. The setup code is in the Execution log of the Google script.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
       closed: ['This portal is not open yet', cfg.environment === 'LIVE' ? 'The live system starts after all tests are signed.' : 'The test site is ready, but the address of its Google script has not been added yet.', '', '']
@@ -342,8 +342,8 @@
   /** What this device knows about the code. A department sees only the fields that are shared with it. */
   function answer(raw) {
     const c = B.qr.read(raw), tag = (k, t) => '<span class="bp-tag ' + k + '">' + esc(t) + '</span>';
-    const kind = { worker: 'Worker', tool: 'Tool', material: 'Gate material', challan: 'Challan', pass: 'Tool pass' }[c.type];
-    if (!kind) return '<div class="bp-note warn">This is not a BALSONS worker, tool, material, challan or pass code.</div>';
+    const kind = { worker: 'Worker', tool: 'Tool', material: 'Gate material', challan: 'Challan', pass: 'Tool pass', order: 'Purchase order' }[c.type];
+    if (!kind) return '<div class="bp-note warn">This is not a BALSONS worker, tool, material, challan, pass or order code.</div>';
     let body;
     if (c.type === 'worker') {
       const w = R.find('Employees', 'empId', c.id);
@@ -360,6 +360,9 @@
     } else if (c.type === 'pass' && /^VIS-/.test(c.id)) {
       const v = R.find('Visitors', 'passNo', c.id);
       body = v ? '<b>' + esc(v.name) + '</b>, to see ' + esc(v.host) + '<br>' + tag(v.status === 'Inside' ? 'ok' : 'warn', v.status) : tag('warn', 'Not on this device');
+    } else if (c.type === 'order') {
+      const o = R.find('Purchase_Orders', 'orderId', c.id);
+      body = o ? '<b>' + esc((R.find('Vendors', 'vendorId', o.vendorId) || {}).name || o.vendorId) + '</b>' + (o.requiredBy ? ', due on ' + B.docs.dmy(o.requiredBy) : '') + '<br>' + tag(o.status === 'Received' ? 'ok' : 'run', o.status) : tag('warn', 'Not on this device');
     } else {
       const r = c.type === 'challan' ? R.find('Challans', 'ref', c.id) : R.find('Tool_Passes', 'passId', c.id);
       body = r ? (r.issuedTo ? '<b>' + esc((R.find('Tools', 'itemId', r.itemId) || {}).name || r.itemId) + '</b>, ' + esc(r.qty) + '<br>For ' + esc(r.issuedTo) + '<br>' : '') + tag(/^(Returned|Closed|Accepted)$/.test(r.status) ? 'ok' : 'warn', r.status) + toCome(r) : tag('warn', 'Not on this device');

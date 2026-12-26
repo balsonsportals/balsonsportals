@@ -10,6 +10,7 @@
 [data-portal="hr"] { --c-900: #6D2F63; --c-800: #552149; --c-600: #8A4A80; --c-500: #9C5C92; --c-100: #EFDDEA; --c-50: #F9F1F7; }
 [data-portal="gate"] { --c-900: #1A4C93; --c-800: #123A74; --c-600: #2F66B5; --c-500: #4A7FCC; --c-100: #D8E4F7; --c-50: #EEF3FB; }
 [data-portal="store"] { --c-900: #00697A; --c-800: #00505E; --c-600: #028096; --c-500: #0396AF; --c-100: #D3ECF0; --c-50: #EAF6F8; }
+[data-portal="purchase"] { --c-900: #7A3F1D; --c-800: #5C2E13; --c-600: #96552F; --c-500: #AD6A42; --c-100: #F0DACB; --c-50: #F8EDE4; }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); }

@@ -85,13 +85,13 @@
   const MOST = 6, columns = list => { const m = {}; list.forEach(t => rates(t).forEach(v => { if (v.rate === '') return; const k = keyOf(v), x = m[k] = m[k] || { key: k, vendorId: (vendorOf(v) || {}).vendorId || '', name: (vendorOf(v) || v).name || 'Without a name', n: 0 }; x.n++; })); return Object.values(m).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); };
   /** The value of these items at this vendor: { goods, tax, total, n } */
   const worth = (list, col) => { const kind = Q.suggestTax(T.vendor(col.vendorId)), got = list.filter(t => rateOf(t, col.key)), s = Q.orderSum(got.map(t => ({ qty: t._qty, rate: rateOf(t, col.key).rate, gst: gstOf(t) })), [], kind); return { goods: s.goods, tax: s.tax, total: s.total, n: got.length }; };
-  /** What the portal suggests: everything from the vendor with the lowest total, or each item from its cheapest vendor. */
+  /** What the portal suggests: everything from the vendor with the lowest total, or each item from its cheapest vendor. It compares without GST, like the rates above it. */
   function plan(list, cols) {
     if (!list.length) return null;
-    const one = cols.map(c => ({ col: c, sum: worth(list, c), items: list })).filter(x => x.sum.n === list.length).sort((a, b) => a.sum.total - b.sum.total)[0] || null, by = {};
+    const one = cols.map(c => ({ col: c, sum: worth(list, c), items: list })).filter(x => x.sum.n === list.length).sort((a, b) => a.sum.goods - b.sum.goods)[0] || null, by = {};
     list.forEach(t => { const k = keyOf(lowest(t)); (by[k] = by[k] || []).push(t); });
-    const many = Object.keys(by).map(k => { const c = cols.find(x => x.key === k); return { col: c, items: by[k], sum: worth(by[k], c) }; }), total = Q.paiseSum(...many.map(x => x.sum.total)), save = one ? K.paise(one.sum.total - total) : 0;
-    return { one: one, many: many, total: total, goods: Q.paiseSum(...many.map(x => x.sum.goods)), tax: Q.paiseSum(...many.map(x => x.sum.tax)), save: save, better: one && (many.length === 1 || save <= one.sum.total * 0.02) ? 'one' : 'many' };
+    const many = Object.keys(by).map(k => { const c = cols.find(x => x.key === k); return { col: c, items: by[k], sum: worth(by[k], c) }; }), total = Q.paiseSum(...many.map(x => x.sum.total)), goods = Q.paiseSum(...many.map(x => x.sum.goods)), save = one ? K.paise(one.sum.goods - goods) : 0;
+    return { one: one, many: many, total: total, goods: goods, tax: Q.paiseSum(...many.map(x => x.sum.tax)), save: save, better: one && (many.length === 1 || save <= one.sum.goods * 0.02) ? 'one' : 'many' };
   }
   const facts = l => '<dl class="bu-sum">' + l.map((x, i) => '<div' + (i === l.length - 1 ? ' class="all"' : '') + '><dt>' + esc(x[0]) + '</dt><dd>' + esc(rupees(x[1])) + '</dd></div>').join('') + '</dl>';
   function order(part) {
@@ -122,7 +122,7 @@
       const n = p.many.length, few = big.filter(t => Q.offersOf(quoteOf(t)).length < Q.QUOTES).length, good = tag('ok', 'Suggested');
       box.innerHTML = '<div class="bu-two">' + (p.one ? '<section class="bp-card' + (p.better === 'one' ? ' best' : '') + '"><div class="ad-cardhead"><h2>One order</h2>' + (p.better === 'one' ? good : '') + '</div><p>Everything from <b>' + esc(p.one.col.name) + '</b></p>' + facts([['Goods', p.one.sum.goods], ['GST', p.one.sum.tax], ['Order total', p.one.sum.total]]) + button('q-one', 'Make the order', p.better === 'one' ? 'wide' : 'soft wide') + '</section>' : '') +
         (n > 1 || !p.one ? '<section class="bp-card' + (p.better === 'many' ? ' best' : '') + '"><div class="ad-cardhead"><h2>' + (n === 1 ? 'One order' : n === 2 ? 'Two orders' : n + ' orders') + '</h2>' + (p.better === 'many' ? good : '') + '</div><p>Each item from its cheapest vendor: ' + p.many.map(x => '<b>' + esc(x.col.name) + '</b> ' + S.plural(x.items.length, 'item')).join(', ') + '</p>' + facts([['Goods', p.goods], ['GST', p.tax], [n === 1 ? 'Order total' : 'All orders', p.total]]) + button('q-many', n === 1 ? 'Make the order' : 'Make ' + (n === 2 ? 'two' : n) + ' orders', p.better === 'many' ? 'wide' : 'soft wide') + '</section>' : '') + '</div>' +
-        '<div class="bp-note warn">' + (p.one && n > 1 ? (n === 2 ? 'Two' : n) + ' orders save <b>' + rupees(p.save) + '</b>' + (p.better === 'one' ? ' only' : '') + '. ' : '') + (few ? S.plural(few, 'item has', 'items have') + ' fewer than ' + Q.QUOTES + ' quotes, so the portal will ask why. ' : '') + 'If you take a vendor who is not the cheapest, the portal asks for the reason, and Admin sees it.</div>';
+        '<div class="bp-note warn">' + (p.one && n > 1 ? (n === 2 ? 'Two' : n) + ' orders save ' + (p.better === 'one' ? 'only ' : '') + '<b>' + rupees(p.save) + '</b> without GST. ' : '') + (few ? S.plural(few, 'item has', 'items have') + ' fewer than ' + Q.QUOTES + ' quotes, so the portal will ask why. ' : '') + 'If you take a vendor who is not the cheapest, the portal asks for the reason, and Admin sees it.</div>';
       if ($('q-one')) $('q-one').onclick = () => { const o = order(p.one); if (o) T.newOrder(o); };
       if ($('q-many')) $('q-many').onclick = () => { if (n === 1) { const o = order(p.many[0]); if (o) T.newOrder(o); return; } const l = []; for (const x of p.many) { const o = order(x); if (!o) return; l.push(o); } T.newOrders(l); };
     }

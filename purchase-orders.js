@@ -55,13 +55,13 @@
 
   // ---------------------------------------------------------------- One order
   let one = '', changing = '';
-  const get = () => root.BALSONS.records.list('Purchase_Orders').find(o => o.recordId === one || o.orderId === one), sumOf = o => Q.orderSum(linesOf(o), o.charges || [], o.taxKind);
+  const find = id => root.BALSONS.records.list('Purchase_Orders').find(o => o.recordId === id || o.orderId === id), get = () => find(one), sumOf = o => Q.orderSum(linesOf(o), o.charges || [], o.taxKind);
   /** The quotes for a line: as Admin saw them, or as they stand now while the order is a draft. */
   const seen = (o, l) => Q.offers(EDITABLE.includes(o.status) || changing ? Object.assign({}, l, { offers: Q.offersOf(now().quote[l.itemId]) }) : l);
   const may = o => EDITABLE.includes(o.status) || changing === o.recordId && !Q.FINAL.includes(o.status);
   const set = (o, data) => W.send([['Purchase_Orders', 'update', data, { recordId: o.recordId }]]);
 
-  S.add('order', () => { const o = get(); return o ? 'Order ' + T.short(T.numberOf(o)) : 'Order'; }, {
+  S.add('order', () => { const o = find(S.arg()); return o ? 'Order ' + T.short(T.numberOf(o)) : 'Order'; }, {
     open: (el, a) => { one = a; changing = ''; el.innerHTML = '<div id="or-top"></div><div id="or-items"></div><div id="or-two"></div><div id="or-more"></div>'; },
     draw: () => {
       const o = get(); if (!o) { $('or-top').innerHTML = '<div class="bp-note warn">This order is not on this device. <button type="button" class="bp-link" data-go="orders">All orders</button></div>'; return; }
