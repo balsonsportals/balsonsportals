@@ -110,9 +110,16 @@ function receive_(c, sign) {
     return { received: n, receivedAt: n ? now_() : '', status: n >= r.qty ? 'Received' : n ? 'Part received' : r.quoteId ? 'Ordered' : r.rfqId ? 'Enquiry' : 'Open' };
   });
 }
+/** The lines of the log for one table in the days that fit, each with some fields of the record it belongs to: [{ row, of }]. */
+function changesOf_(table, fields, fits) {
+  const h = D.HISTORY('store'), when = column_(h, 'savedAt'), at = [], of = {}, cols = fields.map(function (f) { return column_(table, f); });
+  column_(table, 'recordId').forEach(function (r, i) { of[r] = {}; fields.forEach(function (f, n) { of[r][f] = cols[n][i]; }); });
+  column_(h, 'table').forEach(function (t, i) { if (t === table && fits(when[i])) at.push(i + 2); });
+  return rowsAt_(h, at).map(function (x) { return { row: x, of: of[x.recordId] || {} }; });
+}
 
 // ---- Reports that need more than a device holds
-/** b.what: moves (every change of a quantity, from the history that nobody can edit) or receipts (goods that Store accepted at the Gate). b.from and b.to: days in India. */
+/** b.what: moves (every change of a quantity, from the history that nobody can edit), transfers (a tool on loan that went to another site or work bay, from the same history) or receipts (goods that Store accepted at the Gate). b.from and b.to: days in India. */
 function toolMoves_(b, me) {
   const no = storeOrAdmin_(b, me); if (no) return no;
   const MOST = 2000, from = date_(b.from, 'The first day'), to = date_(b.to, 'The last day'), day = function (t) { return new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10); }, fits = function (t) { const d = t ? day(t) : ''; return d >= from && d <= to; };
@@ -121,14 +128,18 @@ function toolMoves_(b, me) {
   if (b.what === 'receipts') {
     const gate = {}; rows_('Material_Inward').forEach(function (m) { gate[m.ref] = m; });
     list = rowsWhere_('Gate_Acceptance', 'createdAt', fits).filter(function (a) { return /^IN-/.test(a.gateRef) && (a.status === 'Accepted' || a.status === 'Corrected'); }).map(function (a) { const g = gate[a.gateRef] || {}; return { time: a.createdAt, acceptanceId: a.acceptanceId, gateRef: a.gateRef, date: g.date || '', itemId: a.itemId, qty: a.qty, status: a.status, requirementId: a.requirementId, challan: g.challan || '', reason: a.reason, operator: a.operator }; });
+  } else if (b.what === 'transfers') {
+    const has = function (v) { return v === undefined || v === null ? '' : v; };
+    changesOf_('Loans', ['loanId', 'itemId', 'empId'], fits).forEach(function (x) {
+      const c = x.row.changes || {}; if (x.row.operation !== 'update' || !(Array.isArray(c.site) || Array.isArray(c.zone))) return;
+      const two = function (v) { return Array.isArray(v) ? [has(v[0]), has(v[1])] : ['', '']; }, site = two(c.site), zone = two(c.zone);
+      list.push({ time: x.row.madeAt || x.row.savedAt, loanId: x.of.loanId, itemId: x.of.itemId, empId: x.of.empId, site: site, zone: zone, operator: x.row.operator });
+    });
   } else {
-    const h = D.HISTORY('store'), when = column_(h, 'savedAt'), at = [], item = {}, ids = column_('Tools', 'itemId');
-    column_('Tools', 'recordId').forEach(function (r, i) { item[r] = ids[i]; });
-    column_(h, 'table').forEach(function (t, i) { if (t === 'Tools' && fits(when[i])) at.push(i + 2); });
-    rowsAt_(h, at).forEach(function (x) {
-      const q = (x.changes || {}).qty; if (q === undefined || (x.operation === 'create' && q === '')) return;
+    changesOf_('Tools', ['itemId'], fits).forEach(function (e) {
+      const x = e.row, q = (x.changes || {}).qty; if (q === undefined || (x.operation === 'create' && q === '')) return;
       const two = Array.isArray(q), is = two ? q[1] : q, was = two ? q[0] : '', number = String(x.reason).match(/^Because of (\S+)$/);
-      list.push({ time: x.madeAt || x.savedAt, itemId: item[x.recordId] || '', was: was, now: is, change: typeof is === 'number' && typeof was === 'number' ? round_(is - was) : '', number: number ? number[1] : '', reason: number ? '' : x.operation === 'create' ? 'Added to the list' : x.reason, operator: x.operator });
+      list.push({ time: x.madeAt || x.savedAt, itemId: e.of.itemId, was: was, now: is, change: typeof is === 'number' && typeof was === 'number' ? round_(is - was) : '', number: number ? number[1] : '', reason: number ? '' : x.operation === 'create' ? 'Added to the list' : x.reason, operator: x.operator });
     });
   }
   list.sort(function (a, b) { return a.time < b.time ? 1 : -1; });

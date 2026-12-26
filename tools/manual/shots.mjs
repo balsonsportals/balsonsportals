@@ -109,7 +109,7 @@ export const SHOTS = {
     have: [{ at: 'have', mark: [[1, '#hv-list'], [3, '[data-for=hv-show]'], [5, '#hv-report']] }],
     tobuy: [{ at: 'tobuy', mark: [[1, '#tb-tiles'], [2, '#tb-list tr[data-i] [data-k="1"]'], [3, '[data-for=tb-show]'], [4, '#tb-ask'], [6, '#tb-job']] }, { at: 'tobuy', do: click('#tb-ask'), mark: [[5, '.st-ask'], [5, ...F('ak-by')]], box: WIN }],
     needs: [{ at: 'needs', mark: [[1, '[data-for=nd-show]'], [2, '#nd-rfq'], [3, '#nd-list button:has-text("Quotes")'], [5, '#nd-list button:has-text("Edit")']] }],
-    reports: [{ at: 'reports', mark: [[1, '.st-reports']] }, { at: 'reports:tobuy', mark: [[2, ...F('rp-cat')], [3, '#rp-print'], [4, '#rp-csv']] }],
+    reports: [{ at: 'reports', mark: [[1, '.st-reports']] }, { at: 'reports:purchase', mark: [[2, ...F('rp-find', 'rp-cat', 'rp-status', 'rp-part')], [3, '#rp-ref'], [3, '#rp-print'], [4, '#rp-csv']] }],
     safety: [{ at: 'safety', mark: [[2, '#gp-list [data-k="4"]'], [3, '#gp-list [data-a="0"]']], low: 40 }],
     quotes: [{ at: 'quotes', mark: [[2, row('#q-list', 'HF-001') + ' td >> nth=4', row('#q-list', 'HF-001') + ' td >> nth=6'], [3, row('#q-list', 'HF-001') + ' button:has-text("Quote")'], [4, '#q-rfq']] }],
     rentals: [{ at: 'rentals', mark: [[2, '#rn-list tr[data-i] [data-k="1"]', '#rn-list tr[data-i] [data-k="3"]'], [4, '#rn-list tr[data-i] td >> nth=-2'], [3, '#rn-list tr[data-i] td >> nth=4', '#rn-list tr[data-i] td >> nth=5'], [5, '#rn-list button:has-text("End")']] }],

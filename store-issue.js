@@ -51,7 +51,7 @@
   function check() {
     if (sending) return;
     const t = T.typedItem('is-item'), w = T.typedPerson('is-emp'), box = $('is-lock'), lock = t && C.lockedWhy(t), qty = Number($('is-qty').value);
-    $('is-item-i').innerHTML = t ? '<span class="st-thumb">' + T.face(t) + '</span><b>' + esc(t.name) + '</b>, in store ' + (t.qty === C.TBD ? 'TBD' : esc(num(t.qty) + ' ' + t.uom)) : '';
+    $('is-item-i').innerHTML = t ? '<span class="st-thumb">' + T.face(t) + '</span><b>' + esc(t.name) + '</b>, ' + (t.qty === C.TBD ? 'in store TBD' : T.checkState(t) === 'list' ? 'in the list ' + esc(num(t.qty) + ' ' + t.uom) + '. <span class="bp-need">Nobody has counted it yet. Look at the shelf first.</span>' : 'in store ' + esc(num(t.qty) + ' ' + t.uom)) : '';
     const pic = $('is-item-i').querySelector('button'); if (pic) pic.onclick = () => T.showPicture(t); T.showFaces($('is-item-i'));
     $('is-emp-i').innerHTML = w ? '<b>' + esc(w.name) + '</b>' + (w.dept ? ', ' + esc(w.dept) : '') + (w.status !== 'Active' ? ' ' + tag('bad', w.status) : '') : '';
     const more = t && !lock ? C.issueProblem(t, w || null, qty) : lock;
