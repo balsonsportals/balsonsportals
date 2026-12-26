@@ -7,7 +7,8 @@
 const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
   'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
-  'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits', 'HSE_Gaps'];
+  'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits', 'HSE_Gaps',
+  'Vendors', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 1000, SCAN_ROWS = 6000,       // records sent, and records looked at, in one answer
   MAX_FILE = 10 * 1024 * 1024;
 const SAVE_MS = 15000;                                          // after this time a request answers with what is saved, so that other seats get their turn
@@ -27,6 +28,7 @@ const ACTIONS = {
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
   storeLog: ['store', storeLog_, false], storeExport: ['store', storeExport_, true], storeImport: ['store', storeImport_, false],
   askPurchase: ['any', askPurchase_, true], fillNeeded: ['any', fillNeeded_, true], toolMoves: ['any', toolMoves_, false],
+  orderStep: ['any', orderStep_, true], workDone: ['any', workDone_, true], billStep: ['any', billStep_, true], purchaseExport: ['purchase', purchaseExport_, true],
   gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
@@ -82,7 +84,7 @@ function refused_(me, action, locked) {
 function reject_(code, message, extra) { return Object.assign({ ok: false, code: code, error: message }, extra || {}); }
 
 function ping_() {
-  const ready = D.DEPARTMENTS.every(function (d) { return prop_('DB_' + d); });
+  const ready = D.DATABASES.every(function (d) { return prop_('DB_' + d); });
   const admin = ready ? seatRow_('admin') : null;
   return { app: 'BALSONS v2027 gateway', environment: ENVIRONMENT, version: D.VERSION, ready: ready, firstRun: ready && !(admin && admin.pinHash) };
 }
@@ -92,7 +94,7 @@ function ping_() {
 // ---------------------------------------------------------------------------
 /** The fields of a table that a seat may read, or null. */
 function readable_(table, seat) {
-  const t = D.TABLES[table], own = t.db === seat || seat === 'admin' || t.rowSeat;
+  const t = D.TABLES[table], own = (t.owner || t.db) === seat || seat === 'admin' || t.rowSeat;
   if (t.internal) return null;
   const names = D.columns(table).filter(function (c) { return !c.secret; }).map(function (c) { return c.name; });
   if (own) return names;
@@ -104,7 +106,7 @@ function readable_(table, seat) {
 function view_(table, rec, seat, names) {
   const t = D.TABLES[table], out = {};
   if (t.rowSeat && seat !== 'admin' && rec[t.rowSeat] !== seat) return null;
-  if (t.share && t.share.storeOnlyWith && seat === 'store' && !rec[t.share.storeOnlyWith]) return null;
+  if (t.onlyWith && t.onlyWith[seat] && !t.onlyWith[seat].some(function (n) { return rec[n]; })) return null;
   D.columns(table).forEach(function (c) {
     if (names.indexOf(c.name) === -1) return;
     if (c.mask) out[c.name] = C.mask(rec[c.name]);
@@ -123,7 +125,7 @@ function changes_(b, me) {
   const since = b.since || {}, epochs = b.epochs || {}, full = Array.isArray(b.full) ? b.full : [], out = { rows: [], since: {}, epochs: {}, reset: [], more: false };
   const needed = {};
   let room = PAGE_ROWS, scan = SCAN_ROWS;
-  D.DEPARTMENTS.forEach(function (db) {
+  D.DATABASES.forEach(function (db) {
     const head = Number(prop_('REV_' + db) || 0), epoch = prop_('EPOCH_' + db);
     let from = Number(since[db]) || 0;
     if (epochs[db] !== undefined && String(epochs[db]) !== epoch) { from = 0; out.reset.push(db); }
@@ -157,7 +159,7 @@ function changes_(b, me) {
     if (cut) out.more = true;
   });
   if (me.seat === 'hr' && String(b.toolsRev) !== prop_('REV_store')) { out.openTools = openTools_(); out.toolsRev = prop_('REV_store'); }
-  out.clashes = clashCount_(me.seat);
+  out.clashes = clashCount_(me.seat); out.purchaseOpen = purchaseOpen_();
   out.idleMinutes = idleMinutes_();
   noteDevice_(b, me);
   return out;
@@ -194,7 +196,7 @@ function noteDevice_(b, me) {
 /** Opens the hidden values of one record. Every use is written to the audit log. */
 function reveal_(b, me) {
   const t = D.TABLES[b.table];
-  if (!t || t.internal || (t.db !== me.seat && me.seat !== 'admin')) throw fail_('NOT_ALLOWED', 'Your seat cannot open these details.');
+  if (!t || t.internal || ((t.owner || t.db) !== me.seat && me.seat !== 'admin')) throw fail_('NOT_ALLOWED', 'Your seat cannot open these details.');
   if (me.mode !== D.MODES[me.seat][0]) throw fail_('NOT_ALLOWED', 'This is not available in ' + me.mode + ' mode.');
   const rec = findRow_(b.table, 'recordId', String(b.recordId));
   if (!rec) throw fail_('NOT_FOUND', 'That record was not found.');
@@ -205,7 +207,7 @@ function reveal_(b, me) {
 }
 function historyOf_(b, me) {
   const t = D.TABLES[b.table];
-  if (!t || t.internal || (t.db !== me.seat && me.seat !== 'admin' && !t.rowSeat)) throw fail_('NOT_ALLOWED', 'Your seat cannot see this history.');
+  if (!t || t.internal || ((t.owner || t.db) !== me.seat && me.seat !== 'admin' && !t.rowSeat && !(me.seat === 'purchase' && (t.share || {}).purchase === '*'))) throw fail_('NOT_ALLOWED', 'Your seat cannot see this history.');
   if (t.rowSeat && me.seat !== 'admin') { const r = findRow_(b.table, 'recordId', String(b.recordId)); if (!r || r[t.rowSeat] !== me.seat) throw fail_('NOT_ALLOWED', 'Your seat cannot see this history.'); }
   const at = [];
   column_(D.HISTORY(t.db), 'recordId').forEach(function (r, i) { if (r === b.recordId) at.push(i + 2); });
@@ -220,10 +222,16 @@ function historyOf_(b, me) {
 // ---------------------------------------------------------------------------
 // Saving. Every entry has its own code, so a repeated send never makes a second record.
 // ---------------------------------------------------------------------------
+/** The seat that writes the records of a table. Quotes and requests to vendors go from Store to Purchase when Admin opens that seat. */
+function ownerOf_(t) { return t.then && seatNow_(t.then) ? t.then : t.owner || t.db; }
+/** Has Admin opened the Purchase seat? Until then Store buys as before and nothing of the Purchase Portal can be written. */
+function purchaseOpen_() { return !!seatNow_('purchase'); }
 function mayWrite_(table, operation, me) {
   const t = Object.prototype.hasOwnProperty.call(D.TABLES, table) ? D.TABLES[table] : null;
   if (!t || t.internal || OPEN_TABLES.indexOf(table) === -1) throw fail_('NOT_ALLOWED', 'This kind of record cannot be saved here.');
-  if (t.db !== me.seat && me.seat !== 'admin' && !t.rowSeat) throw fail_('NOT_ALLOWED', 'These records belong to ' + D.LABEL[t.db] + '. Your seat cannot change them.');
+  if (t.owner === 'purchase' && !purchaseOpen_()) throw fail_('NOT_ALLOWED', 'The Purchase Portal is not open yet. Admin opens it under Seats and PINs.');
+  const owner = ownerOf_(t), price = table === 'Tools' && me.seat === 'purchase';      // Purchase keeps the last price and the HSN of an item, see checkTool_
+  if (owner !== me.seat && me.seat !== 'admin' && !t.rowSeat && !price) throw fail_('NOT_ALLOWED', 'These records belong to ' + D.LABEL[owner] + '. Your seat cannot change them.');
   if (me.mode !== D.MODES[me.seat][0]) {
     if ((D.MODE_TABLES[me.mode] || []).indexOf(table) === -1) throw fail_('NOT_ALLOWED', 'This is not available in ' + me.mode + ' mode.');
     if (me.mode === 'Guard' && operation === 'cancel') throw fail_('NOT_ALLOWED', 'In Guard mode a record cannot be cancelled.');
@@ -362,13 +370,21 @@ function cancelRecord_(table, rec, code, me, reason, at) {
 }
 
 // ---- Two versions of one record. The owner department chooses.
-function clashDbs_(seat) { return seat === 'admin' ? D.DEPARTMENTS : [seat]; }
-function clashCount_(seat) { return clashDbs_(seat).reduce(function (n, db) { return n + column_(D.CLASHES(db), 'status').filter(function (s) { return s === 'Open'; }).length; }, 0); }
+function clashDbs_(seat) { return seat === 'admin' ? D.DATABASES : [seat === 'purchase' ? 'store' : seat]; }
+/** Store and Purchase share a database. Each decides only about the records that it writes. */
+function clashMine_(seat, table) { return seat === 'admin' || (!!D.TABLES[table] && ownerOf_(D.TABLES[table]) === seat); }
+function clashCount_(seat) {
+  return clashDbs_(seat).reduce(function (n, db) {
+    const open = column_(D.CLASHES(db), 'status').map(function (s) { return s === 'Open'; });
+    if (db !== 'store' || seat === 'admin' || open.indexOf(true) === -1) return n + open.filter(Boolean).length;
+    return n + column_(D.CLASHES(db), 'table').filter(function (t, i) { return open[i] && clashMine_(seat, t); }).length;
+  }, 0);
+}
 function clashes_(b, me) {
   const out = [];
   clashDbs_(me.seat).forEach(function (db) {
     rows_(D.CLASHES(db)).forEach(function (c) {
-      if (c.status !== 'Open') return;
+      if (c.status !== 'Open' || !clashMine_(me.seat, c.table)) return;
       const rec = findRow_(c.table, 'recordId', c.recordId), names = readable_(c.table, me.seat);
       const other = {};
       Object.keys(c.data || {}).forEach(function (k) { const f = D.field(c.table, k); other[k] = f && f.mask ? C.mask(c.data[k]) : f && f.private && me.seat === 'admin' ? '(private)' : c.data[k]; });
@@ -439,10 +455,10 @@ function upload_(b, me) {
   const done = findRow_(table, 'recordId', code);
   if (done) return { state: 'already', key: done[key], record: view_(table, done, me.seat, readable_(table, me.seat)) };
   const dep = me.seat === 'admin' && Object.prototype.hasOwnProperty.call(D.VAULTS, b.department) ? b.department : me.seat;
-  const folderKey = sign ? { gate: 'challans', store: 'slips', hr: 'compliance', admin: 'executive' }[dep] : String(b.folder || '');
+  const folderKey = sign ? { gate: 'challans', store: 'slips', hr: 'compliance', admin: 'executive', purchase: 'orders' }[dep] : String(b.folder || '');
   if (!Object.prototype.hasOwnProperty.call(D.VAULTS[dep].folders, folderKey)) throw fail_('BAD_INPUT', 'Choose a vault folder.');
   if (String(b.reference || '')[0] === '@') {                         // a signature or a photo for an entry that got its number only now
-    const owner = (sign ? ['Loans'] : ['Material_Inward', 'Material_Outward', 'Visitors']).filter(function (t) { return D.TABLES[t].db === me.seat || me.seat === 'admin'; })
+    const owner = (sign ? ['Loans'] : ['Material_Inward', 'Material_Outward', 'Visitors', 'Vendor_Bills']).filter(function (t) { return (D.TABLES[t].owner || D.TABLES[t].db) === me.seat || me.seat === 'admin'; })
       .map(function (t) { const r = findRow_(t, 'recordId', String(b.reference).slice(1)); return r && r[D.TABLES[t].key]; }).filter(Boolean)[0];
     if (!owner) throw fail_('BAD_INPUT', 'The entry that this ' + (sign ? 'signature' : 'photo') + ' belongs to was not saved.');
     b.reference = owner;
@@ -552,12 +568,12 @@ function health_() {
   const used = DriveApp.getStorageUsed(), limit = DriveApp.getStorageLimit(), backup = backupsOf_('admin')[0];
   return { environment: ENVIRONMENT, gateway: D.VERSION, storageUsed: used, storageLimit: limit, storageWarning: limit > 0 && used / limit >= 0.8,
     jobs: rows_('Jobs').map(function (j) { return { job: j.job, lastRun: j.lastRun, result: j.result, detail: j.detail }; }), lastBackup: backup ? backup.getName() : '',
-    records: D.DEPARTMENTS.map(function (db) { return { department: db, changes: Number(prop_('REV_' + db) || 0) }; }), openClashes: clashCount_('admin'), auditRows: json_('AUDIT_HEAD', { seq: 0 }).seq,
-    seats: D.DEPARTMENTS.map(function (d) { const s = json_('SYNC_' + d, null); return { seat: d, lastSync: s ? s.at : 0, waiting: s ? s.waiting : 0, page: s ? s.page : '', operator: s ? s.operator : '' }; }) };
+    records: D.DATABASES.map(function (db) { return { department: db, changes: Number(prop_('REV_' + db) || 0) }; }), openClashes: clashCount_('admin'), auditRows: json_('AUDIT_HEAD', { seq: 0 }).seq,
+    seats: D.SEATS.map(function (d) { const s = json_('SYNC_' + d, null); return { seat: d, lastSync: s ? s.at : 0, waiting: s ? s.waiting : 0, page: s ? s.page : '', operator: s ? s.operator : '' }; }) };
 }
 /** Opens every vault folder once and checks that the main folder is still private. */
 function testVault_() {
-  const lines = D.DEPARTMENTS.map(function (dep) {
+  const lines = D.SEATS.map(function (dep) {
     let bad = '';
     try { [dep].concat(Object.keys(D.VAULTS[dep].folders).map(function (k) { return dep + '.' + k; })).forEach(function (k) { if (folder_(k).isTrashed()) throw fail_('X', 'A folder is in the Drive bin.'); }); } catch (err) { bad = err.code ? err.message : 'A folder cannot be opened.'; }
     return { department: dep, ok: !bad, detail: bad || 'All ' + Object.keys(D.VAULTS[dep].folders).length + ' folders open' };

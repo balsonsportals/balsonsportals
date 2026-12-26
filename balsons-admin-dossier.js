@@ -33,7 +33,7 @@
       add('Tools', t, t.itemId, t.name, t.category + ', ' + (tbd ? 'quantity TBD' : num(t.qty) + ' ' + t.uom), tbd ? ['warn', 'TBD'] : open ? ['warn', 'Not entered yet'] : t.qty === 0 ? ['bad', 'No stock'] : t.status !== 'Active' ? ['warn', t.status] : ['ok', 'In stock'], flags, [t.bin, t.spec].join(' '));
     });
     live('Challans').forEach(c => { const open = c.type === 'Returnable' && (c.status === 'Open' || c.status === 'Partially Returned'), n = open && c.expectedBack ? days(c.expectedBack) : 99; add('Challans', c, c.ref, (c.receiver || {}).name || 'Challan', [c.vehicle, P.dmy(c.date)].filter(Boolean).join(', '), n < 0 ? ['bad', 'Overdue'] : [open ? 'warn' : 'ok', c.status], n < 0 ? [['bad', 'Return overdue by ' + -n + ' days']] : n <= 30 ? [['warn', 'Return due in ' + n + ' days']] : [], lines(c.ref).map(i => i.description).join(' ')); });
-    D.DEPARTMENTS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
+    D.SEATS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
     return out;
   }
 

@@ -22,9 +22,9 @@ function checkLines_() {
   const col = function (t, name) { const k = t + '.' + name; return kept[k] || (kept[k] = column_(t, name)); };
   const tables = Object.keys(D.TABLES).filter(function (t) { return D.TABLES[t].key; });
   line('Seats', function () {
-    const s = rows_('Seats'), names = s.map(function (x) { return x.seat; }), twice = names.filter(function (n, i) { return names.indexOf(n) !== i || D.DEPARTMENTS.indexOf(n) === -1; });
+    const s = rows_('Seats'), names = s.map(function (x) { return x.seat; }), twice = names.filter(function (n, i) { return names.indexOf(n) !== i || D.SEATS.indexOf(n) === -1; });
     const first = s.filter(function (x) { return x.mustChange; }).map(function (x) { return x.seat; });
-    return [!twice.length, s.length + ' of 4 made' + (first.length ? '. Still with the first PIN of Admin: ' + first.join(', ') : '') + (twice.length ? '. Not expected: ' + twice.join(', ') : '')];
+    return [!twice.length, s.length + ' of ' + D.SEATS.length + ' made' + (first.length ? '. Still with the first PIN of Admin: ' + first.join(', ') : '') + (twice.length ? '. Not expected: ' + twice.join(', ') : '')];
   });
   if (!IS_TEST) line('No sample or test record', function () {
     const found = [];
@@ -74,13 +74,13 @@ function checkLines_() {
     return [r.intact, r.intact ? total + ' rows, the last ' + Math.min(total, 10000) + ' are complete' : 'row ' + r.brokenAt + ' was changed or is missing'];
   });
   line('Backup', function () {
-    const old = D.DEPARTMENTS.filter(function (db) { const f = backupsOf_(db)[0]; return !f || Date.now() - f.getDateCreated().getTime() > 30 * HOUR; });
+    const old = D.DATABASES.filter(function (db) { const f = backupsOf_(db)[0]; return !f || Date.now() - f.getDateCreated().getTime() > 30 * HOUR; });
     const newest = backupsOf_('admin')[0];
     return [!old.length, old.length ? 'no copy from the last 30 hours of ' + old.map(function (d) { return DB_NAME[d]; }).join(', ') : newest.getName().replace('Backup_Admin_', 'the last four copies are of ')];
   });
   line('Waiting entries', function () {
     const on = [], late = [];
-    D.DEPARTMENTS.forEach(function (d) { const s = json_('SYNC_' + d, null); if (!s || !s.waiting) return; on.push(d + ' ' + s.waiting); if (Date.now() - s.at > 24 * HOUR) late.push(d + ' has ' + s.waiting + ', last contact ' + Utilities.formatDate(new Date(s.at), ZONE, 'yyyy-MM-dd HH:mm')); });
+    D.SEATS.forEach(function (d) { const s = json_('SYNC_' + d, null); if (!s || !s.waiting) return; on.push(d + ' ' + s.waiting); if (Date.now() - s.at > 24 * HOUR) late.push(d + ' has ' + s.waiting + ', last contact ' + Utilities.formatDate(new Date(s.at), ZONE, 'yyyy-MM-dd HH:mm')); });
     return [!late.length, late.length ? late.join(', ') : on.length ? 'on their way: ' + on.join(', ') : 'none'];
   });
   line('Folders private', function () { checkPrivate_(folder_('root')); return [true, 'not shared with anyone']; });
@@ -92,7 +92,7 @@ function checkLines_() {
 function tryBackups() {
   checkOwner_();
   let good = true;
-  const lines = D.DEPARTMENTS.map(function (db) {
+  const lines = D.DATABASES.map(function (db) {
     const backup = backupsOf_(db)[0];
     if (!backup) { good = false; return 'FAIL | ' + DB_NAME[db] + ' | there is no backup yet'; }
     const copy = backup.makeCopy('Trial of ' + backup.getName(), folder_('databases'));

@@ -50,11 +50,14 @@
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
+    email: [function (s) { return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(s); }, 'must be an e-mail address'],
+    udyam: [function (s) { return /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(s); }, 'looks like UDYAM-OD-01-0000001'],
+    days: [function (n) { return n >= 0 && n <= 365 && n % 1 === 0; }, 'must be 0 to 365 whole days'],
     webLink: [function (s) { return /^https:\/\/[^\s"'<>]+$/.test(s); }, 'must be a link that starts with https://'],
     last4: [function (s) { return /^[A-Za-z0-9]{1,4}$/.test(s); }, 'takes the last 4 characters only. The full number is not kept'],
     vehicle: [function () { return true; }, '']              // an unusual number is allowed after a warning, see vehicleWarning
   };
-  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle'];
+  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle', 'udyam'];
   const NO_SPACES = ['aadhaar', 'pan', 'gstin', 'ifsc', 'account', 'uan', 'esic', 'mobile', 'vehicle'];
 
   function vehicleWarning(value) {

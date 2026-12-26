@@ -233,7 +233,7 @@
     const mine = seat(), kept = await S.get('since:' + mine) || { since: {}, epochs: {} };
     let r;
     do {
-      const full = D.DEPARTMENTS.filter(d => !(kept.since[d] > 0) || (kept.full || []).includes(d));      // loaded from the start, also when that takes several calls
+      const full = D.DATABASES.filter(d => !(kept.since[d] > 0) || (kept.full || []).includes(d));      // loaded from the start, also when that takes several calls
       r = await X.call('changes', { since: kept.since, epochs: kept.epochs, full: full, toolsRev: kept.toolsRev, waiting: waiting.length, page: root.BALSONS_CONFIG.version });
       if (!X.me() || seat() !== mine) return;
       const boxes = await Promise.all(r.rows.map(async ([t, rec]) => [t, rec.recordId, await S.seal(rec)]));

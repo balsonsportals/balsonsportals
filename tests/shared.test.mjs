@@ -58,8 +58,8 @@ test('R-HO-02, R-HO-03 the release checks stop a deliberate fault of every kind'
 });
 test('R-OF-02 The repository itself passes every release check', () => { assert.deepEqual(runAll(), []); });
 test('R-AC-03 the gateway file holds no PIN, ID or key', () => {
-  const parts = buildGateway('LIVE', 'owner@example.com'); assert.deepEqual(parts.map(p => p.name), ['Code', 'Part2', 'Part3', 'Part4']);
-  parts.forEach((p, i) => { assert.deepEqual(scanText('gateway.gs', p.text), []); assert.ok(p.text.length <= 95000, 'a phone can copy it in one go'); assert.ok(p.text.endsWith(`// END OF PART ${i + 1} OF 4\n`)); });
+  const parts = buildGateway('LIVE', 'owner@example.com'); assert.deepEqual(parts.map(p => p.name), ['Code', 'Part2', 'Part3', 'Part4', 'Part5', 'Part6']);
+  parts.forEach((p, i) => { assert.deepEqual(scanText('gateway.gs', p.text), []); assert.ok(p.text.length <= 95000, 'a phone can copy it in one go'); assert.ok(p.text.endsWith(`// END OF PART ${i + 1} OF 6\n`)); });
 });
 test('The feature check stops a release when a number has no test, does not exist, or no longer waits for a person', () => {
   const files = testFiles(); assert.deepEqual(problems(files), []); const one = Object.fromEntries(Object.entries(files).map(([f, t]) => [f, t.replaceAll('GT-15', 'the list')])); assert.deepEqual(problems(one), ['GT-15 has no test']);

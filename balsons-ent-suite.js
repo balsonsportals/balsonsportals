@@ -405,7 +405,7 @@
   function cameraWindow(start) {
     const seat = X.me().seat, own = (start && start.department) || seat, folders = d => Object.entries(D.VAULTS[d].folders).map(e => [e[0], e[1].slice(3).replace(/_/g, ' ')]);
     openWindow('Save a photo or PDF', '<form><div class="bp-field"><label for="u-file">Photo or PDF</label><input type="file" id="u-file" accept="image/*,application/pdf"' + (seat === 'admin' ? '' : ' required') + '></div>' + (seat === 'admin' ? field('u-link', 'Or the link of a file in Google Drive', { required: false, max: 300, plain: true, hint: 'For a file that is already in Drive and is not shared by link.' }) : '') +
-      (seat === 'admin' ? field('u-dep', 'Vault', { options: D.DEPARTMENTS.map(d => [d, D.LABEL[d]]), value: own }) : '') + field('u-folder', 'Folder', { options: folders(own) }) +
+      (seat === 'admin' ? field('u-dep', 'Vault', { options: D.SEATS.map(d => [d, D.LABEL[d]]), value: own }) : '') + field('u-folder', 'Folder', { options: folders(own) }) +
       '<div class="bp-two">' + field('u-title', 'Title') + field('u-ref', 'Reference', { required: false, hint: 'For example a challan or worker number' }) + field('u-cat', 'Category', { options: CATEGORIES, value: 'Other' }) + field('u-exp', 'Valid until', { type: 'date', required: false }) + '</div>' + field('u-note', 'Note', { required: false, max: 300 }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save to vault</button></form>', box => {
       if ($('u-dep')) $('u-dep').onchange = () => { $('u-folder').innerHTML = folders(val('u-dep')).map(f => '<option value="' + f[0] + '">' + esc(f[1]) + '</option>').join(''); };
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
