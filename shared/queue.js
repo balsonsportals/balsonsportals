@@ -14,7 +14,13 @@
     const mine = seat();
     const range = IDBKeyRange.bound([mine], [mine, []]);
     const [recs, queue] = await Promise.all([S.tx('records', 'readonly', s => s.getAll(range)), S.tx('queue', 'readonly', s => s.getAll())]);
-    await Promise.all(recs.map(async r => { try { put(r.table, await S.unseal(r.box)); } catch (e) { /* it is loaded again from the gateway */ } }));
+    let lost = 0;
+    await Promise.all(recs.map(async r => { try { put(r.table, await S.unseal(r.box)); } catch (e) { if (e.name === 'OperationError') lost++; } }));
+    if (lost) {      // this device got a new key: its old copies cannot be opened any more. They go, and the next exchange loads everything again. Without this the lists stay empty
+      const was = await S.get('since:' + mine) || {};
+      await S.tx('records', 'readwrite', s => { s.delete(range); });
+      await S.set('since:' + mine, { since: {}, epochs: {}, openTools: was.openTools, purchaseOpen: was.purchaseOpen });
+    }
     for (const q of queue.filter(x => x.seat === mine)) {
       try { waiting.push(Object.assign(await S.unseal(q.box), { n: q.n, code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '' })); } catch (e) { unreadable++; }
     }
@@ -46,6 +52,7 @@
     waiting.filter(q => q.kind === 'save' && q.table === table).forEach(q => {
       const id = q.operation === 'create' ? q.code : q.recordId, r = Object.assign(out.get(id) || Object.assign({ recordId: id, version: 0, createdAt: q.at }, first(table)), q.data);
       if (q.operation === 'cancel') r.status = 'Cancelled';
+      if (table === 'Tools' && typeof q.data.qty === 'number' && !q.data.gapId && !r.qtyConfirmedAt) r.qtyConfirmedAt = q.at;      // a stock that waits to be sent is entered too
       r[q.state === 'refused' ? '_refused' : '_waiting'] = true;
       out.set(id, r);
     });

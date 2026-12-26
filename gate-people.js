@@ -10,7 +10,7 @@
   const STATES = [['', 'All'], 'Inside', ['Left', 'Left the site']];
   const notes = l => l.length ? '<div class="gt-halt" role="alert"><p>' + U.icon('stop') + '<b>Stop <span lang="hi">रुकें</span></b></p><p>Check before you let in.</p><ul>' + l.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '';
 
-  // ---------------------------------------------------------------- One worker at the Gate. Name, ID, department and status are all that the Gate gets from HR.
+  // ---------------------------------------------------------------- One worker at the Gate. Name, ID, department, status and the day until which the papers are valid are all that the Gate gets from HR.
   const insideNow = id => G.now().moves.find(m => m.empId === id && m.status === 'Inside');
   function warnings(w) {
     const m = G.now(), con = w.contractorId ? m.con[w.contractorId] || null : null;

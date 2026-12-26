@@ -76,7 +76,7 @@
   function monthly(w, month, marks, o) {
     const d = days(w, month, marks), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; };
     if (!(w.basic > 0)) hold.push('The basic pay is not entered (TBD).');
-    if (d.notMarked) hold.push(d.notMarked + ' day(s) are not marked in the muster.');
+    if (d.notMarked) hold.push(d.notMarked + (d.notMarked === 1 ? ' day is' : ' days are') + ' not marked in the muster.');
     const share = d.paid / d.month, part = function (n) { return rupee(num(n) * share); };
     const basic = part('basic'), da = part('da'), earnings = [['Basic', basic], ['Dearness allowance', da], ['House rent allowance', part('hra')], ['Conveyance', part('conveyance')], ['Special allowance', part('allowance')]];
     overtime(w, d, earnings, hold);
@@ -123,7 +123,7 @@
   }
 
   // ---------------------------------------------------------------- Contractor bills
-  const same = function (a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); };
+  const plainName = function (s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }, same = function (a, b) { return plainName(a) === plainName(b); };
   /** The rate line of this trade that applies on that date. */
   function tradeRate(lines, workOrderId, trade, date) {
     return lines.filter(function (r) { return r.workOrderId === workOrderId && r.status !== 'Cancelled' && same(r.trade, trade) && r.startDate <= date; }).sort(function (a, b) { return a.startDate < b.startDate ? 1 : -1; })[0] || null;
@@ -131,16 +131,17 @@
   const MAN_DAY = { P: 1, HD: 0.5, A: 0 };
   /** One bill line for each trade and rate. muster: the closed days of one period of one work order. */
   function billLines(muster, rates) {
-    const map = {}, order = [], problems = [];
+    const map = {}, order = [], problems = [], without = {};
     const note = function (t) { if (problems.indexOf(t) === -1) problems.push(t); };
     muster.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (m) {
       if (!m.manDay && !m.otHours) return;
       const r = tradeRate(rates, m.workOrderId, m.trade, m.date);
-      if (!r) { note('No rate of ' + (m.trade || 'a worker without a trade') + ' applies on ' + m.date + '.'); return; }
+      if (!r) { const t = m.trade || 'a worker without a trade'; (without[t] = without[t] || {})[m.date] = 1; return; }
       if (m.otHours && typeof r.otRate !== 'number') { note('No overtime rate is set for ' + r.trade + '.'); return; }
       if (!map[r.rateLineId]) { map[r.rateLineId] = { trade: r.trade, manDays: 0, rate: r.rate, otHours: 0, otRate: typeof r.otRate === 'number' ? r.otRate : '', amount: 0 }; order.push(r.rateLineId); }
       map[r.rateLineId].manDays += m.manDay || 0; map[r.rateLineId].otHours += m.otHours || 0;
     });
+    Object.keys(without).forEach(function (t) { const d = Object.keys(without[t]).sort(); note('No rate of ' + t + ' applies on ' + d[0] + (d.length > 1 ? ' and ' + (d.length === 2 ? '1 more day' : (d.length - 1) + ' more days') : '') + '.'); });
     const lines = order.map(function (k) { const l = map[k]; l.manDays = quarter(l.manDays); l.otHours = quarter(l.otHours); l.amount = lineAmount(l); return l; });
     return { lines: lines, problems: problems };
   }

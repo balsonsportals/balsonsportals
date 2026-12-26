@@ -27,11 +27,11 @@
       if (todo.length > 10 && X.connected()) {
         let saved = 0; const bad = [];
         for (let i = 0; i < todo.length; i += 500) { const a = await S.direct('markDays', { table: o.table, onlyEmpty: !!onlyEmpty, marks: todo.slice(i, i + 500).map(m => ({ empId: m.empId, date: m.date, mark: m.mark, otHours: m.otHours })) }, 180000); saved += a.saved; bad.push(...a.refused); }
-        return saved + ' marks were saved.' + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '');
+        return C.many(saved, 'mark was', 'marks were') + ' saved.' + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '');
       }
       const answers = await R.saveAll(todo.map(m => { const r = at.get(m.empId + '|' + m.date), d = Object.assign({ mark: m.mark }, m.otHours === undefined ? {} : { otHours: m.otHours }, r && !r.mark ? o.extra(m.w) : {}); return r ? [o.table, 'update', d, { recordId: r.recordId }] : [o.table, 'create', Object.assign({}, o.extra(m.w), { date: m.date, empId: m.empId }, d)]; })), bad = answers.filter(a => a.state === 'refused'), wait = answers.filter(a => a.state === 'waiting').length;
       for (const a of bad) await R.remove(a.code, true);
-      return bad.length ? 'Not accepted: ' + bad[0].error : wait ? wait + ' mark(s) wait on this device and are sent when the internet is back.' : todo.length > 1 ? todo.length + ' marks were saved.' : '';
+      return bad.length ? 'Not accepted: ' + bad[0].error : wait ? C.many(wait, 'mark waits', 'marks wait') + ' on this device and will be sent when the internet is back.' : todo.length > 1 ? todo.length + ' marks were saved.' : '';
     }
     /** One tap. The screen shows it at once. */
     const tap = (w, date, mark, ot) => { const r = book().get(w.empId + '|' + date); put([{ w: w, empId: w.empId, date: date, mark: mark, otHours: ot !== undefined ? ot : (mark === 'A' || mark === 'L' || !mark) && r && r.otHours ? '' : undefined }]).then(t => { if (/^Not accepted/.test(t)) U.toast(t); }, e => U.toast(e.message)); };
@@ -74,7 +74,7 @@
     /** Workers that the Gate let in on this day and who have no mark yet. */
     function gateHints(l, at) {
       const day = t => new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10), inside = new Set(live('Worker_Movements').filter(m => m.timeIn && day(m.timeIn) === s.date).map(m => m.empId)), who = l.filter(w => inside.has(w.empId) && !(at.get(w.empId + '|' + s.date) || {}).mark && !why(w, s.date, 'P'));
-      $(id('gate')).innerHTML = who.length ? '<div class="bp-note"><b>' + who.length + ' worker(s) checked in at the Main Gate</b> on this day and are not marked: ' + esc(who.slice(0, 5).map(w => w.name).join(', ')) + (who.length > 5 ? ' and others' : '') + '. ' + S.button(id('gate-go'), 'Mark them present') + '</div>' : '';
+      $(id('gate')).innerHTML = who.length ? '<div class="bp-note"><b>' + C.many(who.length, 'worker') + ' checked in at the Main Gate</b> on this day and are not marked: ' + esc(who.slice(0, 5).map(w => w.name).join(', ')) + (who.length > 5 ? ' and others' : '') + '. ' + S.button(id('gate-go'), 'Mark them present') + '</div>' : '';
       S.act(id('gate-go'), () => put(who.map(w => ({ w: w, empId: w.empId, date: s.date, mark: 'P' })), true));
     }
 

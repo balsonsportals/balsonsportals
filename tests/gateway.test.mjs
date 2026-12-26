@@ -252,7 +252,7 @@ test('R-LK-01 each seat gets only its own fields', () => {
   const read = seat => { const out = {}; for (const [t, r] of g.as(seat, 'changes').rows) (out[t] ||= []).push(r); return out; };
   const base = ['recordId', 'updatedAt', 'version'];
   assert.deepEqual(Object.keys(read('store').Employees[0]).sort(), ['dept', 'empId', 'name', 'status', ...base].sort());
-  assert.deepEqual(Object.keys(read('gate').Employees[0]).sort(), ['contractorId', 'dept', 'empId', 'name', 'status', ...base].sort(), 'the contractor number lets the Gate warn offline');
+  assert.deepEqual(Object.keys(read('gate').Employees[0]).sort(), ['contractorId', 'dept', 'empId', 'name', 'papersUntil', 'status', ...base].sort(), 'the contractor number and the day of the papers let the Gate warn offline');
   assert.deepEqual(Object.keys(read('gate').Contractors[0]).sort(), ['agency', 'contractorId', 'headcountLimit', 'insuranceExpiry', 'licenceExpiry', 'status', ...base].sort());
   assert.deepEqual(Object.keys(read('gate').Tools[0]).sort(), ['category', 'itemId', 'name', 'qty', 'status', 'uom', ...base].sort());
   assert.deepEqual(Object.keys(read('hr')).filter(t => ['Tools', 'Visitors', 'Loans'].includes(t)), []);

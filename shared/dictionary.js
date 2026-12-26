@@ -80,15 +80,15 @@
       f('summary', 'l', 'What Was Signed'), f('signedAt', 't', 'Signed At'), f('fileId', 's', 'Drive File', { secret: true }), status(['Signed', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- HR database
-    Employees: { db: 'hr', key: 'empId', series: 'EMP', share: { gate: ['empId', 'name', 'dept', 'status', 'contractorId'], store: ['empId', 'name', 'dept', 'status'] }, fields: [
+    Employees: { db: 'hr', key: 'empId', series: 'EMP', share: { gate: ['empId', 'name', 'dept', 'status', 'contractorId', 'papersUntil'], store: ['empId', 'name', 'dept', 'status'] }, fields: [
       f('empId', 's', 'Employee ID'), f('category', 's', 'Category', { one: ['Monthly', 'Daily', 'Contract'], req: true }), f('name', 's', 'Name', REQ), f('trade', 's', 'Trade'), f('dept', 's', 'Department'), f('site', 's', 'Site'),
       status(['Active', 'Hold', 'Exited', 'Cancelled']), f('joinDate', 'd', 'Join Date'), f('exitDate', 'd', 'Exit Date'), f('phone', 's', 'Mobile', and(P, { check: 'mobile' })), f('blood', 's', 'Blood Group', P), f('emergency', 's', 'Emergency Contact', P),
       f('aadhaar', 's', 'Aadhaar', and(M, { check: 'aadhaar' })), f('pan', 's', 'PAN', and(M, { check: 'pan' })), f('uan', 's', 'UAN', and(P, { check: 'uan' })), f('esic', 's', 'ESIC No', and(P, { check: 'esic' })),
       f('bank', 's', 'Bank', P), f('account', 's', 'Bank Account', and(M, { check: 'account' })), f('ifsc', 's', 'IFSC', and(P, { check: 'ifsc' })),
       f('basic', 'm', 'Basic', P), f('da', 'm', 'DA', P), f('hra', 'm', 'HRA', P), f('conveyance', 'm', 'Conveyance', P), f('allowance', 'm', 'Allowance', P), f('tds', 'm', 'TDS', P),
       f('dailyRate', 'q', 'Daily Rate', P), f('bata', 'm', 'Food Allowance', P), f('otRate', 'q', 'Overtime Rate', P), f('contractorId', 's', 'Contractor', { link: 'Contractors' }), f('workOrderId', 's', 'Work Order', { link: 'Work_Orders' }),
-      late('father', 's', 'Father or Guardian', P), late('dob', 'd', 'Date of Birth', P), late('gender', 's', 'Gender', P), late('address', 'l', 'Address', P), late('qualification', 's', 'Qualification', P),
-      late('advance', 'm', 'Advance Instalment', P), late('otherCut', 'm', 'Canteen, Mess and Other', P), late('leaveYear', 'n', 'Leave Days Per Year'), late('cardReprint', 'b', 'Card To Reprint'), late('cardCode', 's', 'Card Check Code'), late('regId', 's', 'Registration No'), late('erasedAt', 't', 'Details Erased At')] },
+      late('father', 's', 'Father or Guardian', P), late('dob', 'd', 'Date of Birth', and(P, { check: 'birth' })), late('gender', 's', 'Gender', P), late('address', 'l', 'Address', P), late('qualification', 's', 'Qualification', P),
+      late('advance', 'm', 'Advance Instalment', P), late('otherCut', 'm', 'Canteen, Mess and Other', P), late('leaveYear', 'n', 'Leave Days Per Year'), late('cardReprint', 'b', 'Card To Reprint'), late('cardCode', 's', 'Card Check Code'), late('regId', 's', 'Registration No'), late('erasedAt', 't', 'Details Erased At'), late('papersUntil', 'd', 'Entry Papers Valid Until')] },
     Compliance: { db: 'hr', key: 'complianceId', series: 'CMP', fields: [
       f('complianceId', 's', 'Compliance No'), f('empId', 's', 'Employee ID', and(REQ, { link: 'Employees' })), f('type', 's', 'Type', { one: ['Police', 'Medical', 'Safety', 'Trade'], req: true }), status(['Pending', 'Verified', 'Rejected', 'Cancelled']),
       f('reference', 's', 'Reference'), f('issue', 'd', 'Issue Date'), f('expiry', 'd', 'Expiry Date'), f('remarks', 'l', 'Remarks', P), f('documentId', 's', 'File'), late('result', 's', 'Result', { one: ['Applied', 'Fit', 'Fit with restriction'] })] },
@@ -300,7 +300,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.21', DATABASES: DATABASES, SEATS: SEATS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS,
+  const D = { VERSION: '2027.22', DATABASES: DATABASES, SEATS: SEATS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

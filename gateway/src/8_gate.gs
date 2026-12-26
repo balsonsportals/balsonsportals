@@ -34,7 +34,7 @@ function checkVehicle_(c) {
   if (same) refuse_(c.data.vehicle + ' is inside already since ' + same.vehicleEntryId + '. Mark it out first.', 'IN_USE');
 }
 
-/** The Gate sees only name, ID, department and status of a worker. The reasons to stop a worker are worked out here once more, and kept with the entry. */
+/** The Gate sees only name, ID, department and status of a worker, and the day until which the papers are valid. The reasons to stop a worker are worked out here once more, and kept with the entry. */
 function checkMovement_(c) {
   checkStay_(c, 'The worker');
   if (c.operation === 'cancel') return;

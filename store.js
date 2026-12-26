@@ -46,10 +46,10 @@
   const needPerson = id => { const w = typedPerson(id); if (!w) throw X.fail('BAD_INPUT', 'Choose a worker from the HR list. An outside party gets a tool pass.'); return w; };
 
   /** Saves entries that do not depend on each other and says how many were accepted. The refused ones leave the waiting list. */
-  async function many(list, what) {
+  async function many(list, what) {      // what: for one and for several, ['item issued', 'items issued']
     const a = await R.saveAll(list), bad = a.filter(x => x.state === 'refused'), ok = a.filter(x => x.state === 'saved').length;
     for (const x of bad) await R.remove(x.code, true);
-    return { answers: a, ok: ok, bad: bad, text: ok + ' ' + what + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
+    return { answers: a, ok: ok, bad: bad, text: C.many(ok, what[0], what[1]) + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
   }
   const plusDays = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10);
 
@@ -81,10 +81,10 @@
       const f = box.querySelector('form');
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const file = await U.shrink($('a-file').files[0]);
-        if (photo) { const r = await R.upload(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
+        if (photo) { const r = await U.keepFile(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
         const v = W.read(f, 'Tools', ['certNo', 'agency', 'certDueDate']), ch = {}; Object.keys(v).forEach(k => { if (v[k] !== t[k]) ch[k] = v[k]; }); if (!t.certRequired) ch.certRequired = true;
         if (Object.keys(ch).length) await W.send([['Tools', 'update', ch, { recordId: t.recordId }]]);
-        const r = await R.upload(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
+        const r = await U.keepFile(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
         U.closeWindow(true); U.toast(U.outcome(r, 'The certificate'));
       });
     });
@@ -111,7 +111,7 @@
       groups: [['Item', ['category', 'itemId', 'name', 'spec', 'uom', 'qty', 'needQty', 'bin', 'minPar']], ['More', ['buyOrRent', 'hsn', 'unitPrice', 'certRequired', 'certNo', 'certDueDate', 'notes']]] });
     const c = $('w-category'), set = () => { $('w-certRequired').value = NEEDS_CERT.includes(c.value) ? 'YES' : ''; }; c.addEventListener('change', set); set();
   }
-  const stop = t => W.cancel('Tools', t, 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
+  const stop = t => W.cancel('Tools', t, (typeof t.qty === 'number' && t.qty > 0 ? 'The stock of ' + num(t.qty) + ' ' + t.uom + ' goes off the list with it. ' : '') + 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
   const printLabels = list => { if (!list.length) { U.toast('No item is chosen.'); return; } P.show(P.toolLabels(list)); };
 
   // ---------------------------------------------------------------- Dashboard

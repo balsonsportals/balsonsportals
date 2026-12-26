@@ -50,7 +50,7 @@ function tries_(key, madeUp) {
   return {
     check: function () {
       const wait = (get().until || 0) - Date.now();
-      if (wait > 0) throw fail_('LOCKED', 'Too many wrong tries. Try again in ' + Math.ceil(wait / 60000) + ' minute(s).', { retryInSeconds: Math.ceil(wait / 1000) });
+      if (wait > 0) throw fail_('LOCKED', 'Too many wrong tries. Try again in ' + C.many(Math.ceil(wait / 60000), 'minute') + '.', { retryInSeconds: Math.ceil(wait / 1000) });
     },
     wrong: function () {
       const s = get();
@@ -68,8 +68,8 @@ function tries_(key, madeUp) {
 }
 /** The device proves itself with a key that it received at its first sign-in. The key is calculated, so it still works after a database is restored. */
 function deviceKey_(seat, id) { return hmac_('device|' + seat + '|' + id, prop_('DEVICE_SECRET')); }
-function device_(b, seat) {
-  const hit = (Array.isArray(b.devices) ? b.devices : []).slice(0, 4).filter(function (d) { return d && /^[\w-]{16,60}$/.test(String(d.id)) && same_(String(d.key), deviceKey_(seat, d.id)); })[0];
+function device_(b, seat) {      // a browser sends the key of every seat that was opened in it
+  const hit = (Array.isArray(b.devices) ? b.devices : []).slice(0, 2 * D.SEATS.length).filter(function (d) { return d && /^[\w-]{16,60}$/.test(String(d.id)) && same_(String(d.key), deviceKey_(seat, d.id)); })[0];
   if (!hit) return null;
   return findRow_('Devices', 'deviceId', hit.id) || { deviceId: hit.id, seat: seat, firstSeen: now_() };
 }
@@ -82,9 +82,9 @@ function signIn_(b) {
   tries.check();
   if (!seat || !/^\d{6}$/.test(pin) || !same_(hashPin_(seat.salt, pin), seat.pinHash)) {
     const r = tries.wrong();
-    if (seat) audit_({ seat: seat.seat, username: username, operator: operator }, r.minutes ? 'SIGN_IN_LOCKED' : 'SIGN_IN_FAILED', seat.seat, (device ? 'Known device. ' : 'New device. ') + (r.minutes ? 'Locked for ' + r.minutes + ' minute(s) after ' + r.total + ' wrong tries' : 'Wrong PIN'));
+    if (seat) audit_({ seat: seat.seat, username: username, operator: operator }, r.minutes ? 'SIGN_IN_LOCKED' : 'SIGN_IN_FAILED', seat.seat, (device ? 'Known device. ' : 'New device. ') + (r.minutes ? 'Locked for ' + C.many(r.minutes, 'minute') + ' after ' + r.total + ' wrong tries' : 'Wrong PIN'));
     if (device) { device.failedTries = r.total; device.lockUntil = r.minutes ? new Date(Date.now() + r.minutes * 60000).toISOString() : ''; if (device._row) updateRow_('Devices', device); else append_('Devices', [device]); }
-    if (r.minutes) return reject_('LOCKED', 'Too many wrong tries. Try again in ' + r.minutes + ' minute(s).', { retryInSeconds: r.minutes * 60 });
+    if (r.minutes) return reject_('LOCKED', 'Too many wrong tries. Try again in ' + C.many(r.minutes, 'minute') + '.', { retryInSeconds: r.minutes * 60 });
     return reject_('BAD_SIGN_IN', 'The username or PIN is not correct. ' + r.left + ' tries left.');
   }
   if (seat.status !== 'Active') return reject_('NOT_ALLOWED', 'This seat is disabled. Please contact Admin.');

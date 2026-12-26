@@ -47,6 +47,7 @@
     mobile: [function (s) { return /^[6-9]\d{9}$/.test(s); }, 'must be 10 digits starting with 6, 7, 8 or 9'],
     month: [function (s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s); }, 'must be a month such as 2027-01'],
     notFuture: [function (s) { return s <= todayIndia(); }, 'cannot be in the future'],
+    birth: [function (s) { const old = new Date(Date.parse(todayIndia()) - 14 * 365.25 * 86400000).toISOString().slice(0, 10); return s >= '1930-01-01' && s <= old; }, 'must be at least 14 years ago. Check the year'],
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
@@ -80,7 +81,7 @@
       const n = Number(value);
       return isFinite(n) ? n : String(value);                // text here fails the check below
     }
-    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().replace(/^'+(?=[=+\-@'])/, '');      // Google Sheets takes a leading apostrophe for a sign of its own
     if (NO_SPACES.indexOf(col.check) !== -1) s = s.replace(/[\s-]/g, '');
     if (UPPER.indexOf(col.check) !== -1) s = s.toUpperCase();
     return s;
@@ -185,10 +186,16 @@
     if (orders.length && !open.some(function (o) { return !o.end || o.end >= today; })) out.push('No work order of ' + con.agency + ' is valid today.');
     return out;
   }
+  /** The last day on which the police, medical and safety papers of one worker are all good, or '' when none of them runs out. A rejected paper counts as run out. The Gate gets this day only, and not which paper it is. */
+  const REJECTED_DAY = '2000-01-01';
+  function papersUntil(papers) {
+    return papers.filter(function (c) { return c.type !== 'Trade' && (c.status === 'Rejected' || (c.expiry && c.status !== 'Cancelled')); }).map(function (c) { return c.status === 'Rejected' ? REJECTED_DAY : c.expiry; }).sort()[0] || '';
+  }
   /** Why the guard should stop this worker, as a list of sentences. con: the contractor or null. inside: how many of its workers are inside now. */
   function entryWarnings(worker, con, orders, inside) {
     const out = [];
-    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + String(worker.status).toLowerCase() + ' by HR.');
+    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + (worker.status === 'Hold' ? 'on hold' : String(worker.status).toLowerCase()) + ' by HR.');
+    if (worker.papersUntil && worker.papersUntil < todayIndia()) out.push('A paper of ' + worker.name + ' is not valid. Ask HR.');
     if (!worker.contractorId) return out;
     if (!con) return out.concat('The contractor of this worker is not in the list.');
     contractorWarnings(con, orders).forEach(function (x) { out.push(x); });
@@ -261,7 +268,10 @@
   /** What may still come on this order line. */
   function stillOpen(line, waiting) { return Math.max(0, Math.round((line.qty - (line.accepted || 0) - (waiting || 0)) * 1000) / 1000); }
 
-  const C = { TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  /** 1 worker, 2 workers. */
+  function many(n, one, more) { return n + ' ' + (n === 1 ? one : more || one + 's'); }
+
+  const C = { many: many, TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, papersUntil: papersUntil, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

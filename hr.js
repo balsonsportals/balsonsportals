@@ -19,7 +19,7 @@
   function certTag(id, type) {
     const c = cert(id, type);
     if (!c) return tag('warn', 'No record');
-    if (c.expiry && days(c.expiry) < 0) return tag('bad', 'Blocked: expired');
+    if (c.expiry && days(c.expiry) < 0) return tag('bad', type === 'Trade' ? 'Expired' : 'Blocked: expired');
     const word = c.result || (c.status === 'Verified' && type === 'Medical' ? 'Fit' : c.status);
     return tag(c.status === 'Verified' ? (c.expiry && days(c.expiry) <= 30 ? 'warn' : 'ok') : c.status === 'Rejected' ? 'bad' : 'warn', word + (c.status === 'Verified' && c.expiry && days(c.expiry) <= 30 ? ', due soon' : ''));
   }
@@ -68,14 +68,14 @@
     },
     draw: () => {
       const all = live('Employees'), on = all.filter(e => e.status === 'Active'), by = c => on.filter(e => e.category === c).length, exp = expiring(), regs = live('Registrations').filter(r => r.status === 'New').length, leaves = live('Leaves').filter(l => l.status === 'Pending').length;
-      const held = all.filter(e => e.status !== 'Exited' && tools(e.empId)).length, tbd = on.filter(payTbd).length, t = [['Direct staff', num(by('Monthly') + by('Daily')), by('Monthly') + ' monthly, ' + by('Daily') + ' daily wages', 'monthly'], ['Contract workers', num(by('Contract')), live('Contractors').filter(c => c.status === 'Active').length + ' active contractor(s)', 'contract:workers'], ['Expiry alerts', num(exp.length), exp.filter(x => x.days < 0).length + ' expired', 'certificates']];
+      const held = all.filter(e => e.status !== 'Exited' && tools(e.empId)).length, tbd = on.filter(payTbd).length, t = [['Direct staff', num(by('Monthly') + by('Daily')), by('Monthly') + ' monthly, ' + by('Daily') + ' daily wages', 'monthly'], ['Contract workers', num(by('Contract')), C.many(live('Contractors').filter(c => c.status === 'Active').length, 'active contractor'), 'contract:workers'], ['Expiry alerts', num(exp.length), exp.filter(x => x.days < 0).length + ' expired', 'certificates']];
       if (isHr()) {
         const last = H.lastPay(); t.push(['Monthly payout, ' + last.name, last.Monthly === null ? 'TBD' : '\u20b9 ' + num(Math.round(last.Monthly)), last.MonthlyNote, 'payroll'], ['Daily wages payout, ' + last.name, last.Daily === null ? 'TBD' : '\u20b9 ' + num(Math.round(last.Daily)), last.DailyNote, 'payroll:Daily'], ['New registrations', num(regs), regs ? 'Waiting for your review' : 'None waiting', 'registrations'], ['Pending leave', num(leaves), leaves ? 'Waiting for your decision' : 'None waiting', 'leaves'], ['Hold Exit', num(held), 'Workers with tools from Store', 'monthly'], ['Pay rate TBD', num(tbd), tbd ? 'Held until the rate is entered' : 'Every active worker has a rate', 'monthly:tbd']);
       }
       $('h-tiles').innerHTML = S.tiles(t);
       const agd = live('Agency_Drafts').filter(a => a.status === 'Sent to HR').length, todo = [];
       const n = S.plural, dead = exp.filter(x => x.days < 0).length, idle = missing();
-      if (dead) todo.push(['bad', 'Expired', n(dead, 'certificate or contract', 'certificates and contracts') + ' expired', 'These workers are blocked at the Main Gate until the new date is in.', 'certificates', 'Renew']);
+      if (dead) todo.push(['bad', 'Expired', n(dead, 'certificate or contract', 'certificates and contracts') + ' expired', 'The Main Gate stops a worker whose police, medical or safety paper has expired.', 'certificates', 'Renew']);
       if (isHr() && regs) todo.push(['warn', 'To check', n(regs, 'new registration'), 'Check the papers, then approve or reject.', 'registrations', 'Review']); if (isHr() && leaves) todo.push(['warn', 'Decide', n(leaves, 'leave request'), 'Approve or reject.', 'leaves', 'Look']);
       if (idle) todo.push(['warn', 'To do', n(idle, 'worker') + ' without a mark for today', 'Monthly and daily staff', 'attendance:day', 'Mark']);
       live('Pay_Runs').filter(r => r.status === 'Returned').forEach(r => todo.push(['bad', 'Returned', 'Payroll ' + r.month + ' ' + r.category.toLowerCase() + ' was returned', 'Admin wrote why. Correct it and send it again.', 'payroll:' + r.category + ':' + r.month])); live('Contract_Bills').filter(b => b.status === 'Returned').forEach(b => todo.push(['bad', 'Returned', b.billId + ' was returned', 'Admin wrote why. Correct it and send it again.', 'contract:bills']));
@@ -93,7 +93,7 @@
   async function samples() {
     const w = (category, name, trade, dept, more) => ['Employees', 'create', Object.assign({ category: category, name: name, trade: trade, dept: dept, site: P.letterhead().site, joinDate: Y.addMonths(today().slice(0, 7), -1) + '-01' }, more)];
     const a = await W.send([w('Monthly', 'Sample Lead Engineer', 'Lead Site Engineer', 'Site Engineering', { basic: 28000, hra: 10000, allowance: 7000 }), w('Monthly', 'Sample HSE Officer', 'Site HSE Officer', 'HSE & Quality', { basic: 22000, hra: 6000, allowance: 4000 }), w('Daily', 'Sample TIG Welder', 'IBR TIG Welder', 'Welding & Fabrication', { dailyRate: 950, bata: 150 }), w('Daily', 'Sample Alignment Fitter', 'Alignment Fitter', 'Mechanical & Erection', { dailyRate: 850, bata: 150 })]);
-    return U.outcome(Object.assign({}, a[0], { key: '' }), 'The four sample workers');
+    return a[0].state === 'saved' ? 'The four sample workers were saved.' : 'The four sample workers are safe on this device and will be sent.';
   }
 
   // ---------------------------------------------------------------- Registrations
@@ -191,12 +191,14 @@
     if (tools(e.empId)) { U.openWindow('Hold Exit: ' + e.name, '<div class="bp-note bad">' + tools(e.empId) + (tools(e.empId) === 1 ? ' tool is' : ' tools are') + ' still on loan from Store. The exit can be completed when Store has taken everything back. Only Admin can allow an exception, with a reason.</div>'); return; }
     U.openWindow('Exit of ' + e.name, '<form><p>The worker leaves the working lists. The records stay. Collect the ID card.</p>' + U.field('x-date', 'Last working day', { type: 'date', value: today() }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Mark as exited</button></form>', box => { U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const a = await W.send([['Employees', 'update', { status: 'Exited', exitDate: U.val('x-date') }, { recordId: e.recordId }]]); U.closeWindow(true); U.toast(U.outcome(a[0], 'The exit')); }); });
   }
+  /** Somebody with this name or this mobile is in the list already. */
+  const twin = d => { const x = live('Employees').find(w => Y.same(w.name, d.name) || (d.phone && w.phone === d.phone)); return x ? (Y.same(x.name, d.name) ? 'A worker with this name' : 'A worker with this mobile number') + ' is already in the list: ' + (x.empId || 'waiting to be sent') + ', ' + x.name + (x.status === 'Exited' ? ', exited' : '') + '. If this is another person, press Save once more.' : ''; };
   H.edit = function (e, category, given) {
     const cat = e ? e.category : category, own = cat !== 'Contract', o = {
       blood: { options: BLOOD }, gender: { options: [['', 'Not set'], 'Male', 'Female', 'Other'] }, dept: { list: S.names('Employees', 'dept', D.WORK_DEPARTMENTS) }, trade: { list: S.names('Employees', 'trade') }, site: { list: S.names('Employees', 'site'), hint: e ? 'Use Site transfer when the worker moves, so that the history is kept.' : '' }, contractorId: { options: contractors(), required: !own }, workOrderId: { options: orders() },
       dailyRate: { hint: 'A number, or TBD when it is not known yet.' }, otRate: { hint: 'For one hour. A number or TBD.' }, advance: { hint: 'Taken from the pay of every month until you empty it.' }, otherCut: { hint: 'Taken from the pay of every month.' }, leaveYear: { hint: 'Casual, sick and earned leave together.' }, aadhaar: { hint: 'All 12 digits. Only the last 4 are shown afterwards.' }
     };
-    W.record({ table: 'Employees', rec: e || null, title: e ? e.empId + ' ' + e.name : own ? 'New worker, ' + P.CATEGORY[cat] : 'New contract worker', what: 'The worker', options: o, reason: e ? exitReason(e) : null,
+    W.record({ table: 'Employees', rec: e || null, title: e ? e.empId + ' ' + e.name : own ? 'New worker, ' + P.CATEGORY[cat] : 'New contract worker', what: 'The worker', options: o, reason: e ? exitReason(e) : null, warn: twin,
       data: e ? null : Object.assign({ category: cat, site: P.letterhead().site, joinDate: today(), status: 'Active' }, cat === 'Daily' ? { dailyRate: C.TBD } : {}, given), more: link => ['Police', 'Medical'].map(t => ['Compliance', 'create', { empId: link, type: t }]),
       groups: [['Work', ['name', 'trade', 'dept', 'site', 'status', 'joinDate', 'exitDate']]].concat(own ? [] : [['Contractor', ['contractorId', 'workOrderId']]], [['Personal', ['father', 'dob', 'gender', 'blood', 'phone', 'emergency', 'address', 'qualification']], ['Identity', ['aadhaar', 'pan', 'uan', 'esic']]], own ? [['Bank', ['bank', 'account', 'ifsc']], ['Pay', cat === 'Monthly' ? ['basic', 'da', 'hra', 'conveyance', 'allowance', 'otRate', 'tds', 'advance', 'otherCut', 'leaveYear'] : ['dailyRate', 'bata', 'otRate', 'advance', 'otherCut', 'leaveYear']]] : []) });
   };
@@ -228,9 +230,8 @@
     return c.toDataURL('image/jpeg', 0.85);
   }
   async function upload(e, category, file, expiry) {
-    const r = await R.upload(category === D.WORKER_FILES.photo ? await portrait(file) : await U.shrink(file), { folder: FOLDER[e.category], title: category + ' of ' + e.name, reference: e.empId, category: category, expiry: expiry || '' });
+    const r = await U.keepFile(category === D.WORKER_FILES.photo ? await portrait(file) : await U.shrink(file), { folder: FOLDER[e.category], title: category + ' of ' + e.name, reference: e.empId, category: category, expiry: expiry || '' });
     if (category === D.WORKER_FILES.photo) delete faces[e.empId];
-    if (r.state === 'refused') { await R.remove(r.code, true); throw X.fail('BAD_INPUT', r.error); }
     if (r.state === 'saved') R.sync();
     return r;
   }

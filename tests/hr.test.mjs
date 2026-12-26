@@ -113,7 +113,7 @@ test('NEW-26, R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0'
   saved(cancel(g, 'admin', 'Rate_Table', g.table('Rate_Table').find(r => r.name === D.RATES.esicLimit).rateId)); bad(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }), /has not confirmed these rates.*ESIC, wage limit/); assert.equal(g.table('Pay_Lines').length, 0); assert.equal(g.table('Pay_Runs').length, 0);
   saved(one(g, 'admin', 'Rate_Table', 'create', { name: D.RATES.esicLimit, value: 21000, startDate: MONTH + '-02', source: 'Test', confirmedBy: 'Test', status: 'Confirmed' }));
   saved(one(g, 'hr', 'Employees', 'create', { category: 'Monthly', name: 'Basic Unknown', joinDate: MONTH + '-10' })); mark(g, month('BHLS-OR-M-002', MONTH).filter(x => x.date >= MONTH + '-10'));
-  const r = fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })), l = g.table('Pay_Lines'); assert.equal(r.run.held, 2); assert.equal(r.run.totalNet, 0); assert.deepEqual(l.map(x => x.net), ['', '']); assert.match(l[0].note, /1 day\(s\) are not marked/); assert.match(l[1].note, /basic pay is not entered/);
+  const r = fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })), l = g.table('Pay_Lines'); assert.equal(r.run.held, 2); assert.equal(r.run.totalNet, 0); assert.deepEqual(l.map(x => x.net), ['', '']); assert.match(l[0].note, /1 day is not marked/); assert.match(l[1].note, /basic pay is not entered/);
 });
 
 test('R-HR-07, R-HR-08 daily wages: advances, holidays, opening and closing balance over two months', () => {
