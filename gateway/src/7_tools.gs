@@ -122,13 +122,14 @@ function changesOf_(table, fields, fits) {
 // ---- Reports that need more than a device holds
 /** b.what: moves (every change of a quantity, from the history that nobody can edit), transfers (a tool on loan that went to another site or work bay, from the same history) or receipts (goods that Store accepted at the Gate). b.from and b.to: days in India. */
 function toolMoves_(b, me) {
-  const no = storeOrAdmin_(b, me); if (no) return no;
+  /* Purchase sees what Store accepted, and nothing else of the stock movements. */
+  const no = me.seat === 'purchase' && b.what === 'receipts' ? null : storeOrAdmin_(b, me); if (no) return no;
   const MOST = 2000, from = date_(b.from, 'The first day'), to = date_(b.to, 'The last day'), day = function (t) { return new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10); }, fits = function (t) { const d = t ? day(t) : ''; return d >= from && d <= to; };
   if (to < from) throw fail_('BAD_INPUT', 'The last day cannot be before the first day.');
   let list = [];
   if (b.what === 'receipts') {
     const gate = {}; rows_('Material_Inward').forEach(function (m) { gate[m.ref] = m; });
-    list = rowsWhere_('Gate_Acceptance', 'createdAt', fits).filter(function (a) { return /^IN-/.test(a.gateRef) && (a.status === 'Accepted' || a.status === 'Corrected'); }).map(function (a) { const g = gate[a.gateRef] || {}; return { time: a.createdAt, acceptanceId: a.acceptanceId, gateRef: a.gateRef, date: g.date || '', itemId: a.itemId, qty: a.qty, status: a.status, requirementId: a.requirementId, challan: g.challan || '', reason: a.reason, operator: a.operator }; });
+    list = rowsWhere_('Gate_Acceptance', 'createdAt', fits).filter(function (a) { return /^IN-/.test(a.gateRef) && (a.status === 'Accepted' || a.status === 'Corrected'); }).map(function (a) { const g = gate[a.gateRef] || {}; return { time: a.createdAt, acceptanceId: a.acceptanceId, gateRef: a.gateRef, date: g.date || '', itemId: a.itemId, qty: a.qty, status: a.status, requirementId: a.requirementId, orderLineId: a.orderLineId, challan: g.challan || '', reason: a.reason, operator: a.operator }; });
   } else if (b.what === 'transfers') {
     const has = function (v) { return v === undefined || v === null ? '' : v; };
     changesOf_('Loans', ['loanId', 'itemId', 'empId'], fits).forEach(function (x) {
