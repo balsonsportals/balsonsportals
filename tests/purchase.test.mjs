@@ -156,6 +156,13 @@ test('R-PU-16 every step stands in the history and in the audit log, with seat, 
   fine(g.as('purchase', 'history', { table: 'Purchase_Requirements', recordId: prq(g, w.requirementId).recordId })); const file = fine(g.as('purchase', 'purchaseExport')).file; assert.deepEqual([file.kind, file.tables.Purchase_Orders.length, file.tables.Vendor_Payments.length], ['Purchase backup', 1, 1]);
 });
 
+test('The reasons go to Admin in the same request as the order, only the five fields of that window are taken, and notes of the Store list stay out of the order', () => {
+  const g = open(), v = vendor(g), id = tool(g, { spec: '[ACTION: Add technical specification before RFQ]' }), tip = tool(g, { name: 'Test distributor', spec: '400 V, See ratings/dimensions in Item Name; verify brand/duty cycle' }), o = draft(g, v, [{ itemId: id, qty: 10, rate: 100 }, { itemId: tip, qty: 1, rate: 50 }]), send = data => { const x = order(g, o); return g.as('purchase', 'orderStep', { code: code(), step: 'submit', recordId: x.recordId, version: x.version, data }); };
+  assert.ok(lines(g, o).every(l => !/ACTION|verify/.test(l.description))); assert.match(lines(g, o)[1].description, /Test distributor, 400 V$/);
+  no(send({}), /fewer than 3 quotes/); no(send({ quoteReason: 'Only one dealer', taxKind: 'Nothing' }), /GST/); assert.equal(order(g, o).status, 'Draft'); assert.equal(order(g, o).quoteReason || '', '', 'a refused step writes nothing');
+  fine(send({ quoteReason: 'Only one dealer', note: 'Please today', total: 1, status: 'Approved', vendorId: 'VEN-999' })); const x = order(g, o); assert.deepEqual([x.status, x.quoteReason, x.note, x.vendorId, x.total], ['With Admin', 'Only one dealer', 'Please today', v, 1239]);
+});
+
 test('Fewer than three quotes and a dearer vendor need a reason, and Admin sees the difference in rupees', () => {
   const g = open(), v = vendor(g), id = tool(g), o = draft(g, v, [{ itemId: id, qty: 10, rate: 100 }]); no(step(g, o, 'submit'), /fewer than 3 quotes/); quotes(g, id, [100, 90]); saved(change(g, 'purchase', 'Purchase_Orders', order(g, o), { quoteReason: 'Third vendor did not answer' })); no(step(g, o, 'submit'), /Rs 100 more than the lowest/);
   saved(change(g, 'purchase', 'Purchase_Orders', order(g, o), { vendorReason: 'Delivers tomorrow' })); fine(step(g, o, 'submit')); assert.equal(order(g, o).aboveLowest, 100); assert.deepEqual(lines(g, o)[0].offers.map(x => x[1]), [100, 90]); assert.deepEqual([order(g, o).value, order(g, o).tax, order(g, o).total], [1000, 180, 1180]);

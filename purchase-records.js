@@ -15,7 +15,7 @@
     orders.forEach(o => linesOf(o).forEach(l => (now().accepted[l.lineId] || []).forEach(a => { const g = now().inwardOf[a.gateRef], n = g ? g.qty : a.qty || 0, ok = a.status === 'Rejected' ? 0 : a.qty; came += n; back += Math.max(0, n - ok); })));
     return { done: done.length, late: late, share: done.length ? Math.round((done.length - late) / done.length * 100) : null, came: K.paise(came), refused: K.paise(back) };
   }
-  const onTime = v => { const r = record(v); return r.share === null ? '<span class="bp-muted">No delivery yet</span>' : tag(r.share >= 90 ? 'ok' : r.share >= 70 ? 'warn' : 'bad', r.share + ' %') + '<br><span class="bp-muted">of ' + S.plural(r.done, 'order') + '</span>'; };
+  const onTime = v => { const r = record(v); return r.share === null ? '<span class="bp-muted">No full delivery yet</span>' : tag(r.share >= 90 ? 'ok' : r.share >= 70 ? 'warn' : 'bad', r.share + ' %') + '<br><span class="bp-muted">of ' + S.plural(r.done, 'order') + '</span>'; };
   const ordered = v => Q.paiseSum(...of(v).orders.filter(o => Q.COUNTED.includes(o.status)).map(o => Q.orderValue(o, linesOf(o)))), owed = v => Q.paiseSum(...of(v).bills.map(Q.payable));
   const SHOW = { Active: v => v.status === 'Active', Blocked: v => v.status === 'Blocked', small: v => Q.SMALL.includes(v.size), '': () => true };
   const found = k => now().vendors.filter(v => SHOW[k](v) && W.matches($('v-find').value, v.vendorId, v.name, v.contact, v.phone, v.gstin, v.goods));
@@ -39,7 +39,7 @@
       W.grid($('ve-orders'), { table: 'Purchase_Orders', rows: S.newest(x.orders.slice(), 'orderId'), page: 10, empty: 'No order yet.', cols: T.ORDER_COLS.filter(c => c.name !== 'vendorId') });
       T.billGrid($('ve-bills'), S.newest(x.bills.slice(), 'billDate'), true); T.payGrid($('ve-pays'), x.pays);
       W.grid($('ve-rfqs'), { table: 'Rfqs', rows: S.newest(x.rfqs, 'rfqId'), page: 8, empty: 'No enquiry was sent.', cols: [{ name: 'rfqId', label: 'Enquiry', html: q => '<span class="bp-num">' + esc(q.rfqId || 'No number yet') + '</span>' }, { name: 'date', html: q => esc(P.dmy(q.date)) }, { name: 'lines', label: 'Items', html: q => num(q.lines.length) + ' ' + esc(q.lines.slice(0, 2).map(l => T.itemName(l[0])).join(', ')) }] });
-      const rates = now().tools.map(t => [t, T.rateOf(t, v.vendorId)]).filter(p => p[1]);
+      const rates = now().tools.concat(now().others).map(t => [t, T.rateOf(t, v.vendorId)]).filter(p => p[1]);
       W.grid($('ve-rates'), { table: 'Tools', rows: rates.map(p => Object.assign({}, p[0], { _rate: p[1] })), page: 10, empty: 'No rate of this vendor is typed in.', cols: [{ name: 'itemId', label: 'Item', html: t => T.itemCell(t.itemId) }, { name: 'rate', label: 'Rate without GST', num: true, html: t => { const low = T.lowestRate(t); return rupees(t._rate.rate) + (low && low.rate < t._rate.rate ? '<br><span class="bp-muted">lowest ' + rupees(low.rate) + '</span>' : ' <span class="st-low">Lowest</span>'); } }, { name: 'date', label: 'Quoted on', html: t => esc(P.dmy(t._rate.date)) }] });
     }
   });

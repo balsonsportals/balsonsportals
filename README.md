@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** the Purchase Portal, the fifth one, is ready for TEST (gateway 2027.20). LIVE is not open yet.
+**State:** the Purchase Portal, the fifth one, is on TEST (gateway 2027.21). LIVE is not open yet.
 
 | Path | Contents |
 |---|---|

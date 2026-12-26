@@ -109,7 +109,7 @@
   /** Asks one question before a step that cannot simply be undone. run(reason) */
   function ask(title, text, button, run, o) {
     o = o || {};
-    U.openWindow(title, '<form><p>' + esc(text) + '</p>' + (o.noReason ? '' : U.field('w-why', 'Reason', { max: 300, required: !o.optional })) + '<div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn' + (o.calm ? '' : ' danger') + '" type="submit">' + esc(button) + '</button><button type="button" class="bp-btn soft" id="w-no">Go back</button></div></form>', box => {
+    U.openWindow(title, '<form><p>' + esc(text) + '</p>' + (o.noReason ? '' : U.field('w-why', o.optional ? 'Comment, if you want to write one' : 'Reason', { max: 300, required: !o.optional })) + '<div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn' + (o.calm ? '' : ' danger') + '" type="submit">' + esc(button) + '</button><button type="button" class="bp-btn soft" id="w-no">Go back</button></div></form>', box => {
       $('w-no').onclick = () => U.closeWindow(true);
       U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const m = await run($('w-why') ? U.val('w-why') : ''); U.closeWindow(true); if (m) U.toast(m); });
     });
