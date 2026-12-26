@@ -4,7 +4,7 @@
 Object.assign(RULES, {
   Tools: { check: checkTool_, after: afterTool_ }, Loans: { check: checkLoan_, after: afterLoan_ }, Loan_Returns: { check: checkReturn_, after: afterReturn_ },
   Tool_Passes: { check: checkPass_, after: afterPass_ }, Gate_Acceptance: { check: checkAcceptance_, after: afterAcceptance_ }, Stock_Counts: { check: checkCount_, after: afterCount_ },
-  Quotes: { check: checkQuote_ }, Rfqs: { check: checkRfq_ }, Rentals: { check: checkRental_ }, Kits: { check: checkKit_ }, HSE_Gaps: { check: checkGap_ }
+  Quotes: { check: checkQuote_, after: afterQuote_ }, Rfqs: { check: checkRfq_, after: afterRfq_ }, Purchase_Requirements: { check: checkRequirement_ }, Rentals: { check: checkRental_ }, Kits: { check: checkKit_ }, HSE_Gaps: { check: checkGap_ }
 });
 const BUYER_FIELDS = ['hsn', 'unitPrice', 'buyOrRent'];
 
@@ -32,9 +32,11 @@ function checkTool_(c) {
   if (is.certRequired && c.data.certRequired === false) onlyWhole_(c.me, 'Taking the certificate off an item');
   fixed_(c, ['gapId'], 'The link to the safety list cannot be changed.');
   if (promoted && known_('HSE_Gaps', c.data.gapId, 'Safety item').status !== 'Open') refuse_('This safety item is already in the catalogue.', 'IN_USE');
+  if (c.data.needQty !== undefined && c.data.needQty !== (c.rec ? is.needQty : '')) { onlyWhole_(c.me, 'Changing how many are needed'); if (typeof c.data.needQty === 'number') fullUnits_(next_(c), c.data.needQty); }
   if (c.data.qty === undefined || (c.rec && c.data.qty === is.qty)) return;
   if (c.data.qty === '') c.data.qty = C.TBD;
   if (c.rec && typeof is.qty === 'number') onlyWhole_(c.me, 'Changing a confirmed quantity by hand');
+  if (typeof c.data.qty === 'number' && promoted) return;             // a safety item that is needed. Nobody has counted it yet
   if (typeof c.data.qty === 'number') { c.data.qtyConfirmedBy = c.me.operator; c.data.qtyConfirmedAt = now_(); return; }
   if (c.data.qty !== C.TBD || !c.rec) return;
   if (typeof is.qty === 'number' && text_(c.reason, 500).length < 3) refuse_('Give a reason for setting a confirmed count back to TBD.', 'BAD_INPUT');
@@ -147,6 +149,7 @@ function afterPass_(c) {
 function gateEntry_(ref) { return findRow_('Material_Inward', 'ref', ref) || findRow_('Material_Outward', 'ref', ref); }
 /** Stock changes only here: when Store accepts what the Gate has entered. */
 function checkAcceptance_(c) {
+  serverOnly_(c, ['requirementId']);
   if (c.operation === 'update') refuse_('A decision cannot be edited. Cancel it with a reason and decide again.');
   if (c.operation === 'cancel') { if (!/^OUT-/.test(c.rec.gateRef) && effectOf_('store', c.rec.recordId, 0)) enough_(c.rec.itemId, c.rec.qty, 'This decision can no longer be taken back.'); return; }
   const g = gateEntry_(c.data.gateRef), status = c.data.status || 'Accepted';
@@ -166,11 +169,13 @@ function checkAcceptance_(c) {
   fullUnits_(tool, c.data.qty);
   if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
   if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
+  c.data.requirementId = /^IN-/.test(g.ref) && !g.challan ? requirementFor_(tool.itemId) : '';      // material that comes back on a challan was not bought
 }
 function afterAcceptance_(c) {
   const sign = /^OUT-/.test(c.rec.gateRef) ? -1 : 1;
   if (c.operation === 'create' && c.rec.status !== 'Rejected') moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
   if (c.operation === 'cancel' && effectOf_('store', c.rec.recordId, 0)) moveStock_(c, 0, c.rec.itemId, -sign * c.rec.qty);
+  if (c.operation !== 'update') receive_(c, c.operation === 'cancel' ? -1 : 1);
 }
 
 // ---- Stock counts. The difference is worked out here and moves the stock only after approval.
@@ -269,11 +274,11 @@ function storeLog_() {
   return { rows: list.sort(function (a, b) { return a.time < b.time ? 1 : -1; }).slice(0, 300) };
 }
 
-const STORE_ORDER = ['HSE_Gaps', 'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Rentals', 'Kits'];
+const STORE_ORDER = ['HSE_Gaps', 'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits'];
 /* These belong to the stock of their item. An import brings them back only together with the item. */
-const WITH_ITEM = ['Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts'];
+const WITH_ITEM = ['Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Purchase_Requirements'];
 /* What Reset ends. Finished movements stay, because they are the history. */
-const STILL_OPEN = { HSE_Gaps: ['Open', 'Added'], Tools: ['Active', 'Not in use'], Loans: ['Open'], Tool_Passes: ['At gate', 'Out', 'Returned'], Stock_Counts: ['Draft'], Quotes: ['Open'], Rentals: ['Active'], Kits: ['Active'] };
+const STILL_OPEN = { HSE_Gaps: ['Open', 'Added'], Tools: ['Active', 'Not in use'], Loans: ['Open'], Tool_Passes: ['At gate', 'Out', 'Returned'], Stock_Counts: ['Draft'], Quotes: ['Open'], Purchase_Requirements: K.ASKED, Rentals: ['Active'], Kits: ['Active'] };
 
 function storeExport_(b, me) {
   const out = {};

@@ -13,10 +13,10 @@
   const vendorEntry = i => (t, v) => save(t, { vendorRates: rates(t).map((x, k) => k !== i ? x : { name: x.name || 'Vendor ' + letter(i), rate: v, date: v === '' ? '' : T.today() }) });
   const quoteRows = () => { const s = $('q-show').value, c = $('q-cat').value; return T.active().filter(t => t.itemId && (!c || t.category === c) && (s !== 'rate' || (line(t).low || {}).vendor >= 0) && (s !== 'none' || !line(t).low) && (s !== 'Buy' && s !== 'Rent' || t.buyOrRent === s) && (s !== 'low' || C.lowStock(t)) && W.matches($('q-find').value, t.itemId, t.name, t.spec, t.hsn, rates(t).map(r => r.name).join(' '))); };
   S.add('quotes', 'Quotes', {
-    open: el => {
+    open: (el, a) => {
       chosen.clear(); el.innerHTML = S.tabs(TABS, 'quotes'); note(el);
       el.insertAdjacentHTML('beforeend', '<div id="q-sum"></div>' + card('Compare three vendors', S.search('q-find', 'Search item, HSN or vendor', S.pick('q-show', 'Show', [['', 'All items'], ['Buy', 'Buy'], ['Rent', 'Evaluate rent'], ['low', 'At or below the reorder level'], ['rate', 'With a vendor rate'], ['none', 'Without any rate']]) + S.pick('q-cat', 'Category', [['', 'All']].concat(T.CATS))) + '<div class="bp-row">' + (T.may('Rfqs') ? button('q-rfq', 'Ask vendors for quotes', '') : '') + button('q-csv', 'Export CSV') + '<span class="bp-muted" id="q-n"></span></div><div id="q-list" class="st-quotes"></div>', '', 'quotes'));
-      S.redraw('q-find', 'q-show', 'q-cat'); $('q-csv').onclick = () => T.stockCsv(quoteRows());
+      if (a) $('q-find').value = a; S.redraw('q-find', 'q-show', 'q-cat'); $('q-csv').onclick = () => T.stockCsv(quoteRows());
       if ($('q-rfq')) $('q-rfq').onclick = () => { const l = T.active().filter(t => chosen.has(t.recordId)); if (l.length) request(l.map(t => [t, line(t).qty])); else U.toast('Tick the items first.'); };
     },
     draw: () => {
@@ -76,6 +76,8 @@
       const f = box.querySelector('form'); U.onSubmit(f, f.querySelector('.bp-msg'), async () => { const d = U.val('re-end'); if (r.hireStart && d < r.hireStart) throw X.fail('BAD_INPUT', 'The last day cannot be before the first day.'); const a = await W.send([['Rentals', 'update', { status: 'Ended', hireEnd: d }, { recordId: r.recordId }]]); U.closeWindow(true); U.toast(U.outcome(a[0], 'The hire')); });
     });
   }
+
+  Object.assign(T, { request: request, line: line, rupees: rupees });
 
   // ---------------------------------------------------------------- Reorder list
   const low = () => T.active().filter(C.lowStock);

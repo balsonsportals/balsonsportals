@@ -72,6 +72,11 @@ function contract(g) {
 export function site() {
   const g = readyGoogle();
   ask(g, 'store', 'storeImport', { pin: g.pins.store, confirm: 'IMPORT', file: CATALOGUE });
+  // The shelf is counted, apart from the spanners and the slings. A part of what the site needs is missing.
+  const shelf = { 'HF-002': [4, 8], 'LR-001': [8, 8], 'LR-003': [2, 4], 'PT-001': [1, 1], 'PT-002': [6, 6], 'CH-001': [2.5, 10], 'CC-001': [0, 50] };
+  for (const [id, [n, need]] of Object.entries(shelf)) { change(g, 'store', 'Tools', 'itemId', id, { needQty: need }); save(g, 'store', ['Stock_Counts', { status: 'Approved' }, save(g, 'store', ['Stock_Counts', { itemId: id, counted: n }])[0].recordId]); }
+  save(g, 'store', ['Purchase_Requirements', { itemId: 'CC-001', qty: 50, date: day(0), neededBy: day(9), reason: 'Zero stock' }], ['Purchase_Requirements', { itemId: 'LR-003', qty: 2, date: day(0), neededBy: day(14), reason: 'Partial stock' }]);
+  save(g, 'store', ['Rfqs', { date: day(0), vendor: 'Sample Traders', lines: [['CC-001', 50, 'MTR', '', '', 18]] }]);
   // The sample people of the TEST setup get names that read like names, and stay clearly invented.
   change(g, 'hr', 'Employees', 'empId', ENGINEER, { name: 'Asha Example', trade: 'Site engineer', phone: MOBILE, joinDate: MONTH + '-01' });
   change(g, 'hr', 'Employees', 'empId', FITTER, { name: 'Ravi Example', phone: MOBILE, bank: 'Sample Bank', account: ACCOUNT, ifsc: IFSC, joinDate: MONTH + '-01' });

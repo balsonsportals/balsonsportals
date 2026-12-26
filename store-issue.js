@@ -19,7 +19,7 @@
 
   // ---------------------------------------------------------------- Issue one tool
   let last = null, sending = false;                                    // sending: the stock may already be lower because of this very issue
-  S.add('issue', 'Issue a tool', {
+  S.add('issue', 'Issue & Return', {
     open: (el, id) => {
       el.innerHTML = S.tabs(TABS, 'issue');
       if (!T.keeps()) { closed(el); return; }
@@ -51,7 +51,7 @@
   function check() {
     if (sending) return;
     const t = T.typedItem('is-item'), w = T.typedPerson('is-emp'), box = $('is-lock'), lock = t && C.lockedWhy(t), qty = Number($('is-qty').value);
-    $('is-item-i').innerHTML = t ? '<span class="st-thumb">' + T.face(t) + '</span><b>' + esc(t.name) + '</b>, in store ' + (t.qty === C.TBD ? 'TBD' : esc(num(t.qty) + ' ' + t.uom)) : '';
+    $('is-item-i').innerHTML = t ? '<span class="st-thumb">' + T.face(t) + '</span><b>' + esc(t.name) + '</b>, ' + (t.qty === C.TBD ? 'in store TBD' : T.checkState(t) === 'list' ? 'in the list ' + esc(num(t.qty) + ' ' + t.uom) + '. <span class="bp-need">Nobody has counted it yet. Look at the shelf first.</span>' : 'in store ' + esc(num(t.qty) + ' ' + t.uom)) : '';
     const pic = $('is-item-i').querySelector('button'); if (pic) pic.onclick = () => T.showPicture(t); T.showFaces($('is-item-i'));
     $('is-emp-i').innerHTML = w ? '<b>' + esc(w.name) + '</b>' + (w.dept ? ', ' + esc(w.dept) : '') + (w.status !== 'Active' ? ' ' + tag('bad', w.status) : '') : '';
     const more = t && !lock ? C.issueProblem(t, w || null, qty) : lock;
@@ -174,17 +174,18 @@
     const done = new Set(live('Gate_Acceptance').map(a => a.gateRef)), onPass = new Set(live('Challans').filter(c => c.passId).map(c => c.ref));
     return S.newest(live('Material_Inward').map(m => Object.assign({ way: 'In' }, m)).concat(live('Material_Outward').map(m => Object.assign({ way: 'Out' }, m))).filter(m => m.ref && !m.passId && !done.has(m.ref) && !(m.challan && onPass.has(m.challan))), 'updatedAt');
   }
-  T.waiting = waiting;
-  S.add('gate', 'Gate entries', {
+  T.waiting = waiting; const here = () => waiting().filter(m => isWay(m.ref));
+  const WAYS = { in: ['In', 'Stock Inward / GRN'], out: ['Out', 'Stock Outward'] }, way = () => WAYS[S.arg()], isWay = ref => !way() || (way()[0] === 'Out') === /^OUT-/.test(ref);
+  S.add('gate', () => way() ? way()[1] : 'Gate entries', {
     open: el => {
-      el.innerHTML = S.tabs(TABS, 'gate') + S.syncRow() + card('Gate entries to accept', '<p class="bp-muted">The stock changes only when you accept an entry. Entries are matched by the item code.</p>' + (T.keeps() ? '<div class="bp-row">' + button('g-all', 'Accept all matched', '') + '</div>' : '') + '<div id="g-list"></div>', '', 'gate') + card('Decided', '<div id="g-done"></div>'); if (!T.keeps()) closed(el);
-      if ($('g-all')) S.act('g-all', async () => { const l = waiting().filter(fits); return l.length ? (await T.many(l.map(m => ['Gate_Acceptance', 'create', { gateRef: m.ref }]), 'entries accepted')).text : 'No entry matches the Store list by item code, unit and stock.'; });
+      el.innerHTML = S.tabs(TABS, 'gate') + S.syncRow() + '<div id="g-ways"></div>' + card('Gate entries to accept', '<p class="bp-muted">The stock changes only when you accept an entry. Entries are matched by the item code.</p>' + (T.keeps() ? '<div class="bp-row">' + button('g-all', 'Accept all matched', '') + '</div>' : '') + '<div id="g-list"></div>', '', 'gate') + card('Decided', '<div id="g-done"></div>'); if (!T.keeps()) closed(el);
+      if ($('g-all')) S.act('g-all', async () => { const l = here().filter(fits); return l.length ? (await T.many(l.map(m => ['Gate_Acceptance', 'create', { gateRef: m.ref }]), 'entries accepted')).text : 'No entry matches the Store list by item code, unit and stock.'; });
     },
     draw: () => {
-      const w = waiting(), keep = T.keeps(); if ($('g-all')) $('g-all').textContent = 'Accept all matched (' + w.filter(fits).length + ')';
+      const w = here(), keep = T.keeps(), all = waiting(), n = x => all.filter(m => m.way === x).length; $('g-ways').innerHTML = S.tabs([['Stock inward / GRN', 'gate:in', n('In')], ['Stock outward', 'gate:out', n('Out')], ['Both', 'gate', all.length]], way() ? 'gate:' + S.arg() : 'gate'); if ($('g-all')) $('g-all').textContent = 'Accept all matched (' + w.filter(fits).length + ')';
       W.grid($('g-list'), { table: 'Material_Inward', rows: w, page: 20, empty: 'No Gate entry is waiting.', cols: [{ name: 'ref', html: m => '<span class="bp-num">' + esc(m.ref) + '</span><br>' + tag(m.way === 'In' ? 'ok' : 'warn', m.way === 'In' ? 'Inward' : 'Outward') }, { name: 'date' }, { name: 'description', html: m => '<b>' + esc(m.description) + '</b>' }, { name: 'qty', num: true, html: m => num(m.qty) + ' ' + esc(m.unit) }, { name: 'itemCode', label: 'Match', html: m => { const t = m.itemCode && T.item(m.itemCode); return !t ? tag('warn', m.itemCode ? m.itemCode + ' is not in the list' : 'No item code') : fits(m) ? tag('ok', m.itemCode) + '<br><span class="bp-muted">' + esc(t.name) + '</span>' : tag('bad', m.itemCode + (same(m.unit, t.uom) ? ': not enough stock' : ': the unit differs')); } }],
         actions: m => !keep ? [] : (fits(m) ? [['Accept', async (r, b) => S.busy(b, async () => U.outcome((await W.send([['Gate_Acceptance', 'create', { gateRef: r.ref }]]))[0], 'The decision'))]] : []).concat([['Correct', correct], ['Reject', r => W.ask('Reject ' + r.ref, 'The stock stays as it is. The Gate sees that Store rejected the entry.', 'Reject', async why => U.outcome((await W.send([['Gate_Acceptance', 'create', { gateRef: r.ref, status: 'Rejected', reason: why }]]))[0], 'The decision'))]]) });
-      W.grid($('g-done'), { table: 'Gate_Acceptance', rows: S.newest(live('Gate_Acceptance'), 'createdAt'), page: 15, empty: 'Nothing is decided yet.', cols: [{ name: 'gateRef' }, { name: 'status', html: a => tag(a.status === 'Rejected' ? 'bad' : a.status === 'Corrected' ? 'warn' : 'ok', a.status) }, { name: 'itemId', label: 'Item', html: a => a.itemId ? T.itemCell(a.itemId) : '' }, { name: 'qty', num: true }, { name: 'reason' }, { name: 'createdAt', label: 'Decided' }], actions: a => keep && a.acceptanceId ? [['Undo', r => W.cancel('Gate_Acceptance', r, 'The stock goes back, and the Gate entry returns to the list.')]] : [] });
+      W.grid($('g-done'), { table: 'Gate_Acceptance', rows: S.newest(live('Gate_Acceptance').filter(a => isWay(a.gateRef)), 'createdAt'), page: 15, empty: 'Nothing is decided yet.', cols: [{ name: 'gateRef', html: a => '<span class="bp-num">' + esc(a.gateRef) + '</span>' + (a.requirementId ? '<br><span class="bp-muted">For ' + esc(a.requirementId) + '</span>' : '') }, { name: 'status', html: a => tag(a.status === 'Rejected' ? 'bad' : a.status === 'Corrected' ? 'warn' : 'ok', a.status) }, { name: 'itemId', label: 'Item', html: a => a.itemId ? T.itemCell(a.itemId) : '' }, { name: 'qty', num: true }, { name: 'reason' }, { name: 'createdAt', label: 'Decided' }], actions: a => keep && a.acceptanceId ? [['Undo', r => W.cancel('Gate_Acceptance', r, 'The stock goes back, and the Gate entry returns to the list.')]] : [] });
     }
   });
   function correct(m) {
