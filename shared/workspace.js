@@ -8,6 +8,8 @@
   const localTime = iso => iso ? new Date(Date.parse(iso) + 19800000).toISOString().slice(0, 16) : '';
   const isoTime = local => local ? new Date(local + ':00+05:30').toISOString() : '';
   const nowLocal = () => localTime(new Date(X.now()).toISOString());
+  /** An amount without its sign: whole rupees as they are, any other amount with two digits for the paise. */
+  const money = n => Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
   /** The value as a person reads it. */
   function show(table, name, v) {
     const f = D.field(table, name);
@@ -15,10 +17,12 @@
     if (f.type === 'b') return v ? 'Yes' : 'No';
     if (f.type === 'd') return B.docs.dmy(v);
     if (f.type === 't') return when(v);
-    if (f.type === 'm') return Number(v).toLocaleString('en-IN');
+    if (f.type === 'm') return money(v);
     if (f.type === 'j') return typeof v === 'object' ? Object.values(v).filter(x => typeof x !== 'object').join(', ') : String(v);
     return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
   }
+  /** A text of the log with its days and times as a person reads them: the server writes times in UTC. */
+  const readable = t => String(t).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, x => when(x)).replace(/\b\d{4}-\d\d-\d\d\b/g, x => B.docs.dmy(x));
   /** Where the record is now: nothing when the gateway has it. */
   const state = r => r._refused ? ' ' + tag('bad', 'Not accepted') : r._waiting ? ' ' + tag('send', 'Waiting to send') : '';
 
@@ -232,5 +236,5 @@
     });
   }
 
-  B.work = { loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime, undo: undo };
+  B.work = { money: money, readable: readable, loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime, undo: undo };
 })(self);

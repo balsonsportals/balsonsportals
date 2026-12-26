@@ -120,8 +120,24 @@ test('the bill of a contractor: a refusal is read in the window, and a new line 
 
 test('Admin sees in the HR Portal no step that only HR may do', async () => {
   const g = readyGoogle(), con = g.table('Contractors')[0].contractorId, wo = g.table('Work_Orders')[0].workOrderId, a = await on(g, 'admin', { page: PAGE.hr, at: '#contract:muster:month' }), { p } = a; assert.ok(con);
-  await p.selectOption('#cm-wo', wo); await p.waitForFunction(() => /HR closes a period/.test(document.querySelector('#v-contract').innerText)); assert.equal(await p.locator('#cm-f').count(), 0); await a.go('contract:bills'); assert.match(await p.innerText('#v-contract'), /HR makes a bill/); assert.equal(await p.locator('#kb-new').count(), 0); await a.end();
-  const h = await on(g, 'hr', { at: '#contract:muster:month' }); await h.p.selectOption('#cm-wo', wo); await h.p.waitForSelector('#cm-f'); await h.go('contract:bills'); assert.equal(await h.p.locator('#kb-new').count(), 1); await h.end();
+  await p.selectOption('#cm-wo', wo); await p.waitForFunction(() => /HR closes a period/.test(document.querySelector('#v-contract').innerText)); assert.equal(await p.locator('#cm-f').count(), 0); await a.go('contract:bills'); assert.match(await p.innerText('#v-contract'), /HR makes a bill/); assert.equal(await p.locator('#kb-new').count(), 0);
+  await a.go('payroll:Daily:' + day(0).slice(0, 7)); assert.equal(await p.locator('#p-csv').count(), 1); assert.equal(await p.locator('#p-go, #p-back, #p-neft, #p-pay').count(), 0); await a.go('data'); assert.match(await p.innerText('#v-data'), /Only the HR seat can save, import or clear/); assert.equal(await p.locator('#v-data form').count(), 0); await a.end();
+  const h = await on(g, 'hr', { at: '#payroll:Daily:' + day(0).slice(0, 7) }); await h.p.waitForSelector('#p-go'); assert.equal(await h.p.locator('#p-neft, #p-pay').count(), 2); await h.go('data'); assert.equal(await h.p.locator('#v-data form').count(), 3); await h.go('contract:muster:month'); await h.p.selectOption('#cm-wo', wo); await h.p.waitForSelector('#cm-f'); await h.go('contract:bills'); assert.equal(await h.p.locator('#kb-new').count(), 1); await h.end();
+});
+
+test('between midnight and 05:30 in India a saved file shows the new day, and an amount shows both digits of the paise', async () => {
+  const g = readyGoogle(), a = await on(g, 'hr'), r = await a.p.evaluate(() => { const B = window.BALSONS, late = '2026-12-26T20:13:00.000Z', w = B.records.list('Employees')[0];
+    return { day: [B.docs.dayOf(late), B.docs.dayOf('2026-12-26T18:29:00.000Z'), B.docs.dayOf('')], dossier: B.docs.dossier(w, [], { files: [{ documentId: 'DOC-1', category: 'PAN', createdAt: late }] }).html, money: [1000.5, 1000, 5605.55, 125000].map(B.shell.rupees), cell: [B.work.money(7534.4), B.work.money(0)], log: B.work.readable('CC-011, Quantity Confirmed At: (empty) to ' + late + ', Hire End: 2027-01-05') }; });
+  assert.deepEqual(r.day, ['2026-12-27', '2026-12-26', '']); assert.match(r.dossier, /27 Dec 2026/); assert.doesNotMatch(r.dossier, /26 Dec 2026/); assert.deepEqual(r.money, ['\u20b9 1,000.50', '\u20b9 1,000', '\u20b9 5,605.55', '\u20b9 1,25,000']); assert.deepEqual(r.cell, ['7,534.40', '0']); assert.match(r.log, /to 27 Dec 2026, 01:43 am, Hire End: 05 Jan 2027$/i); await a.end();
+});
+
+test('a cancelled challan says so when it is opened after a scan, and a cancelled order gives its reason once', async () => {
+  const g = readyGoogle({ purchase: true }), vendor = make(g, 'purchase', 'Vendors', { name: 'Test Alpha Tools' }), v = last(g, 'Vendors'); assert.ok(vendor);
+  const c = entry('Challans', 'create', { date: day(0), type: 'Returnable', expectedBack: day(9) }); raw(g, 'gate', [c, entry('Challan_Items', 'create', { ref: '@' + c.code, description: 'Jack', qty: 4, unit: 'NOS' })]).forEach(r => assert.equal(r.state, 'saved', r.error)); const ch = last(g, 'Challans');
+  assert.equal(raw(g, 'gate', [entry('Challans', 'cancel', {}, { recordId: ch.recordId, base: ch.version, reason: 'Test' })])[0].state, 'saved');
+  const a = await on(g, 'gate'); await a.p.evaluate(x => window.BALSONS.ui.scan(x), ch.ref); await a.p.click('.bp-win >> text=Open'); await a.p.waitForFunction(r => (document.querySelector('#o-head') || { textContent: '' }).textContent.includes(r + ' was cancelled. Nothing may leave with it.'), ch.ref);
+  await a.end();
+  raw(g, 'purchase', [entry('Purchase_Orders', 'create', { vendorId: v.vendorId, kind: 'Goods', date: day(0) })]); const o = last(g, 'Purchase_Orders'), b = await on(g, 'purchase', { at: '#order:' + o.recordId }); await b.p.click('#or-cancel'); await b.p.fill('#w-why', 'Typed by mistake'); await b.p.click('.bp-win [type=submit]'); await b.p.waitForFunction(() => /Typed by mistake/.test(document.querySelector('#or-top').textContent)); assert.equal((await b.p.innerText('#or-top')).split('Typed by mistake').length, 2); await b.end();
 });
 
 test('a file that is not accepted leaves the form open, waits nowhere, and changes nothing else', async () => {
