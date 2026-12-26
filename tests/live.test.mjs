@@ -143,6 +143,6 @@ test('HR-06 the page makes the file for HR without internet, and shows mistakes 
 });
 test('R-CL-03 the icon of the TEST site says TEST, and LIVE stays closed without an address', () => {
   const out = mkdtempSync(join(tmpdir(), 'site-')), name = env => { assemble(env, out, ''); return JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).short_name; };
-  try { assert.equal(name('TEST'), 'TEST BALSONS'); assert.equal(name('LIVE'), 'BALSONS'); assert.match(readFileSync(join(out, 'config.js'), 'utf8'), /"environment":"LIVE","gateway":""/); } finally { rmSync(out, { recursive: true, force: true }); }
+  try { assert.equal(name('TEST'), 'TEST BALSONS'); assert.equal(name('LIVE'), 'BALSONS'); assert.match(readFileSync(join(out, 'config.js'), 'utf8'), /"environment":"LIVE","gateway":"".*"languages":\["en","hi"\]/); } finally { rmSync(out, { recursive: true, force: true }); }
 });
 });

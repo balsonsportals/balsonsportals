@@ -16,7 +16,8 @@ export function walk(dir) { return readdirSync(dir, { withFileTypes: true }).fla
 
 export function assemble(environment, out, gateway) {
   if (!['TEST', 'LIVE'].includes(environment)) throw new Error('Say TEST or LIVE.');
-  const address = gateway ?? JSON.parse(readFileSync(join(HOME, 'config', environment.toLowerCase() + '.json'), 'utf8')).gateway;
+  const settings = JSON.parse(readFileSync(join(HOME, 'config', environment.toLowerCase() + '.json'), 'utf8')), address = gateway ?? settings.gateway;
+  const languages = settings.languages;                              // of the registration form. Left out: all ten
   if (address && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(address)) throw new Error('The gateway address in config/' + environment.toLowerCase() + '.json must start with https://script.google.com/macros/s/ and end with /exec.');
   rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   readdirSync(HOME, { withFileTypes: true }).filter(e => e.isFile() && isPage(e.name)).forEach(e => cpSync(join(HOME, e.name), join(out, e.name)));
@@ -26,10 +27,10 @@ export function assemble(environment, out, gateway) {
   const files = () => walk(out).map(f => relative(out, f).replace(/\\/g, '/')).filter(f => !NOT_STORED.includes(f)).sort(), stored = () => files().filter(f => !isHelp(f));
   if (existsSync(join(HOME, 'help', 'pictures.js'))) writeFileSync(join(out, 'help', MANUAL), manualHtml());
   const mark = f => createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 10); const marks = list => JSON.stringify(Object.fromEntries(list.map(f => [f, mark(f)])), null, 1);
-  const hash = createHash('sha256').update(environment + address);
+  const hash = createHash('sha256').update(environment + address + (languages || ''));
   files().filter(f => f !== 'config.js').concat('sw.js').forEach(f => hash.update(f).update(readFileSync(join(out, f))));
   const version = '2027.16.' + hash.digest('hex').slice(0, 8);
-  writeFileSync(join(out, 'config.js'), `self.BALSONS_CONFIG = ${JSON.stringify({ environment, gateway: address, version })};\n`);
+  writeFileSync(join(out, 'config.js'), `self.BALSONS_CONFIG = ${JSON.stringify({ environment, gateway: address, version, languages })};\n`);
   const sw = readFileSync(join(out, 'sw.js'), 'utf8').replace('__VERSION__', version).replace("{ '__FILES__': '' }", marks(stored())).replace("{ '__HELP__': '' }", marks(files().filter(isHelp)));
   writeFileSync(join(out, 'sw.js'), sw);
   return { version, files: stored(), help: files().filter(isHelp) };
