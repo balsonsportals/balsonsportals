@@ -159,7 +159,7 @@
     Gate_Acceptance: { db: 'store', key: 'acceptanceId', series: 'ACC', days: 90, share: { gate: ['gateRef', 'status'] }, fields: [
       f('acceptanceId', 's', 'Acceptance No'), f('gateRef', 's', 'Gate Reference', REQ), f('itemId', 's', 'Item Code', { link: 'Tools' }), f('qty', 'n', 'Quantity'), status(['Accepted', 'Corrected', 'Rejected', 'Cancelled']), f('reason', 'l', 'Reason'), late('requirementId', 's', 'Purchase Requirement')] },
     Stock_Counts: { db: 'store', key: 'countId', series: 'CNT', fields: [
-      f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled']), late('expected', 'q', 'In The List'), late('sheet', 's', 'Count Sheet')] },
+      f('countId', 's', 'Count No'), f('itemId', 's', 'Item Code', REQ), f('counted', 'n', 'Counted'), f('difference', 'n', 'Difference', { signed: true }), f('reason', 'l', 'Reason'), status(['Draft', 'Approved', 'Cancelled']), late('expected', 'q', 'In The List'), late('sheet', 's', 'Count Sheet'), late('first', 'b', 'First Count')] },
     Quotes: { db: 'store', key: 'quoteId', series: 'QTN', fields: [
       f('quoteId', 's', 'Quote No'), f('itemId', 's', 'Item Code', REQ), f('qty', 'n', 'Quantity'), f('vendorRates', 'j', 'Vendor Rates'), f('gst', 'n', 'GST %', { check: 'percent', start: 18 }), status(['Open', 'Ordered', 'Cancelled'])] },
     Rfqs: { db: 'store', key: 'rfqId', series: 'RFQ', fields: [
@@ -255,7 +255,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.18', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
+  const D = { VERSION: '2027.19', DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

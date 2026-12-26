@@ -70,7 +70,7 @@ test('ADM-01, ADM-02, ADM-04 keypad, dots, wrong PIN, name on duty and Lock', as
 test('ADM-06 to ADM-11, DOS-01 command centre: true figures, TBD apart, cards, tools, health, rules and events', async () => {
   const a = await admin(), { p, g } = a; await p.waitForSelector('#k-events li');
   const tile = n => p.locator('#k-tiles .ad-tile').nth(n).innerText();
-  assert.match(await tile(0), /Active workforce\s+3\b/); assert.match(await tile(1), /Open challans\s+0\b/); assert.match(await tile(2), /Store stock, all units\s+4\b[^]*1 items counted, 1 TBD/); assert.match(await tile(3), /Vault documents\s+0\b/);
+  assert.match(await tile(0), /Active workforce\s+3\b/); assert.match(await tile(1), /Open challans\s+0\b/); assert.match(await tile(2), /Store stock, all units\s+4\b[^]*1 items with a stock, 1 TBD/); assert.match(await tile(3), /Vault documents\s+0\b/);
   assert.match(await p.textContent('#k-time'), /read from the server on/); assert.equal(await p.locator('#k-launch a[href^="https://drive.google.com/"]').count(), 3);
   assert.match(await p.innerText('#k-health'), /Main Gate[^]*Last backup[^]*Google storage/); assert.equal(await p.locator('#k-events li').count(), 8); assert.match(await p.innerText('#k-events'), /Test Admin/);
   assert.match(await p.innerText('#k-rules'), /HR\s+Employees\s+Main Gate\s+Employee ID, Name, Department, Status/); assert.doesNotMatch(await p.innerText('#k-rules'), /Aadhaar|Basic|Bank/);

@@ -42,7 +42,7 @@ export const challan = (g, items, more = {}) => { const c = code(); return save(
 const item = (id, cat, name, qty, more) => ({ id, cat, name, spec: 'Sample size', uom: 'EA', qty, specStatus: 'Complete', buyRent: 'Buy', certReq: false, ...more });
 const HARD = 'Hardware & Fasteners', LIFT = 'Lifting & Rigging Equipment';
 const CATALOGUE = {
-  tools: [item('HF-001', HARD, 'Ring spanner 24 mm', 10, { minPar: 4, bin: 'A-1' }), item('HF-002', HARD, 'Torque wrench', 4, { minPar: 2, bin: 'A-2' }), item('HF-010', HARD, 'Allen key set, long', null, { uom: 'SET', bin: 'A-4' }), item('HF-079', HARD, 'Allen key set, ball end', null, { uom: 'SET', bin: 'A-5' }),
+  tools: [item('HF-001', HARD, 'Ring spanner 24 mm', 10, { minPar: 4, bin: 'A-1' }), item('HF-002', HARD, 'Torque wrench', 4, { minPar: 2, bin: 'A-2' }), item('HF-003', HARD, 'Bolt cutter', 2, { bin: 'A-3' }), item('HF-004', HARD, 'Feeler gauge set', 3, { bin: 'A-3' }), item('HF-010', HARD, 'Allen key set, long', null, { uom: 'SET', bin: 'A-4' }), item('HF-079', HARD, 'Allen key set, ball end', null, { uom: 'SET', bin: 'A-5' }),
     item('LR-001', LIFT, 'Bow shackle 12 t', 8, { certReq: true, certNo: 'TPI-1041', certDueDate: day(200), bin: 'B-1' }), item('LR-002', LIFT, 'Webbing sling 5 t', 5, { certReq: true, certNo: 'TPI-0977', certDueDate: day(-2), bin: 'B-2' }), item('LR-003', LIFT, 'Chain block 3 t', 2, { certReq: true, certNo: 'TPI-1003', certDueDate: day(10), bin: 'B-3' }),
     item('PT-001', 'Power Tools & Equipment', 'Air compressor', 1, { buyRent: 'Evaluate Rent', bin: 'C-1' }), item('PT-002', 'Power Tools & Equipment', 'Angle grinder 5 in', 6, { minPar: 2, bin: 'C-2' }), item('CH-001', 'Consumables & Chemicals', 'Lithium grease', 2.5, { uom: 'KG', minPar: 10, bin: 'D-1' }), item('CC-001', 'Cables & Connectivity', 'Welding cable', 0, { uom: 'MTR', minPar: 50, bin: 'D-4' })],
   hseGaps: [{ area: 'PPE', item: 'Welding helmet', spec: 'Auto dark', uom: 'EA', trigger: 'Welding', priority: 'High' }]
@@ -72,8 +72,9 @@ function contract(g) {
 export function site() {
   const g = readyGoogle();
   ask(g, 'store', 'storeImport', { pin: g.pins.store, confirm: 'IMPORT', file: CATALOGUE });
-  // The shelf is counted, apart from the spanners and the slings. A part of what the site needs is missing.
-  const shelf = { 'HF-002': [4, 8], 'LR-001': [8, 8], 'LR-003': [2, 4], 'PT-001': [1, 1], 'PT-002': [6, 6], 'CH-001': [2.5, 10], 'CC-001': [0, 50] };
+  // The stock is entered, apart from the bolt cutters, the gauges and the slings. Of the Allen keys nobody knows the number. A part of what the site needs is missing.
+  for (const id of ['HF-010', 'HF-079']) change(g, 'store', 'Tools', 'itemId', id, { qty: 'TBD' });
+  const shelf = { 'HF-001': [10, 10], 'HF-002': [4, 8], 'LR-001': [8, 8], 'LR-003': [2, 4], 'PT-001': [1, 1], 'PT-002': [6, 6], 'CH-001': [2.5, 10], 'CC-001': [0, 50] };
   for (const [id, [n, need]] of Object.entries(shelf)) { change(g, 'store', 'Tools', 'itemId', id, { needQty: need }); save(g, 'store', ['Stock_Counts', { status: 'Approved' }, save(g, 'store', ['Stock_Counts', { itemId: id, counted: n }])[0].recordId]); }
   save(g, 'store', ['Purchase_Requirements', { itemId: 'CC-001', qty: 50, date: day(0), neededBy: day(9), reason: 'Zero stock' }], ['Purchase_Requirements', { itemId: 'LR-003', qty: 2, date: day(0), neededBy: day(14), reason: 'Partial stock' }]);
   save(g, 'store', ['Rfqs', { date: day(0), vendor: 'Sample Traders', lines: [['CC-001', 50, 'MTR', '', '', 18]] }]);

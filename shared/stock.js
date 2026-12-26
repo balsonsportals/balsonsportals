@@ -59,15 +59,15 @@
   function asked(list) { const m = {}; list.forEach(function (r) { const n = toCome(r); if (n) m[r.itemId] = thousandth((m[r.itemId] || 0) + n); }); return m; }
   /**
    * One item: { have: all units, need, asked, buy, reason, state, why }.
-   * buy is null when it cannot be known: why says 'count' (nobody has counted the item) or 'need' (nobody has entered how many are needed). It is never guessed, and TBD is never taken as 0.
-   * A number that came with the imported list says what is needed, not what is there. Until somebody has counted the item, nothing is worked out from it.
+   * buy is null when it cannot be known: why says 'count' (nobody has entered the stock of the item) or 'need' (nobody has entered how many are needed). It is never guessed, and TBD is never taken as 0.
+   * Every item starts with stock 0. Until somebody has entered the real stock, that 0 is not a shortage and nothing is worked out from it.
    * Without a needed quantity the reorder level decides, as in the reorder list.
-   * state: tbd, list (not counted yet), none (nothing on the shelf), part (fewer than needed), full, or have (on the shelf, but the need is not known).
+   * state: tbd, list (stock not entered yet), none (nothing on the shelf), part (fewer than needed), full, or have (on the shelf, but the need is not known).
    */
   function requirement(tool, out, askedFor) {
     const have = total(tool, out), known = typeof tool.needQty === 'number', on = (askedFor || {})[tool.itemId] || 0, x = { have: have, need: known ? tool.needQty : tool.needQty === C.TBD ? C.TBD : '', asked: on, buy: null, reason: '', state: 'tbd', why: 'count' };
     if (have === C.TBD) return x;
-    if (!tool.qtyConfirmedAt) { x.state = 'list'; return x; }
+    if (!C.entered(tool)) { x.state = 'list'; return x; }
     const missing = known ? thousandth(tool.needQty - have) : C.lowStock(tool) ? toOrder(tool) : null;
     x.state = tool.qty === 0 ? 'none' : !known ? 'have' : missing > 0 ? 'part' : 'full';
     x.why = missing === null ? 'need' : ''; if (missing === null) return x;
@@ -78,18 +78,18 @@
   const KIT_MOST = 6;
 
   // ---------------------------------------------------------------- The catalogue file of the older portal
-  /** Turns { tools: [], hseGaps: [], loans: [] } into records of the present tables. A blank quantity becomes TBD. Returns { tables, loans: open loans that hold only a name } */
+  /** Turns { tools: [], hseGaps: [], loans: [] } into records of the present tables. The quantity of the list is what the site needs, and a blank one becomes TBD. The stock of every item starts at 0 (the owner, 26 Dec 2026). Returns { tables, loans: open loans that hold only a name } */
   function fromCatalogue(file) {
     const s = function (v) { return v === null || v === undefined ? '' : String(v).trim(); }, n = function (v) { return s(v) === '' || !isFinite(Number(v)) ? '' : Number(v); }, unit = function (v) { const u = s(v).toUpperCase(); return u === 'PR' || u === 'PAIRS' ? 'PAIR' : u || 'EA'; }, date = function (v) { return /^\d{4}-\d{2}-\d{2}/.test(s(v)) ? s(v).slice(0, 10) : ''; };
     const quotes = [], tools = (file.tools || []).map(function (t) {
       const rates = ['vendorA', 'vendorB', 'vendorC'].map(function (k, i) { return { name: 'Vendor ' + 'ABC'[i], rate: n(t[k]), date: '' }; });
       if (rates.some(function (r) { return r.rate !== ''; })) quotes.push({ itemId: s(t.id), vendorRates: rates, gst: n(t.gstPct) === '' ? GST : n(t.gstPct) });
-      return { itemId: s(t.id).toUpperCase(), category: s(t.cat), name: s(t.name), spec: s(t.spec), uom: unit(t.uom), qty: n(t.qty) === '' ? C.TBD : n(t.qty), needQty: n(t.qty) === '' ? C.TBD : n(t.qty),      // the owner, 26 Dec 2026: the list says what the site needs
+      return { itemId: s(t.id).toUpperCase(), category: s(t.cat), name: s(t.name), spec: s(t.spec), uom: unit(t.uom), qty: 0, needQty: n(t.qty) === '' ? C.TBD : n(t.qty),
         bin: s(t.bin), minPar: n(t.minPar) !== '' ? n(t.minPar) : s(t.cat) === 'Consumables & Chemicals' ? 10 : '', hsn: s(t.hsn), unitPrice: n(t.unitPrice),
         buyOrRent: /rent/i.test(s(t.buyRent)) ? 'Rent' : 'Buy', certRequired: t.certReq === true, certNo: s(t.certNo), agency: s(t.agency), certDueDate: date(t.certDueDate), certLink: /^https:\/\//.test(s(t.certLink)) ? s(t.certLink) : '', notes: s(t.notes), specStatus: D.SPEC_STATES.indexOf(s(t.specStatus)) === -1 ? '' : s(t.specStatus), searchWords: s(t.kw), status: 'Active' };
     });
     const gaps = (file.hseGaps || []).map(function (g) { return { gapItem: s(g.item), qty: n(g.qty) || 10, area: s(g.area), spec: s(g.spec), uom: unit(g.uom), trigger: s(g.trigger), priority: s(g.priority), promoted: '', status: 'Open' }; });
-    const kits = KITS.map(function (k) { return { name: k[0], kitItems: tools.filter(function (t) { const text = (t.name + ' ' + t.spec).toLowerCase(); return t.qty !== C.TBD && C.certState(t) !== 'expired' && k[1].some(function (w) { return text.indexOf(w) !== -1; }); }).slice(0, 40).map(function (t) { return t.itemId; }), status: 'Active' }; }).filter(function (k) { return k.kitItems.length; });
+    const kits = KITS.map(function (k) { return { name: k[0], kitItems: tools.filter(function (t) { const text = (t.name + ' ' + t.spec).toLowerCase(); return t.needQty !== C.TBD && C.certState(t) !== 'expired' && k[1].some(function (w) { return text.indexOf(w) !== -1; }); }).slice(0, 40).map(function (t) { return t.itemId; }), status: 'Active' }; }).filter(function (k) { return k.kitItems.length; });
     return { tables: { HSE_Gaps: gaps, Tools: tools, Quotes: quotes, Kits: kits }, loans: (file.loans || []).filter(function (l) { return l && !l.returned; }).map(function (l) { return { itemId: s(l.toolId), qty: n(l.qty), person: s(l.person), site: s(l.site), due: date(l.due) }; }) };
   }
 
