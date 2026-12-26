@@ -26,7 +26,7 @@
 .st-line { font-size: 15px; font-variant-numeric: tabular-nums; } .st-tags { display: flex; flex-wrap: wrap; gap: 6px; } .st-tags:empty { display: none; }
 .st-one { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; } .st-one .st-face { width: 280px; height: 280px; border: 1px solid var(--line); font-size: 44px; } .st-one p { margin-top: 0; }
 
-@media (min-width: 721px) { #i-list .bp-grid td:nth-child(3) { min-width: 150px; } #i-list .bp-grid td:nth-child(4) { min-width: 120px; } #i-list .bp-grid :is(th, td):not(.act) { padding-left: 6px; padding-right: 6px; } #i-list .bp-tag { white-space: normal; text-align: left; } #i-list td[data-label="Reorder Level"] { white-space: normal; } #i-list .act { white-space: normal; min-width: 134px; } }
+@media (min-width: 721px) { #i-list .bp-grid td:nth-child(3) { min-width: 140px; } #i-list .bp-grid td:nth-child(4) { min-width: 120px; } #i-list .bp-grid :is(th, td):not(.act) { padding-left: 6px; padding-right: 6px; } #i-list .bp-tag { white-space: normal; text-align: left; } #i-list td[data-label="Reorder Level"] { white-space: normal; } #i-list .act { white-space: normal; min-width: 134px; } }
 
 /* Kits */
 .st-ticks { list-style: none; margin: 0; padding: 0; } .st-ticks li { border-top: 1px solid var(--line); } .st-ticks label { display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 7px 2px; cursor: pointer; } .st-ticks .off label { cursor: default; } .st-ticks .off b { color: var(--muted); }
