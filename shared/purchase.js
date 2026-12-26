@@ -123,8 +123,14 @@
     return m;
   }
 
+  /** The Store list holds notes for ourselves in the specification: "[ACTION: ...]" and a reminder to verify. They are taken out of everything that a vendor or the Gate reads. */
+  const OUR_NOTES = /[,;]?\s*(\[ACTION:[^\]]*\]|See ratings\/dimensions in Item Name; verify brand\/duty cycle\.?)/gi;
+  function forVendor(text) { return String(text || '').replace(OUR_NOTES, '').replace(/^[\s,;]+|[\s,;]+$/g, ''); }
+  /** True when nobody has written yet what exactly is to be bought. */
+  function noSpec(item) { return !!item && /\[ACTION:/i.test(String(item.spec || '')); }
+
   const Q = { SITE_STATE: SITE_STATE, QUOTES: QUOTES, PAY_DAYS: PAY_DAYS, WARN_DAYS: WARN_DAYS, SMALL: SMALL, AGREEMENT_DAYS: AGREEMENT_DAYS, MOST_LINES: MOST_LINES, MOST_CHARGES: MOST_CHARGES, TERMS: TERMS, PLACE: PLACE, FINAL: FINAL, ON_THE_WAY: ON_THE_WAY, WITH_GOODS: WITH_GOODS, PASSED: PASSED, COUNTED: COUNTED,
-    isWork: C.isWork, isService: isService, paiseSum: paiseSum, units: units, lineSum: lineSum, chargeLine: chargeLine, orderSum: orderSum, suggestTax: suggestTax, offers: offers, offersOf: offersOf, words: words, atGate: atGate, open: open, goodsState: goodsState, isLate: isLate, billCheck: billCheck, payable: payable, paid: paid, openAdvance: openAdvance, moneyOut: moneyOut, payDays: payDays, addDays: addDays, firstDay: firstDay, orderValue: orderValue, byLine: byLine };
+    isWork: C.isWork, isService: isService, paiseSum: paiseSum, units: units, lineSum: lineSum, chargeLine: chargeLine, orderSum: orderSum, suggestTax: suggestTax, offers: offers, offersOf: offersOf, words: words, atGate: atGate, open: open, goodsState: goodsState, isLate: isLate, billCheck: billCheck, payable: payable, paid: paid, openAdvance: openAdvance, moneyOut: moneyOut, payDays: payDays, addDays: addDays, firstDay: firstDay, orderValue: orderValue, byLine: byLine, forVendor: forVendor, noSpec: noSpec };
   if (typeof module === 'object' && module.exports) module.exports = Q;
   root.BALSONS_PURCHASE = Q;
 })(typeof globalThis === 'object' ? globalThis : this);

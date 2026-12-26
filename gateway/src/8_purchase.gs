@@ -159,7 +159,7 @@ function checkOrderLine_(c) {
     if (is && tool.status !== 'Active') refuse_(tool.itemId + ' is not in use.');
     if (is && !work && service !== Q.isService(tool.category)) refuse_(service ? tool.name + ' is not a service. Make an order for goods.' : tool.name + ' is a service. Make an order of the kind Service.', 'BAD_INPUT');
     if (is || c.data.unit !== undefined) c.data.unit = tool.uom;
-    if (is && !(work && c.data.description)) c.data.description = [tool.name, tool.spec].filter(String).join(', ').slice(0, 300);
+    if (is && !(work && c.data.description)) c.data.description = [tool.name, Q.forVendor(tool.spec)].filter(String).join(', ').slice(0, 300);
     if (is && !c.data.hsn) c.data.hsn = tool.hsn;
   } else if (!text_(d.description, 300)) refuse_('Write which work is to be done.', 'BAD_INPUT');
   if (work && !d.unit && !c.data.unit) c.data.unit = 'NOS';
@@ -204,8 +204,13 @@ function orderStep_(b, me) {
   audit_(me, { submit: 'ORDER_TO_ADMIN', back: 'ORDER_TAKEN_BACK', sent: 'ORDER_SENT', close: 'ORDER_CLOSED', cancel: 'ORDER_CANCELLED' }[b.step], o.orderId, (o.revision ? 'Revision ' + o.revision + '. ' : '') + (why || text_(b.how, 40)), code);
   return answer();
 }
-function submitOrder_(o, lines, x) {
-  onlyFrom_(o, ['Draft', 'Returned']);
+/** What Purchase may write in the same step in which it sends an order to Admin. One request instead of two. */
+const WITH_SUBMIT = ['quoteReason', 'vendorReason', 'taxKind', 'taxReason', 'note'];
+function submitOrder_(was, lines, x) {
+  onlyFrom_(was, ['Draft', 'Returned']);
+  const typed = {}, sent = x.b.data || {};
+  WITH_SUBMIT.forEach(function (n) { if (sent[n] !== undefined) typed[n] = C.clean(D.field('Purchase_Orders', n), sent[n]); });
+  const o = Object.assign({}, was, typed); refuseBad_(C.validate('Purchase_Orders', o, Object.keys(typed)));
   const vendor = known_('Vendors', o.vendorId, 'Vendor'), items = {};
   if (vendor.status !== 'Active') refuse_(vendor.name + ' is blocked and gets no new order.');
   if (!lines.length) refuse_('Add at least one item.', 'BAD_INPUT');
@@ -227,7 +232,7 @@ function submitOrder_(o, lines, x) {
   if (few && text_(o.quoteReason, 500).length < 3) refuse_('Write why ' + few + ' item(s) have fewer than ' + Q.QUOTES + ' quotes.', 'FEW_QUOTES');
   if (above && text_(o.vendorReason, 500).length < 3) refuse_('This order costs Rs ' + above + ' more than the lowest quotes. Write why this vendor was chosen.', 'NOT_LOWEST');
   const sum = Q.orderSum(lines, o.charges, o.taxKind);
-  return { status: 'With Admin', value: sum.value, tax: sum.tax, total: sum.total, aboveLowest: above || '', comment: '', vendorCopy: { name: vendor.name, contact: vendor.contact, phone: vendor.phone, email: vendor.email, address: vendor.address, gstin: vendor.gstin } };
+  return Object.assign(typed, { status: 'With Admin', value: sum.value, tax: sum.tax, total: sum.total, aboveLowest: above || '', comment: '', vendorCopy: { name: vendor.name, contact: vendor.contact, phone: vendor.phone, email: vendor.email, address: vendor.address, gstin: vendor.gstin } });
 }
 function sentOrder_(o, lines, x) {
   onlyFrom_(o, ['Approved']);

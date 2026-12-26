@@ -64,10 +64,11 @@
       }
     });
   }
+  /** What was entered a moment ago. An order can bring several items: they stand together, and all their tags are printed at once. */
   function drawLast(kind) {
-    const r = last[kind] && rowsOf(kind).find(x => x.recordId === last[kind]), box = $('m-last');
-    box.innerHTML = r ? '<div class="bp-note" style="margin-top:14px">' + G.ref(KIND[kind].table, r) + ' <b>' + esc(r.description) + '</b>, ' + esc(num(r.qty) + ' ' + r.unit) + W.state(r) + '<div class="bp-row" style="margin-top:8px">' + (r.ref ? button('m-one', 'Print the tag') : '') + (kind === 'outward' && !r.challan ? button('m-chl', 'Make the challan', '') : '') + '</div></div>' : '';
-    if ($('m-one')) $('m-one').onclick = () => P.show(G.tags([r])); if ($('m-chl')) $('m-chl').onclick = () => S.run('newchallan:out=' + r.recordId);
+    const l = (last[kind] || []).map(c => rowsOf(kind).find(x => x.recordId === c)).filter(Boolean), r = l[0], box = $('m-last'), tags = l.filter(x => x.ref);
+    box.innerHTML = r ? '<div class="bp-note" style="margin-top:14px">' + l.map(x => G.ref(KIND[kind].table, x) + ' <b>' + esc(x.description) + '</b>, ' + esc(num(x.qty) + ' ' + x.unit) + W.state(x)).join('<br>') + '<div class="bp-row" style="margin-top:8px">' + (tags.length ? button('m-one', tags.length > 1 ? 'Print the ' + tags.length + ' tags' : 'Print the tag') : '') + (kind === 'outward' && !r.challan ? button('m-chl', 'Make the challan', '') : '') + '</div></div>' : '';
+    if ($('m-one')) $('m-one').onclick = () => P.show(G.tags(tags)); if ($('m-chl')) $('m-chl').onclick = () => S.run('newchallan:out=' + r.recordId);
   }
   const shown = kind => S.newest(rowsOf(kind).filter(r => (!$('m-cat').value || r.category === $('m-cat').value) && G.within('m', r.date) && W.matches($('m-find').value, r.ref, r.party, r.vehicle, r.itemCode, r.description, r.eway, r.orderId, G.numberOf('Challans', r.challan), r.passId)), 'createdAt');
   const decision = r => { const a = r.ref && G.now().store[r.ref], c = r.challan && G.linked('Challans', r.challan), pass = r.passId || (c && c.passId); return pass ? tag('ok', 'On tool pass') : !a ? tag('warn', 'With Store') : tag(a.status === 'Rejected' ? 'bad' : 'ok', a.status); };
@@ -114,7 +115,7 @@
       if (p) v.passId = p.passId;
       return withPhoto([v]);
     }, after: () => { seen = ''; show(); }, done: a => {
-      last[kind] = code; if (photo) G.keepPhoto(photo, code, 'Gate photo'); photo = null; if (a.length > 1) U.toast(a.length + ' items of the order were ' + (a[0].state === 'saved' ? 'saved.' : 'kept. They are sent when the internet is back.')); S.draw();
+      last[kind] = a.map(x => x.code); if (photo) G.keepPhoto(photo, code, 'Gate photo'); photo = null; if (a.length > 1) U.toast(a.length + ' items of the order were ' + (a[0].state === 'saved' ? 'saved.' : a[0].sending ? 'kept and are being sent.' : 'kept. They are sent when the internet is back.')); S.draw();
       if (a[0].state === 'saved' && kind === 'outward' && $('m-chl')) $('m-chl').focus();
     } });
   }
