@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-portal="gate">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#003B47">
+<meta name="theme-color" content="#1A4C93">
 <title>BALSONS Main Gate Portal</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
@@ -16,15 +16,10 @@
 <link rel="stylesheet" href="hr.css">
 <link rel="stylesheet" href="gate.css">
 </head>
-<body>
+<body class="ad-app">
 <a class="ad-skip" href="#main">Go to the content</a>
-<header class="ad-top">
-  <img src="icons/logo.png" alt="BALSONS" width="98" height="42">
-  <div class="ad-title"><h1>Main Gate Portal</h1><p>Material, challans, visitors, workers and vehicles</p></div>
-  <span class="bp-tag warn" id="env" hidden></span>
-  <div class="ad-who"><span class="bp-tag" id="seat">Main Gate</span> <button type="button" class="bp-link" id="who" title="Change operator"></button><button type="button" class="bp-btn soft" id="lock">Lock</button></div>
-</header>
 <nav class="ad-nav" id="nav" aria-label="Main menu"></nav>
+<header class="ad-top" id="top"></header>
 <div class="ad-old" id="old" role="status" hidden></div>
 <main id="main" tabindex="-1"></main>
 <nav class="ad-tabs" id="tabs" aria-label="Quick menu"></nav>
@@ -39,6 +34,7 @@
 <script src="shared/print.js"></script>
 <script src="balsons-ent-suite.js"></script>
 <script src="shared/workspace.js"></script>
+<script src="shared/frame.js"></script>
 <script src="shared/documents.js"></script>
 <script src="common-help.js"></script>
 <script src="help/pictures.js"></script>

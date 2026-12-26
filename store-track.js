@@ -8,7 +8,7 @@
 
   // ---------------------------------------------------------------- Certificates
   const STATES = [['', 'All'], ['expired', 'Expired'], ['soon', 'Due in 30 days'], ['due', 'Expired or due'], ['valid', 'Valid'], ['missing', 'Without a date']], certified = () => T.active().filter(t => t.certRequired);
-  S.add('certs', 'Control', {
+  S.add('certs', 'Certificates', {
     open: (el, a) => {
       el.innerHTML = S.tabs(TABS, 'certs') + '<div id="c-tiles"></div>' + card('Test certificates and calibration', '<p class="bp-muted">An item with an expired certificate cannot be issued, passed out or put into a kit. A new date opens it again.</p>' + S.search('c-find', 'Search item, number or agency', S.pick('c-show', 'Show', STATES, STATES.some(s => s[0] === a) ? a : '')) + '<div class="bp-row">' + button('c-csv', 'Export CSV') + '</div><div id="c-list"></div>', '', 'certs');
       S.redraw('c-find', 'c-show'); $('c-csv').onclick = () => W.csv('Certificates', [['Item ID', t => t.itemId], ['Item', t => t.name], ['Certificate', t => t.certNo], ['Agency', t => t.agency], ['Due', t => t.certDueDate], ['State', t => STATES.find(s => s[0] === C.certState(t))[1]]], rows());
@@ -27,7 +27,7 @@
 
   // ---------------------------------------------------------------- What is at which site
   const groups = () => { const m = {}; T.now().loans.filter(l => C.held(l) && W.matches($('s-find').value, l.site, l.itemId, (T.item(l.itemId) || {}).name, T.nameOf(l.empId), l.zone)).forEach(l => { const k = l.site || 'No site'; (m[k] = m[k] || []).push(l); }); return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0])); };
-  S.add('sites', 'Control', {
+  S.add('sites', 'Tools at each site', {
     open: el => {
       el.innerHTML = S.tabs(TABS, 'sites') + '<section class="bp-card">' + S.search('s-find', 'Search site, item or worker') + '<div class="bp-row">' + button('s-print', 'Print') + button('s-csv', 'Export CSV') + '</div></section><div id="s-list" class="ad-two"></div>'; S.redraw('s-find');
       $('s-print').onclick = () => P.show(T.sitesPaper(groups())); $('s-csv').onclick = () => W.csv('Tools_by_site', [['Site', l => l.site || 'No site'], ['Loan', l => l.loanId], ['Item ID', l => l.itemId], ['Item', l => (T.item(l.itemId) || {}).name || ''], ['Still out', l => C.held(l)], ['Unit', l => (T.item(l.itemId) || {}).uom || ''], ['Employee ID', l => l.empId], ['Employee', l => T.nameOf(l.empId)], ['Work bay', l => l.zone], ['Due', l => l.due]], groups().flatMap(g => g[1]));
@@ -40,10 +40,10 @@
 
   // ---------------------------------------------------------------- Stock count: count, look at the difference, approve
   const drafts = () => { const m = {}; live('Stock_Counts').filter(c => c.status === 'Draft').forEach(c => { m[c.itemId] = c; }); return m; };
-  const diff = c => !c ? '' : c.expected === C.TBD ? tag('warn', 'First count') : !c.difference ? tag('ok', 'Same') : tag('bad', (c.difference > 0 ? '+' : '') + num(c.difference));
+  const diff = c => !c ? '' : c.expected === C.TBD ? tag('warn', 'First count') : !c.difference ? tag('ok', 'Same') : tag('warn', (c.difference > 0 ? '+' : '') + num(c.difference));
   const sheet = () => { const [k, v] = [$('n-by').value.slice(0, 3), $('n-by').value.slice(4)], d = drafts(); return T.active().filter(t => t.itemId && (k === 'cat' ? t.category === v : k === 'bin' ? t.bin === v : k === 'tbd' ? t.qty === C.TBD || d[t.itemId] && d[t.itemId].expected === C.TBD : k === 'dra' ? d[t.itemId] : false) && W.matches($('n-find').value, t.itemId, t.name, t.bin)); }, sheetName = () => $('n-by').selectedOptions[0].textContent;
   async function approve(list, why) { const r = await T.many(list.map(c => ['Stock_Counts', 'update', Object.assign({ status: 'Approved' }, why ? { reason: why } : {}), { recordId: c.recordId, reason: why || '' }]), 'counts approved'); return r.text; }
-  S.add('count', 'Control', {
+  S.add('count', 'Stock count', {
     open: el => {
       const bins = S.names('Tools', 'bin');
       el.innerHTML = S.tabs(TABS, 'count') + card('Stock count', '<ol class="st-steps"><li>Choose a category or a bin and print the sheet.</li><li>Count what is on the shelf. Leave out what is on loan.</li><li>Click <b>Counted</b> in the row and type the number.</li><li>Approve. Only then the stock changes.</li></ol><div class="ad-filter"><div class="bp-field"><label for="n-by">Count</label><select id="n-by"><option value="dra">Counted, not approved yet</option><option value="tbd">Items with the quantity TBD</option><optgroup label="Category">' + T.CATS.map(c => '<option value="cat:' + esc(c) + '">' + esc(c) + '</option>').join('') + '</optgroup><optgroup label="Bin">' + bins.map(b => '<option value="bin:' + esc(b) + '">Bin ' + esc(b) + '</option>').join('') + '</optgroup></select></div><div class="bp-field"><label for="n-find">Search</label><input id="n-find" type="search"></div></div><div class="bp-row">' + button('n-print', 'Print the count sheet') + (T.whole() ? button('n-same', 'Approve all without a difference') + button('n-diff', 'Approve the differences') : '') + '</div><div id="n-list"></div>', '', 'count') + card('Approved counts', '<div id="n-old"></div>');
@@ -54,14 +54,14 @@
     },
     draw: () => {
       const d = drafts(), can = store();
-      W.grid($('n-list'), { table: 'Tools', rows: sheet(), page: 50, empty: 'No item here. Choose a category or a bin.', cols: [{ name: 'itemId', label: 'Item', html: t => T.itemCell(t.itemId) }, { name: 'bin' }, { name: 'qty', label: 'In store', num: true, html: t => t.qty === C.TBD ? tag('warn', 'TBD') : num(t.qty) + ' ' + esc(t.uom) }, { name: 'counted', table: 'Stock_Counts', num: true, value: t => (d[t.itemId] || {}).counted === undefined ? '' : d[t.itemId].counted, edit: can, html: t => d[t.itemId] ? '<b>' + num(d[t.itemId].counted) + '</b>' : 'Enter', entries: (t, v) => { if (v === '') throw X.fail('BAD_INPUT', 'Type the counted number. Nothing on the shelf is 0.'); const c = d[t.itemId]; return [c ? ['Stock_Counts', 'update', { counted: v }, { recordId: c.recordId }] : ['Stock_Counts', 'create', { itemId: t.itemId, counted: v, sheet: sheetName() }]]; } }, { name: 'difference', label: 'Difference', num: true, html: t => diff(d[t.itemId]) }],
+      W.grid($('n-list'), { table: 'Tools', rows: sheet(), page: 50, empty: 'No item here. Choose a category or a bin.', cols: [{ name: 'itemId', label: 'Item', html: t => T.itemCell(t.itemId) }, { name: 'bin' }, { name: 'qty', label: 'In store', num: true, html: t => t.qty === C.TBD ? tag('tbd', 'TBD') : num(t.qty) + ' ' + esc(t.uom) }, { name: 'counted', table: 'Stock_Counts', num: true, value: t => (d[t.itemId] || {}).counted === undefined ? '' : d[t.itemId].counted, edit: can, html: t => d[t.itemId] ? '<b>' + num(d[t.itemId].counted) + '</b>' : 'Enter', entries: (t, v) => { if (v === '') throw X.fail('BAD_INPUT', 'Type the counted number. Nothing on the shelf is 0.'); const c = d[t.itemId]; return [c ? ['Stock_Counts', 'update', { counted: v }, { recordId: c.recordId }] : ['Stock_Counts', 'create', { itemId: t.itemId, counted: v, sheet: sheetName() }]]; } }, { name: 'difference', label: 'Difference', num: true, html: t => diff(d[t.itemId]) }],
         actions: t => { const c = d[t.itemId]; return !c || !c.countId ? [] : (T.whole() ? [['Approve', () => c.difference ? W.ask('Approve the count of ' + t.itemId, 'The stock changes by ' + (c.difference > 0 ? '+' : '') + c.difference + '.', 'Approve', why => approve([c], why), { calm: true }) : approve([c]).then(U.toast, e => U.toast(e.message))]] : []).concat(can ? [['Cancel', () => W.cancel('Stock_Counts', c, 'The count is dropped. The stock stays as it is.')]] : []); } });
       W.grid($('n-old'), { table: 'Stock_Counts', rows: S.newest(live('Stock_Counts').filter(c => c.status === 'Approved'), 'updatedAt'), page: 15, empty: 'No count was approved yet.', cols: [{ name: 'countId' }, { name: 'itemId', label: 'Item', html: c => T.itemCell(c.itemId) }, { name: 'expected', label: 'Before', num: true, html: c => c.expected === C.TBD ? 'TBD' : num(c.expected) }, { name: 'counted', num: true }, { name: 'difference', html: diff }, { name: 'reason' }, { name: 'updatedAt', label: 'Approved' }, { name: 'operator' }] });
     }
   });
 
   // ---------------------------------------------------------------- Safety items that the catalogue still lacks
-  S.add('safety', 'Control', {
+  S.add('safety', 'Safety items', {
     open: el => { el.innerHTML = S.tabs(TABS, 'safety') + card('Safety items to add', '<p class="bp-muted">These items are missing in the catalogue. Set the quantity and add the item. It goes to Safety & PPE and needs a certificate.</p>' + (T.may('HSE_Gaps') ? '<div class="bp-row">' + button('g-add', 'Add another safety item') + '</div>' : '') + '<div id="gp-list"></div>', '', 'safety'); if ($('g-add')) $('g-add').onclick = () => W.record({ table: 'HSE_Gaps', data: { qty: 10, uom: 'EA' }, title: 'Safety item', what: 'The safety item', groups: [['Item', ['gapItem', 'spec', 'uom', 'qty', 'area', 'trigger', 'priority']]] }); },
     draw: () => {
       const can = T.may('HSE_Gaps'), open = g => can && g.status === 'Open';

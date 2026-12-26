@@ -38,7 +38,9 @@ export async function device(browser, g, address, options = {}) {
 export async function signIn(p, g, seat, pin = g.pins[seat], name = 'Test ' + seat) {
   await p.fill('#in-user', seat === 'admin' ? 'chief' : seat + '.desk'); await p.fill('#in-pin', pin); await p.fill('#in-name', name); await p.click('#bp-gate [type=submit]');
 }
-export const open = p => p.waitForSelector('#bp-bar');
+export const open = p => p.waitForSelector('#bp-state');
+/** Presses a step of a row. Rarer steps stand behind the key with three dots. */
+export async function step(row, what) { const b = row.locator(what).first(); if (!await b.isVisible()) await row.locator('[data-rest]').first().click(); await b.click(); }
 export const msg = p => p.waitForFunction(() => { const m = document.querySelector('#bp-gate .bp-msg'); return m && m.className === 'bp-msg' && m.textContent; }).then(h => h.jsonValue());
 /** Waits for the first exchange with the server and for the drawing that follows it. The page draws 60 ms after new records, so its own later timer runs after that, also on a slow machine. */
 export const settled = async p => { await p.waitForFunction(() => window.BALSONS.records.status().lastSync && !window.BALSONS.records.status().busy); await p.evaluate(() => new Promise(ok => setTimeout(ok, 100))); };

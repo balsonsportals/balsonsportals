@@ -3,7 +3,7 @@
   'use strict';
   const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, H = B.hr, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, Y = root.BALSONS_PAYROLL;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, live = S.live, num = S.num, button = S.button, today = () => C.todayIndia();
-  const LABEL = { Monthly: 'Monthly Basis', Daily: 'Daily Wages Basis' }, money = v => typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : tag('warn', 'TBD');
+  const LABEL = { Monthly: 'Monthly Basis', Daily: 'Daily Wages Basis' }, money = v => typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : tag('tbd', 'TBD');
 
   // ---------------------------------------------------------------- The figures of one month
   /** Every worker of the month, from the saved lines when the month is with Admin or approved, and worked out here until then. */

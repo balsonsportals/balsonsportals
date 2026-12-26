@@ -8,7 +8,7 @@
   /** People inside stand first, then the newest. */
   const order = list => S.newest(list, 'timeIn').sort((a, b) => (b.status === 'Inside') - (a.status === 'Inside'));
   const STATES = [['', 'All'], 'Inside', ['Left', 'Left the site']];
-  const notes = l => l.length ? '<div class="bp-note bad gt-stop"><b>Stop. Check before you let in.</b><ul>' + l.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '';
+  const notes = l => l.length ? '<div class="gt-halt" role="alert"><p>' + U.icon('stop') + '<b>Stop <span lang="hi">रुकें</span></b></p><p>Check before you let in.</p><ul>' + l.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '';
 
   // ---------------------------------------------------------------- One worker at the Gate. Name, ID, department and status are all that the Gate gets from HR.
   const insideNow = id => G.now().moves.find(m => m.empId === id && m.status === 'Inside');
@@ -21,9 +21,10 @@
     const w = worker(id);
     if (!w) { box.innerHTML = '<div class="bp-note bad gt-stop"><b>' + esc(id) + ' is not in the HR list on this device.</b><p>Do not let this person in as a worker. Ask HR, or enter the person as a visitor.</p></div>'; return; }
     const here = insideNow(id), warn = here ? [] : warnings(w);
-    box.innerHTML = '<div class="gt-worker ' + (here ? 'in' : warn.length ? 'stop' : 'ok') + '"><h3>' + esc(w.name) + '</h3><p><span class="bp-num">' + esc(w.empId) + '</span> \u00b7 ' + esc(w.dept || 'No department') + '</p><p>' + tag(w.status === 'Active' ? 'ok' : 'bad', w.status) + ' ' + (here ? tag('ok', 'Inside since ' + when(here.timeIn)) : tag('', 'Not inside')) + '</p></div>' + notes(warn) +
-      (warn.length ? U.field('wk-why', 'Reason, if you let the worker in anyway', { max: 300, required: false }) : '') + '<div class="bp-msg" role="alert"></div><button type="button" class="bp-btn wide' + (warn.length ? ' danger' : '') + '" id="wk-go">' + (here ? 'Check out' : warn.length ? 'Let in anyway' : 'Check in') + '</button>';
+    box.innerHTML = '<div class="gt-worker ' + (here ? 'in' : warn.length ? 'stop' : 'ok') + '"><h3>' + esc(w.name) + '</h3><p><span class="bp-num">' + esc(w.empId) + '</span> \u00b7 ' + esc(w.dept || 'No department') + '</p><p>' + tag(w.status === 'Active' ? 'ok' : 'bad', w.status) + ' ' + (here ? tag('run', 'Inside since ' + when(here.timeIn)) : tag('done', 'Not inside')) + '</p></div>' + notes(warn) +
+      (warn.length ? '<button type="button" class="bp-btn wide stop" id="wk-no">Do not let in</button>' + U.field('wk-why', 'Reason, if you let the worker in anyway', { max: 300, required: false }) : '') + '<div class="bp-msg" role="alert"></div><button type="button" class="bp-btn wide' + (warn.length ? ' danger' : ' ad-reach') + '" id="wk-go">' + (here ? 'Check out' : warn.length ? 'Let in anyway' : 'Check in') + '</button>';
     const msg = box.querySelector('.bp-msg');
+    S.act('wk-no', () => { U.clean(); done(w.name + ' was not let in. Nothing is recorded.'); });
     S.act('wk-go', async () => {
       msg.textContent = '';
       try {
@@ -91,7 +92,7 @@
   /** A scanned visitor pass. */
   function visitorWindow(no) {
     const v = G.now().visitors.find(x => x.passNo === no); if (!v) { U.toast(no + ' is not on this device.'); return; }
-    U.openWindow(v.name, '<p>' + G.ref('Visitors', v) + ' ' + (v.status === 'Inside' ? tag('ok', 'Inside since ' + when(v.timeIn)) : tag('warn', v.timeOut ? 'Left ' + when(v.timeOut) : 'Left')) + '</p><dl class="ad-dl">' + ['company', 'host', 'purpose', 'vehicle'].filter(n => v[n]).map(n => '<dt>' + esc(D.field('Visitors', n).heading) + '</dt><dd>' + esc(v[n]) + '</dd>').join('') + '</dl><div class="bp-row" style="margin-top:16px">' + (v.status === 'Inside' ? button('vw-out', 'Mark out', '') : '') + button('vw-pass', 'Print the pass') + '</div>', () => {
+    U.openWindow(v.name, '<p>' + G.ref('Visitors', v) + ' ' + (v.status === 'Inside' ? tag('run', 'Inside since ' + when(v.timeIn)) : tag('done', v.timeOut ? 'Left ' + when(v.timeOut) : 'Left')) + '</p><dl class="ad-dl">' + ['company', 'host', 'purpose', 'vehicle'].filter(n => v[n]).map(n => '<dt>' + esc(D.field('Visitors', n).heading) + '</dt><dd>' + esc(v[n]) + '</dd>').join('') + '</dl><div class="bp-row" style="margin-top:16px">' + (v.status === 'Inside' ? button('vw-out', 'Mark out', '') : '') + button('vw-pass', 'Print the pass') + '</div>', () => {
       S.act('vw-out', async () => { const t = await G.markOut('Visitors', v, v.name); if (t) U.closeWindow(true); return t; }); S.act('vw-pass', () => visitorPass(v)); if ($('vw-out')) $('vw-out').focus();
     });
   }

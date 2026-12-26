@@ -12,7 +12,7 @@
   const save = (t, data) => { const q = quoteOf(t); return [q ? ['Quotes', 'update', data, { recordId: q.recordId }] : ['Quotes', 'create', Object.assign({ itemId: t.itemId, gst: K.GST }, data)]]; };
   const vendorEntry = i => (t, v) => save(t, { vendorRates: rates(t).map((x, k) => k !== i ? x : { name: x.name || 'Vendor ' + letter(i), rate: v, date: v === '' ? '' : T.today() }) });
   const quoteRows = () => { const s = $('q-show').value, c = $('q-cat').value; return T.active().filter(t => t.itemId && (!c || t.category === c) && (s !== 'rate' || (line(t).low || {}).vendor >= 0) && (s !== 'none' || !line(t).low) && (s !== 'Buy' && s !== 'Rent' || t.buyOrRent === s) && (s !== 'low' || C.lowStock(t)) && W.matches($('q-find').value, t.itemId, t.name, t.spec, t.hsn, rates(t).map(r => r.name).join(' '))); };
-  S.add('quotes', 'Buying', {
+  S.add('quotes', 'Quotes', {
     open: el => {
       chosen.clear(); el.innerHTML = S.tabs(TABS, 'quotes'); note(el);
       el.insertAdjacentHTML('beforeend', '<div id="q-sum"></div>' + card('Compare three vendors', S.search('q-find', 'Search item, HSN or vendor', S.pick('q-show', 'Show', [['', 'All items'], ['Buy', 'Buy'], ['Rent', 'Evaluate rent'], ['low', 'At or below the reorder level'], ['rate', 'With a vendor rate'], ['none', 'Without any rate']]) + S.pick('q-cat', 'Category', [['', 'All']].concat(T.CATS))) + '<div class="bp-row">' + (T.may('Rfqs') ? button('q-rfq', 'Ask vendors for quotes', '') : '') + button('q-csv', 'Export CSV') + '<span class="bp-muted" id="q-n"></span></div><div id="q-list" class="st-quotes"></div>', '', 'quotes'));
@@ -22,9 +22,9 @@
     draw: () => {
       const rows = quoteRows(), sum = K.quoteTotals(rows.map(line)), can = T.may('Quotes'), said = () => { $('q-n').textContent = chosen.size ? chosen.size + ' items are ticked.' : 'Tick items to ask vendors for quotes.'; };
       $('q-sum').innerHTML = S.tiles([['Subtotal at the lowest rates', rupees(sum.amount), num(rows.length - sum.tbd - sum.noRate) + ' of ' + num(rows.length) + ' items have a rate'], ['GST', rupees(sum.tax), 'By the percentage of each item'], ['Landed total', rupees(sum.landed), 'With GST'], ['Left out', num(sum.tbd + sum.noRate), sum.tbd + ' with the quantity TBD, ' + sum.noRate + ' without a rate']]); said();
-      W.grid($('q-list'), { table: 'Tools', rows: rows, pick: chosen, picked: said, page: 25, empty: 'No item here.', cols: [{ name: 'itemId', label: 'Item', html: t => T.itemCell(t.itemId) }, { name: 'hsn', edit: T.may('Tools') }, { name: 'qty', table: 'Quotes', label: 'Quantity', num: true, value: t => line(t).qty, edit: t => can && t.qty !== C.TBD, html: t => { const q = line(t).qty; return q === C.TBD ? tag('warn', 'TBD') : num(q) + ' ' + esc(t.uom); }, entries: (t, v) => save(t, { qty: v }) }]
+      W.grid($('q-list'), { table: 'Tools', rows: rows, pick: chosen, picked: said, page: 25, empty: 'No item here.', cols: [{ name: 'itemId', label: 'Item', html: t => T.itemCell(t.itemId) }, { name: 'hsn', edit: T.may('Tools') }, { name: 'qty', table: 'Quotes', label: 'Quantity', num: true, value: t => line(t).qty, edit: t => can && t.qty !== C.TBD, html: t => { const q = line(t).qty; return q === C.TBD ? tag('tbd', 'TBD') : num(q) + ' ' + esc(t.uom); }, entries: (t, v) => save(t, { qty: v }) }]
         .concat(VENDORS.map(i => ({ name: 'unitPrice', label: 'Vendor ' + letter(i), num: true, value: t => rates(t)[i].rate, edit: can, html: t => { const x = rates(t)[i], low = line(t).low; return x.rate === '' ? '' : '<span class="' + (low && low.vendor === i ? 'st-low' : '') + '">' + rupees(x.rate) + '</span>' + (x.name && x.name !== 'Vendor ' + letter(i) ? '<br><span class="bp-muted">' + esc(x.name) + '</span>' : ''); }, entries: vendorEntry(i) })))
-        .concat([{ name: 'unitPrice', label: 'Lowest rate', num: true, html: t => { const l = line(t).low; return l ? '<b>' + rupees(l.rate) + '</b><br><span class="bp-muted">' + (l.vendor < 0 ? 'Unit price' : 'Vendor ' + letter(l.vendor)) + '</span>' : ''; } }, { name: 'gst', table: 'Quotes', num: true, value: t => line(t).gst, edit: can, html: t => line(t).gst + ' %', entries: (t, v) => save(t, { gst: v }) }, { name: 'landed', label: 'Landed, with GST', num: true, html: t => { const l = line(t); return l.qty === C.TBD ? tag('warn', 'TBD') : rupees(l.landed); } }]),
+        .concat([{ name: 'unitPrice', label: 'Lowest rate', num: true, html: t => { const l = line(t).low; return l ? '<b>' + rupees(l.rate) + '</b><br><span class="bp-muted">' + (l.vendor < 0 ? 'Unit price' : 'Vendor ' + letter(l.vendor)) + '</span>' : ''; } }, { name: 'gst', table: 'Quotes', num: true, value: t => line(t).gst, edit: can, html: t => line(t).gst + ' %', entries: (t, v) => save(t, { gst: v }) }, { name: 'landed', label: 'Landed, with GST', num: true, html: t => { const l = line(t); return l.qty === C.TBD ? tag('tbd', 'TBD') : rupees(l.landed); } }]),
         actions: t => can ? [['Quote', quoteWindow]].concat(quoteOf(t) && quoteOf(t).quoteId ? [['Ordered', x => W.ask('Mark as ordered', 'The quote of ' + x.itemId + ' is closed. A new quote can start after this.', 'Mark as ordered', async () => U.outcome((await W.send(save(x, { status: 'Ordered' })))[0], 'The quote'), { noReason: true, calm: true })]] : []) : [] });
     }
   });
@@ -48,7 +48,7 @@
       });
     });
   }
-  S.add('rfqs', 'Buying', {
+  S.add('rfqs', 'Requests sent', {
     open: el => { el.innerHTML = S.tabs(TABS, 'rfqs') + card('Requests for quotation', '<p class="bp-muted">The copy for a vendor holds no rate. The copy for us holds the lowest rates of that day.</p><div id="rq-list"></div>', '', 'quotes'); },
     draw: () => W.grid($('rq-list'), { table: 'Rfqs', rows: S.newest(live('Rfqs'), 'date'), page: 20, empty: 'No request was made yet. Tick items on Quotes to make one.', cols: [{ name: 'rfqId' }, { name: 'date' }, { name: 'vendor', html: r => esc(r.vendor || 'Several vendors') }, { name: 'lines', label: 'Items', num: true, html: r => num(r.lines.length) }, { name: 'note' }], actions: r => [['For the vendor', x => P.show(T.rfqPaper(x, false))], ['For us', x => P.show(T.rfqPaper(x, true))]].concat(T.may('Rfqs') && r.rfqId ? [['Cancel', x => W.cancel('Rfqs', x)]] : []) })
   });
@@ -57,7 +57,7 @@
   const percent = () => ((X.me() || {}).config || {}).rentPercent || K.RENT_PERCENT, hireOf = t => T.now().hire[t.itemId];
   const sum = (t, r) => K.hire(r || {}, (K.lowest(quoteOf(t), t) || {}).rate, percent(), T.today());
   const hired = (t, data) => { const r = hireOf(t); return [r ? ['Rentals', 'update', data, { recordId: r.recordId }] : ['Rentals', 'create', Object.assign({ itemId: t.itemId, qty: 1 }, data)]]; };
-  S.add('rentals', 'Buying', {
+  S.add('rentals', 'Rent or buy', {
     open: el => {
       el.innerHTML = S.tabs(TABS, 'rentals'); note(el);
       el.insertAdjacentHTML('beforeend', '<div id="rn-sum"></div>' + card('Items on rent', '<p class="bp-muted">Click a rate, a date or a quantity to change it. From ' + percent() + ' % of the purchase price the advice is to buy. Admin can change this level.</p>' + (T.may('Rentals') ? '<form id="rn-add" class="st-add">' + T.itemList(T.active()) + T.choose('rn-item', 'Another item to compare', 'all-items') + '<button class="bp-btn soft" type="submit">Add</button><div class="bp-msg" role="alert"></div></form>' : '') + '<div id="rn-list"></div>', '', 'rentals') + card('Ended hires', '<div id="rn-old"></div>'));
@@ -79,7 +79,7 @@
 
   // ---------------------------------------------------------------- Reorder list
   const low = () => T.active().filter(C.lowStock);
-  S.add('reorder', 'Buying', {
+  S.add('reorder', 'Reorder list', {
     open: el => {
       el.innerHTML = S.tabs(TABS, 'reorder') + card('Items at or below their reorder level', '<p class="bp-muted">The suggested order brings the stock to twice its level. An item with the quantity TBD is not here, because nobody knows its stock.</p><div class="bp-row">' + button('ro-print', 'Print') + button('ro-csv', 'Export CSV') + (T.may('Rfqs') ? button('ro-rfq', 'Ask vendors for quotes', '') : '') + '</div><div id="ro-list"></div>', '', 'reorder');
       $('ro-print').onclick = () => P.show(T.reorderPaper(low())); $('ro-csv').onclick = () => W.csv('Reorder_list', [['Item ID', t => t.itemId], ['Item', t => t.name], ['Specification', t => t.spec], ['Unit', t => t.uom], ['In store', t => t.qty], ['Reorder level', t => t.minPar], ['Suggested order', t => K.toOrder(t)], ['Lowest rate', t => (line(t).low || {}).rate || '']], low());

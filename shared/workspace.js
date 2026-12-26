@@ -20,7 +20,7 @@
     return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
   }
   /** Where the record is now: nothing when the gateway has it. */
-  const state = r => r._refused ? ' ' + tag('bad', 'Not accepted') : r._waiting ? ' ' + tag('warn', 'Waiting to send') : '';
+  const state = r => r._refused ? ' ' + tag('bad', 'Not accepted') : r._waiting ? ' ' + tag('send', 'Waiting to send') : '';
 
   // ---------------------------------------------------------------- Fields
   /** o: label, options, value, required, list (suggestions), hint, id */
@@ -134,21 +134,28 @@
    * entries(rec, value, reason) of a column returns the entries to save, when the value does not belong to the record of the row itself.
    * A cell with edit is changed in the row: click or press Enter, type, Enter saves, Escape leaves it as it was.
    */
+  const MANY = 3;                                                       // more steps than this stand behind the key with three dots
+  function steps(list) {
+    const b = (a, k) => '<button type="button" class="bp-mini' + (a[2] ? ' ' + a[2] : '') + '" data-a="' + k + '">' + esc(a[0]) + '</button>', first = list.length > MANY ? MANY - 1 : list.length;
+    return list.slice(0, first).map(b).join('') + (list.length > first ? '<button type="button" class="bp-mini dots" data-rest aria-expanded="false" aria-label="More steps">' + U.icon('more') + '</button><span class="rest" hidden>' + list.slice(first).map((a, k) => b(a, k + first)).join('') + '</span>' : '');
+  }
+  const rest = b => { const box = b.nextElementSibling; box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); };
   function grid(el, o) {
     if (el.querySelector('.bp-editing')) return;                       // never redraw under a person who is typing
     const max = Number(el.dataset.max) || o.page || 25, rows = o.rows.slice(0, max);
     const label = c => c.label || D.field(c.table || o.table, c.name).heading;
     const cell = (r, c) => c.html ? c.html(r) : esc(show(c.table || o.table, c.name, c.value ? c.value(r) : r[c.name]));
     el.innerHTML = !o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
-      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick"><input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '></td>' : '') + o.cols.map((c, k) => { const html = cell(r, c) || '<span class="bp-muted">\u2014</span>'; return '<td data-label="' + esc(label(c)) + '"' + (c.num ? ' class="num"' : '') + '>' + ((typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
-        (o.actions ? '<td class="act">' + o.actions(r).map((a, k) => '<button type="button" class="bp-mini' + (a[2] ? ' ' + a[2] : '') + '" data-a="' + k + '">' + esc(a[0]) + '</button>').join('') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
+      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick"><input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '></td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
+        (o.actions ? '<td class="act">' + steps(o.actions(r)) + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
       (o.rows.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + o.rows.length + ')</button>' : '');
+    const left = el.dataset.open ? rows.findIndex(r => r.recordId === el.dataset.open) : -1, dots = left >= 0 && el.querySelector('tr[data-i="' + left + '"] [data-rest]'); if (dots) rest(dots);      // a new drawing leaves the open steps open
     el.onclick = e => {
       if (e.target.closest('[data-more]')) { el.dataset.max = max + 50; grid(el, o); return; }
       const b = e.target.closest('button'), tr = e.target.closest('tr[data-i]');
       if (!b || !tr) return;
       const r = rows[tr.dataset.i];
-      if (b.dataset.a !== undefined) o.actions(r)[b.dataset.a][1](r, b);
+      if (b.dataset.rest !== undefined) { rest(b); el.dataset.open = b.nextElementSibling.hidden ? '' : r.recordId; } else if (b.dataset.a !== undefined) o.actions(r)[b.dataset.a][1](r, b);
       else if (b.dataset.k !== undefined) editCell(el, b, r, o, o.cols[b.dataset.k]);
     };
     if (o.pick) el.onchange = e => { const tr = e.target.closest('tr[data-i]'); if (!tr || e.target.type !== 'checkbox') return; const id = rows[tr.dataset.i].recordId; if (e.target.checked) o.pick.add(id); else o.pick.delete(id); if (o.picked) o.picked(); };
@@ -197,5 +204,5 @@
     });
   }
 
-  B.work = { loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime };
+  B.work = { loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime };
 })(self);

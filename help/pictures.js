@@ -4,32 +4,32 @@ self.BALSONS_PICTURES = {
  "files": {
   "common": {
    "signin": [
-    { "file": "common-signin-1.webp", "w": 436, "h": 795 }
+    { "file": "common-signin-1.webp", "w": 436, "h": 693 }
    ],
    "firstpin": [
-    { "file": "common-firstpin-1.webp", "w": 436, "h": 585 }
+    { "file": "common-firstpin-1.webp", "w": 436, "h": 505 }
    ],
    "menu": [
-    { "file": "common-menu-1.webp", "w": 1240, "h": 330 },
-    { "file": "common-menu-2.webp", "w": 1240, "h": 620 }
+    { "file": "common-menu-1.webp", "w": 1240, "h": 760 },
+    { "file": "common-menu-2.webp", "w": 1240, "h": 520 },
+    { "file": "common-menu-3.webp", "w": 400, "h": 740 }
    ],
    "person": [
-    { "file": "common-person-1.webp", "w": 1060, "h": 81 },
-    { "file": "common-person-2.webp", "w": 636, "h": 363 },
-    { "file": "common-person-3.webp", "w": 835, "h": 72 }
+    { "file": "common-person-1.webp", "w": 1138, "h": 82 },
+    { "file": "common-person-2.webp", "w": 636, "h": 363 }
    ],
    "offline": [
-    { "file": "common-offline-1.webp", "w": 835, "h": 72 },
-    { "file": "common-offline-2.webp", "w": 837, "h": 72 }
+    { "file": "common-offline-1.webp", "w": 620, "h": 200 },
+    { "file": "common-offline-2.webp", "w": 400, "h": 78 }
    ],
    "links": [
-    { "file": "common-links-1.webp", "w": 636, "h": 498 }
+    { "file": "common-links-1.webp", "w": 636, "h": 503 }
    ],
    "scan": [
-    { "file": "common-scan-1.webp", "w": 636, "h": 447 }
+    { "file": "common-scan-1.webp", "w": 636, "h": 449 }
    ],
    "camera": [
-    { "file": "common-camera-1.webp", "w": 400, "h": 832 }
+    { "file": "common-camera-1.webp", "w": 400, "h": 846 }
    ],
    "sign": [
     { "file": "common-sign-1.webp", "w": 636, "h": 667 }
@@ -41,66 +41,66 @@ self.BALSONS_PICTURES = {
     { "file": "common-print-1.webp", "w": 916, "h": 717 }
    ],
    "install": [
-    { "file": "common-install-1.webp", "w": 700, "h": 230 }
+    { "file": "common-install-1.webp", "w": 400, "h": 300 }
    ]
   },
   "admin": {
    "home": [
-    { "file": "admin-home-1.webp", "w": 1048, "h": 731 }
+    { "file": "admin-home-1.webp", "w": 1118, "h": 935 }
    ],
    "dossier": [
-    { "file": "admin-dossier-1.webp", "w": 1048, "h": 417 },
-    { "file": "admin-dossier-2.webp", "w": 916, "h": 279 }
+    { "file": "admin-dossier-1.webp", "w": 1118, "h": 365 },
+    { "file": "admin-dossier-2.webp", "w": 916, "h": 282 }
    ],
    "summary": [
-    { "file": "admin-summary-1.webp", "w": 1048, "h": 1395 }
+    { "file": "admin-summary-1.webp", "w": 1118, "h": 1395 }
    ],
    "hr": [
-    { "file": "admin-hr-1.webp", "w": 1048, "h": 574 },
-    { "file": "admin-hr-2.webp", "w": 1048, "h": 276 }
+    { "file": "admin-hr-1.webp", "w": 316, "h": 1303 },
+    { "file": "admin-hr-2.webp", "w": 822, "h": 284 }
    ],
    "gate": [
-    { "file": "admin-gate-1.webp", "w": 1048, "h": 719 },
-    { "file": "admin-gate-2.webp", "w": 1048, "h": 523 }
+    { "file": "admin-gate-1.webp", "w": 1118, "h": 1342 },
+    { "file": "admin-gate-2.webp", "w": 1118, "h": 1192 }
    ],
    "challan": [
-    { "file": "admin-challan-1.webp", "w": 1048, "h": 1333 }
+    { "file": "admin-challan-1.webp", "w": 316, "h": 1639 }
    ],
    "store": [
-    { "file": "admin-store-1.webp", "w": 1048, "h": 1339 },
-    { "file": "admin-store-2.webp", "w": 1048, "h": 551 }
+    { "file": "admin-store-1.webp", "w": 1118, "h": 1198 },
+    { "file": "admin-store-2.webp", "w": 1118, "h": 546 }
    ],
    "approvals": [
-    { "file": "admin-approvals-1.webp", "w": 1048, "h": 516 },
+    { "file": "admin-approvals-1.webp", "w": 1118, "h": 664 },
     { "file": "admin-approvals-2.webp", "w": 636, "h": 285 }
    ],
    "rates": [
-    { "file": "admin-rates-1.webp", "w": 1048, "h": 387 },
+    { "file": "admin-rates-1.webp", "w": 1118, "h": 387 },
     { "file": "admin-rates-2.webp", "w": 636, "h": 518 }
    ],
    "vault": [
-    { "file": "admin-vault-1.webp", "w": 1048, "h": 413 }
+    { "file": "admin-vault-1.webp", "w": 1118, "h": 368 }
    ],
    "radar": [
-    { "file": "admin-radar-1.webp", "w": 1048, "h": 476 }
+    { "file": "admin-radar-1.webp", "w": 1118, "h": 434 }
    ],
    "seats": [
-    { "file": "admin-seats-1.webp", "w": 1048, "h": 876 }
+    { "file": "admin-seats-1.webp", "w": 1118, "h": 860 }
    ],
    "audit": [
-    { "file": "admin-audit-1.webp", "w": 1048, "h": 589 }
+    { "file": "admin-audit-1.webp", "w": 1118, "h": 478 }
    ],
    "person": [
-    { "file": "admin-person-1.webp", "w": 1048, "h": 612 }
+    { "file": "admin-person-1.webp", "w": 1118, "h": 589 }
    ],
    "system": [
-    { "file": "admin-system-1.webp", "w": 1048, "h": 1348 }
+    { "file": "admin-system-1.webp", "w": 1118, "h": 1292 }
    ]
   },
   "hr": {
    "home": [
-    { "file": "hr-home-1.webp", "w": 1048, "h": 880 },
-    { "file": "hr-home-2.webp", "w": 1048, "h": 230 }
+    { "file": "hr-home-1.webp", "w": 1118, "h": 1062 },
+    { "file": "hr-home-2.webp", "w": 1118, "h": 230 }
    ],
    "form": [
     { "file": "hr-form-1.webp", "w": 400, "h": 254 },
@@ -109,103 +109,104 @@ self.BALSONS_PICTURES = {
     { "file": "hr-form-4.webp", "w": 400, "h": 868 }
    ],
    "registrations": [
-    { "file": "hr-registrations-1.webp", "w": 1048, "h": 362 },
+    { "file": "hr-registrations-1.webp", "w": 1118, "h": 364 },
     { "file": "hr-registrations-2.webp", "w": 916, "h": 1413 }
    ],
    "workers": [
-    { "file": "hr-workers-1.webp", "w": 1048, "h": 495 },
-    { "file": "hr-workers-2.webp", "w": 1048, "h": 191 }
+    { "file": "hr-workers-1.webp", "w": 1118, "h": 587 },
+    { "file": "hr-workers-2.webp", "w": 1118, "h": 326 }
    ],
    "certificates": [
-    { "file": "hr-certificates-1.webp", "w": 1048, "h": 372 }
+    { "file": "hr-certificates-1.webp", "w": 1118, "h": 372 }
    ],
    "transfers": [
-    { "file": "hr-transfers-1.webp", "w": 1048, "h": 269 },
+    { "file": "hr-transfers-1.webp", "w": 316, "h": 269 },
     { "file": "hr-transfers-2.webp", "w": 636, "h": 449 }
    ],
    "attendance": [
-    { "file": "hr-attendance-1.webp", "w": 1048, "h": 948 },
-    { "file": "hr-attendance-2.webp", "w": 1048, "h": 445 }
+    { "file": "hr-attendance-1.webp", "w": 1118, "h": 965 },
+    { "file": "hr-attendance-2.webp", "w": 1118, "h": 445 }
    ],
    "payroll": [
-    { "file": "hr-payroll-1.webp", "w": 1348, "h": 699 }
+    { "file": "hr-payroll-1.webp", "w": 1112, "h": 715 }
    ],
    "leaves": [
-    { "file": "hr-leaves-1.webp", "w": 1048, "h": 789 }
+    { "file": "hr-leaves-1.webp", "w": 1118, "h": 685 }
    ],
    "vacancies": [
-    { "file": "hr-vacancies-1.webp", "w": 1048, "h": 513 }
+    { "file": "hr-vacancies-1.webp", "w": 1118, "h": 516 }
    ],
    "contractors": [
-    { "file": "hr-contractors-1.webp", "w": 1048, "h": 831 },
+    { "file": "hr-contractors-1.webp", "w": 1118, "h": 859 },
     { "file": "hr-contractors-2.webp", "w": 636, "h": 999 }
    ],
    "orders": [
-    { "file": "hr-orders-1.webp", "w": 1048, "h": 390 },
+    { "file": "hr-orders-1.webp", "w": 1118, "h": 409 },
     { "file": "hr-orders-2.webp", "w": 916, "h": 466 }
    ],
    "contract-muster": [
-    { "file": "hr-contract-muster-1.webp", "w": 1048, "h": 615 },
-    { "file": "hr-contract-muster-2.webp", "w": 534, "h": 408 }
+    { "file": "hr-contract-muster-1.webp", "w": 1118, "h": 615 },
+    { "file": "hr-contract-muster-2.webp", "w": 569, "h": 408 }
    ],
    "bills": [
-    { "file": "hr-bills-1.webp", "w": 1048, "h": 440 },
-    { "file": "hr-bills-2.webp", "w": 916, "h": 839 },
-    { "file": "hr-bills-3.webp", "w": 916, "h": 666 }
+    { "file": "hr-bills-1.webp", "w": 1118, "h": 440 },
+    { "file": "hr-bills-2.webp", "w": 916, "h": 845 },
+    { "file": "hr-bills-3.webp", "w": 916, "h": 669 }
    ],
    "advances": [
-    { "file": "hr-advances-1.webp", "w": 1048, "h": 742 }
+    { "file": "hr-advances-1.webp", "w": 1118, "h": 598 }
    ],
    "statement": [
-    { "file": "hr-statement-1.webp", "w": 1048, "h": 522 }
+    { "file": "hr-statement-1.webp", "w": 1118, "h": 540 }
    ],
    "data": [
-    { "file": "hr-data-1.webp", "w": 1048, "h": 868 }
+    { "file": "hr-data-1.webp", "w": 1118, "h": 882 }
    ]
   },
   "gate": {
    "home": [
-    { "file": "gate-home-1.webp", "w": 400, "h": 671 },
-    { "file": "gate-home-2.webp", "w": 400, "h": 244 }
+    { "file": "gate-home-1.webp", "w": 400, "h": 130 },
+    { "file": "gate-home-2.webp", "w": 400, "h": 718 },
+    { "file": "gate-home-3.webp", "w": 400, "h": 247 }
    ],
    "inward": [
-    { "file": "gate-inward-1.webp", "w": 400, "h": 815 }
+    { "file": "gate-inward-1.webp", "w": 400, "h": 829 }
    ],
    "outward": [
-    { "file": "gate-outward-1.webp", "w": 400, "h": 951 }
+    { "file": "gate-outward-1.webp", "w": 400, "h": 965 }
    ],
    "challan": [
     { "file": "gate-challan-1.webp", "w": 400, "h": 555 },
-    { "file": "gate-challan-2.webp", "w": 400, "h": 1081 },
+    { "file": "gate-challan-2.webp", "w": 400, "h": 1083 },
     { "file": "gate-challan-3.webp", "w": 400, "h": 136 }
    ],
    "back": [
-    { "file": "gate-back-1.webp", "w": 400, "h": 1327 },
+    { "file": "gate-back-1.webp", "w": 400, "h": 1325 },
     { "file": "gate-back-2.webp", "w": 400, "h": 112 }
    ],
    "workers": [
-    { "file": "gate-workers-1.webp", "w": 400, "h": 456 },
-    { "file": "gate-workers-2.webp", "w": 400, "h": 659 }
+    { "file": "gate-workers-1.webp", "w": 400, "h": 461 },
+    { "file": "gate-workers-2.webp", "w": 400, "h": 794 }
    ],
    "visitors": [
-    { "file": "gate-visitors-1.webp", "w": 400, "h": 905 },
-    { "file": "gate-visitors-2.webp", "w": 400, "h": 403 }
+    { "file": "gate-visitors-1.webp", "w": 400, "h": 919 },
+    { "file": "gate-visitors-2.webp", "w": 400, "h": 353 }
    ],
    "vehicles": [
-    { "file": "gate-vehicles-1.webp", "w": 400, "h": 621 },
-    { "file": "gate-vehicles-2.webp", "w": 400, "h": 444 }
+    { "file": "gate-vehicles-1.webp", "w": 400, "h": 623 },
+    { "file": "gate-vehicles-2.webp", "w": 400, "h": 393 }
    ],
    "contractors": [
-    { "file": "gate-contractors-1.webp", "w": 400, "h": 968 }
+    { "file": "gate-contractors-1.webp", "w": 400, "h": 844 }
    ],
    "inside": [
-    { "file": "gate-inside-1.webp", "w": 400, "h": 1599 }
+    { "file": "gate-inside-1.webp", "w": 400, "h": 1552 }
    ],
    "reports": [
-    { "file": "gate-reports-1.webp", "w": 400, "h": 645 }
+    { "file": "gate-reports-1.webp", "w": 400, "h": 641 }
    ],
    "guard": [
-    { "file": "gate-guard-1.webp", "w": 400, "h": 216 },
+    { "file": "gate-guard-1.webp", "w": 400, "h": 182 },
     { "file": "gate-guard-2.webp", "w": 400, "h": 298 }
    ],
    "numbers": [
@@ -217,69 +218,69 @@ self.BALSONS_PICTURES = {
   },
   "store": {
    "home": [
-    { "file": "store-home-1.webp", "w": 1048, "h": 1304 }
+    { "file": "store-home-1.webp", "w": 1118, "h": 1436 }
    ],
    "items": [
-    { "file": "store-items-1.webp", "w": 1228, "h": 610 }
+    { "file": "store-items-1.webp", "w": 992, "h": 678 }
    ],
    "photos": [
-    { "file": "store-photos-1.webp", "w": 1048, "h": 849 },
+    { "file": "store-photos-1.webp", "w": 1118, "h": 858 },
     { "file": "store-photos-2.webp", "w": 636, "h": 680 },
-    { "file": "store-photos-3.webp", "w": 1048, "h": 397 }
+    { "file": "store-photos-3.webp", "w": 1118, "h": 397 }
    ],
    "tbd": [
-    { "file": "store-tbd-1.webp", "w": 1028, "h": 370 },
-    { "file": "store-tbd-2.webp", "w": 1048, "h": 216 }
+    { "file": "store-tbd-1.webp", "w": 1098, "h": 230 },
+    { "file": "store-tbd-2.webp", "w": 1118, "h": 255 }
    ],
    "labels": [
-    { "file": "store-labels-1.webp", "w": 1048, "h": 690 },
+    { "file": "store-labels-1.webp", "w": 1118, "h": 698 },
     { "file": "store-labels-2.webp", "w": 916, "h": 423 }
    ],
    "issue": [
-    { "file": "store-issue-1.webp", "w": 1048, "h": 1039 }
+    { "file": "store-issue-1.webp", "w": 1118, "h": 765 }
    ],
    "kits": [
-    { "file": "store-kits-1.webp", "w": 1048, "h": 962 }
+    { "file": "store-kits-1.webp", "w": 1118, "h": 976 }
    ],
    "loans": [
-    { "file": "store-loans-1.webp", "w": 1048, "h": 410 },
+    { "file": "store-loans-1.webp", "w": 1118, "h": 410 },
     { "file": "store-loans-2.webp", "w": 636, "h": 503 }
    ],
    "passes": [
-    { "file": "store-passes-1.webp", "w": 1048, "h": 678 }
+    { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1048, "h": 319 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 258 }
    ],
    "certs": [
-    { "file": "store-certs-1.webp", "w": 1048, "h": 647 }
+    { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
    ],
    "sites": [
-    { "file": "store-sites-1.webp", "w": 1048, "h": 564 }
+    { "file": "store-sites-1.webp", "w": 1118, "h": 583 }
    ],
    "count": [
-    { "file": "store-count-1.webp", "w": 1048, "h": 419 }
+    { "file": "store-count-1.webp", "w": 1118, "h": 419 }
    ],
    "safety": [
-    { "file": "store-safety-1.webp", "w": 1048, "h": 293 }
+    { "file": "store-safety-1.webp", "w": 1118, "h": 293 }
    ],
    "quotes": [
-    { "file": "store-quotes-1.webp", "w": 1048, "h": 421 }
+    { "file": "store-quotes-1.webp", "w": 1118, "h": 421 }
    ],
    "rentals": [
-    { "file": "store-rentals-1.webp", "w": 1048, "h": 341 }
+    { "file": "store-rentals-1.webp", "w": 1118, "h": 320 }
    ],
    "reorder": [
-    { "file": "store-reorder-1.webp", "w": 1048, "h": 372 }
+    { "file": "store-reorder-1.webp", "w": 1118, "h": 372 }
    ],
    "mode": [
     { "file": "store-mode-1.webp", "w": 636, "h": 288 }
    ],
    "log": [
-    { "file": "store-log-1.webp", "w": 1048, "h": 490 }
+    { "file": "store-log-1.webp", "w": 1118, "h": 490 }
    ],
    "data": [
-    { "file": "store-data-1.webp", "w": 1048, "h": 1009 }
+    { "file": "store-data-1.webp", "w": 1118, "h": 1023 }
    ]
   }
  }
