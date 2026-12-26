@@ -89,6 +89,14 @@ test('PUR-03, PUR-07, PUR-13 our own notes in the Store list never reach a vendo
   await p.waitForSelector('#or-paper'); await p.click('#or-paper'); clean(await a.paper()); await p.click('#or-admin'); assert.match(await a.win(), /1 item has no specification yet/); await a.close(); await a.go('vendor:' + x.beta); assert.match(await p.innerText('#ve-rates'), /Test cement[^]*395\.00/); await a.end();
 });
 
+test('PUR-03 the answer to an enquiry still counts, and the rate stands on the page of the vendor, when the quote has become an order', async () => {
+  const a = await portal({ at: '#rfqs', prepare: g => {
+    const m = market(g), lines = [m.wrench, m.shackle].map((id, i) => [id, i ? 20 : 10, 'EA', '', '', 18]); T.make(g, 'purchase', 'Rfqs', { date: T.day(0), vendorId: m.beta, vendor: 'Beta Sample Traders', lines });
+    T.sent(g, T.draft(g, m.beta, [{ itemId: m.wrench, qty: 10, rate: 110 }, { itemId: m.shackle, qty: 20, rate: 50 }], { vendorReason: 'Same truck' })); assert.ok(g.table('Quotes').every(q => q.status === 'Ordered')); return m; } }), { p, x } = a;
+  await p.waitForSelector('#rq-list tr[data-i]'); assert.match(await a.row('#rq-list', 'Beta Sample Traders').innerText(), /2 of 2/);
+  await a.go('vendor:' + x.beta); const t = await p.innerText('#ve-rates'); assert.match(t, /Test wrench[^]*110\.00[^]*lowest[^]*100\.00/); assert.match(t, /Test shackle[^]*50\.00\s+Lowest/); await a.end();
+});
+
 test('PUR-04 quotes side by side: the lowest is marked, a rate is corrected in its place, and the portal works out one order or two', async () => {
   const a = await portal({ prepare: market, at: '#quotes' }), { g, p, x } = a, list = () => p.innerText('#q-list'); assert.match(await list(), /Alpha Sample Tools[^]*Beta Sample Traders[^]*Gamma Sample Store/); assert.equal(await p.locator('#q-list tr[data-i] .st-low').count(), 2);
   let plan = await p.innerText('#q-plan'); assert.match(plan, /Everything from Beta Sample Traders/); assert.match(plan, /₹\s2,100\.00/); assert.match(plan, /Two orders[^]*₹\s2,000\.00/); assert.match(plan, /save ₹\s100\.00/);
@@ -157,7 +165,7 @@ test('PUR-13, PUR-14 vendors: a wrong GSTIN is refused, a blocked one gets no or
   const a = await portal({ at: '#vendors', prepare: g => { const m = market(g); const w = earlier(g, 12, { vendorId: m.alpha, due: -3, name: 'Test chain' }); now(g); T.accept(g, T.arrive(g, w.line, 10), { status: 'Corrected', itemId: w.itemId, qty: 9, reason: 'One is broken' }); return { m, w }; } }), { g, p, x } = a;
   await p.click('#v-new'); await p.fill('.bp-win [name=name]', 'Delta Sample Works'); const n = p.locator('.bp-win [name=gstin]'); await n.fill('21ABCDE1234F1Z0'.replace(/0$/, T.ODISHA.slice(-1) === 'A' ? 'B' : 'A')); await p.click('.bp-win [type=submit]'); await p.waitForFunction(() => /GSTIN/.test(document.querySelector('.bp-win').innerText.replace(/^GSTIN$/m, '')) && document.querySelector('.bp-win .bp-msg').textContent); assert.equal(g.table('Vendors').length, 3); await n.fill(''); await p.selectOption('.bp-win [name=size]', 'Micro'); await a.save(/vendor was saved/); const d = last(g, 'Vendors'); assert.equal(d.vendorId, 'VEN-004'); assert.match(await a.row('#v-list', 'Delta').innerText(), /15 days/);
   await W.step(a.row('#v-list', 'Delta'), 'text="Block"'); await p.fill('#w-why', 'Sent the wrong goods'); await a.save(/saved/); assert.equal(row(g, 'Vendors', 'vendorId', d.vendorId).status, 'Blocked'); await p.click('[data-for=v-show] [data-value=Blocked]'); await a.says(() => W.step(a.row('#v-list', 'Delta'), 'text=New order'), /is blocked/); await p.click('[data-for=v-show] [data-value=small]'); assert.equal(await a.count('#v-list'), 1);
-  await a.go('vendor:' + x.m.alpha); const top = await p.innerText('#ve-top'); assert.match(top, /On time\s+0 %/); assert.match(top, /Pieces refused\s+1\s+of 10/); assert.equal(await a.count('#ve-orders'), 1); assert.equal(await a.count('#ve-rates'), 2); assert.match(await p.innerText('#ve-rates'), /Lowest/);
+  await a.go('vendor:' + x.m.alpha); const top = await p.innerText('#ve-top'); assert.match(top, /On time\s+0 %/); assert.match(top, /Pieces refused\s+1\s+of 10/); assert.equal(await a.count('#ve-orders'), 1); assert.equal(await a.count('#ve-rates'), 3); assert.match(await p.innerText('#ve-rates'), /Lowest/); assert.match(await p.innerText('#ve-rates'), /Test chain/, 'a rate stays when its quote has become an order');
   await p.click('#ve-files'); await p.selectOption('#vf-kind', 'Price list'); await p.setInputFiles('#vf-file', PDF); await a.save(/file was saved/); assert.equal(last(g, 'Vault_Documents').reference, x.m.alpha); assert.ok(!Object.keys(row(g, 'Vendors', 'vendorId', x.m.alpha)).some(k => /account|ifsc|bank/i.test(k)), 'no bank account'); await a.end();
 });
 
