@@ -10,6 +10,8 @@
   const TERMS = 'Write the order number on the bill and on the challan. Only accepted quantities are paid. Damaged or wrong goods go back at your cost.', PLACE = 'BALSONS site store, JTRWF Project';
   const FINAL = ['Received', 'Closed', 'Cancelled'], ON_THE_WAY = ['Sent', 'Part received'], WITH_GOODS = ['Sent', 'Part received', 'Received', 'Closed'], PASSED = ['Passed', 'Part paid', 'Paid'];
 
+  const isService = function (category) { return D.BUY_SERVICES.indexOf(category) !== -1; };
+
   // ---------------------------------------------------------------- The order
   /** Value and GST of one line or charge. Central and state tax are worked out apart, so that both halves are equal. */
   function lineSum(line, taxKind) {
@@ -122,7 +124,7 @@
   }
 
   const Q = { SITE_STATE: SITE_STATE, QUOTES: QUOTES, PAY_DAYS: PAY_DAYS, WARN_DAYS: WARN_DAYS, SMALL: SMALL, AGREEMENT_DAYS: AGREEMENT_DAYS, MOST_LINES: MOST_LINES, MOST_CHARGES: MOST_CHARGES, TERMS: TERMS, PLACE: PLACE, FINAL: FINAL, ON_THE_WAY: ON_THE_WAY, WITH_GOODS: WITH_GOODS, PASSED: PASSED, COUNTED: COUNTED,
-    paiseSum: paiseSum, units: units, lineSum: lineSum, chargeLine: chargeLine, orderSum: orderSum, suggestTax: suggestTax, offers: offers, offersOf: offersOf, words: words, atGate: atGate, open: open, goodsState: goodsState, isLate: isLate, billCheck: billCheck, payable: payable, paid: paid, openAdvance: openAdvance, moneyOut: moneyOut, payDays: payDays, addDays: addDays, firstDay: firstDay, orderValue: orderValue, byLine: byLine };
+    isWork: C.isWork, isService: isService, paiseSum: paiseSum, units: units, lineSum: lineSum, chargeLine: chargeLine, orderSum: orderSum, suggestTax: suggestTax, offers: offers, offersOf: offersOf, words: words, atGate: atGate, open: open, goodsState: goodsState, isLate: isLate, billCheck: billCheck, payable: payable, paid: paid, openAdvance: openAdvance, moneyOut: moneyOut, payDays: payDays, addDays: addDays, firstDay: firstDay, orderValue: orderValue, byLine: byLine };
   if (typeof module === 'object' && module.exports) module.exports = Q;
   root.BALSONS_PURCHASE = Q;
 })(typeof globalThis === 'object' ? globalThis : this);

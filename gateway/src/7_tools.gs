@@ -81,10 +81,15 @@ function fillNeeded_(b, me) {
 }
 
 // ---- What moves a requirement on
+/* A requirement of Store is for an item of the stock. A request of the site is for goods or a service outside it. Orders treat both alike. */
+const NEEDS_IN = ['Purchase_Requirements', 'Site_Requests'];
+function needTable_(requirementId) { return /-SRQ-/.test(String(requirementId)) ? 'Site_Requests' : 'Purchase_Requirements'; }
 /** Changes several requirements because of this entry. A second try finds nothing left to change. */
 function moveNeeds_(c, fits, data) {
-  const list = rows_('Purchase_Requirements').filter(fits).map(function (r) { return { rec: r, data: data(r) }; });
-  storeMany_('Purchase_Requirements', list, c.code, c.me, 'Because of ' + c.key).forEach(function (r) { c.also.push({ table: 'Purchase_Requirements', recordId: r.recordId, from: r.version - 1, version: r.version, record: r }); });
+  NEEDS_IN.forEach(function (t) {
+    const list = rows_(t).filter(fits).map(function (r) { return { rec: r, data: data(r) }; });
+    storeMany_(t, list, c.code, c.me, 'Because of ' + c.key).forEach(function (r) { c.also.push({ table: t, recordId: r.recordId, from: r.version - 1, version: r.version, record: r }); });
+  });
 }
 function rfqWith_(itemId) { const r = rows_('Rfqs').filter(function (x) { return x.status === 'Sent' && x.lines.some(function (l) { return l[0] === itemId; }); }); return r.length ? r[r.length - 1].rfqId : ''; }
 function afterRfq_(c) {
@@ -100,12 +105,12 @@ function afterQuote_(c) {
 /** The requirement that goods of this item belong to: an ordered one first, then the oldest. loose: goods without an order leave alone what stands on an order. */
 function requirementFor_(itemId, loose) {
   const rank = function (r) { return ['Part received', 'Ordered', 'Enquiry', 'Open'].indexOf(r.status); };
-  const l = live_('Purchase_Requirements', 'itemId', itemId).filter(function (r) { return K.toCome(r) && !(loose && r.orderId); }).sort(function (a, b) { return rank(a) - rank(b) || (a.requirementId < b.requirementId ? -1 : 1); });
+  const l = live_(C.isOther(itemId) ? 'Site_Requests' : 'Purchase_Requirements', 'itemId', itemId).filter(function (r) { return K.toCome(r) && !(loose && r.orderId); }).sort(function (a, b) { return rank(a) - rank(b) || (a.requirementId < b.requirementId ? -1 : 1); });
   return l.length ? l[0].requirementId : '';
 }
 function receive_(c, sign) {
-  const p = c.rec.requirementId ? findRow_('Purchase_Requirements', 'requirementId', c.rec.requirementId) : null;
-  if (p) effect_(c, 1, 'Purchase_Requirements', p.recordId, function (r) {
+  const t = needTable_(c.rec.requirementId), p = c.rec.requirementId ? findRow_(t, 'requirementId', c.rec.requirementId) : null;
+  if (p) effect_(c, 1, t, p.recordId, function (r) {
     if (r.status === 'Cancelled') return {};
     const n = Math.max(0, round_((r.received || 0) + sign * c.rec.qty));
     return { received: n, receivedAt: n ? now_() : '', status: n >= r.qty ? 'Received' : n ? 'Part received' : r.orderId || r.quoteId ? 'Ordered' : r.rfqId ? 'Enquiry' : 'Open' };

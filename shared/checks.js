@@ -3,7 +3,7 @@
   'use strict';
   const D = root.BALSONS_DICTIONARY || require('./dictionary.js');
   const TBD = 'TBD';
-  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
+  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML', 'CUM', 'CFT', 'SQM', 'RFT', 'HOUR', 'DAY'];
 
   function todayIndia() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
   /** April to March, for example 26-27. day: YYYY-MM-DD, or empty for today. */
@@ -170,6 +170,10 @@
   function pending(line) { return Math.round(((line.qty || 0) - (line.receivedBack || 0)) * 1000) / 1000; }
 
   /** One piece is written EA, NOS or PCS. */
+  /** An order for work: nothing comes in at the Gate for it, and Store confirms that it is done. */
+  function isWork(order) { return order.kind === 'Repair or testing' || order.kind === 'Service'; }
+  /** The code of goods or a service that is not in the Store list. */
+  function isOther(itemId) { return /^BUY-/.test(String(itemId || '')); }
   function sameUnit(a, b) { const one = ['EA', 'NOS', 'PCS']; return a === b || (one.indexOf(a) !== -1 && one.indexOf(b) !== -1); }
 
   /** What is wrong with a contractor today: ended, on hold, or a licence, insurance or work order that has run out. orders: all its work orders. */
@@ -257,7 +261,7 @@
   /** What may still come on this order line. */
   function stillOpen(line, waiting) { return Math.max(0, Math.round((line.qty - (line.accepted || 0) - (waiting || 0)) * 1000) / 1000); }
 
-  const C = { TBD: TBD, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  const C = { TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

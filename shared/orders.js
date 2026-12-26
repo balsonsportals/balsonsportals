@@ -5,7 +5,7 @@
   const B = root.BALSONS, P = B.docs, W = B.work, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE, esc = B.paper.esc;
   const money = n => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), figure = n => Number(n).toLocaleString('en-IN'), got = l => l.accepted || 0;
   const late = d => Math.round((Date.parse(C.todayIndia()) - Date.parse(d)) / 86400000), india = t => t ? new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10) : '';
-  const isWork = o => o.kind === 'Repair or testing', UNSENT = ['Draft', 'With Admin', 'Returned'];
+  const isWork = C.isWork, UNSENT = ['Draft', 'With Admin', 'Returned'];
 
   // ---------------------------------------------------------------- How far an order has come
   /**
@@ -42,7 +42,7 @@
   const terms = t => String(t || '').split(/\n+|(?<=\.)\s+(?=[A-Z\u0900-\u097f])/).map(x => x.trim()).filter(Boolean);
   /** d: see asPaper. word: DRAFT or another word across the page. */
   function paper(o, d, word) {
-    const L = P.letterhead(), hire = o.kind === 'Hire', name = { Hire: 'Hire order', 'Repair or testing': 'Work order' }[o.kind] || 'Purchase order', number = o.orderId || 'No number yet', v = d.vendor || {}, unit = String(d.hireUnit || '').toLowerCase();
+    const L = P.letterhead(), hire = o.kind === 'Hire', name = { Hire: 'Hire order', 'Repair or testing': 'Work order', Service: 'Service order' }[o.kind] || 'Purchase order', number = o.orderId || 'No number yet', v = d.vendor || {}, unit = String(d.hireUnit || '').toLowerCase();
     const line = l => ({ qty: l[4], times: l[6] || 1, rate: l[7], gst: l[8] }), sum = Q.orderSum(d.lines.map(line), d.charges, d.taxKind), wide = hire ? 7 : 6, half = d.taxKind === 'CGST and SGST';
     const rate = v => d.taxKind === 'No GST' ? '\u2014' : figure(v || 0) + ' %';
     const rows = d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td>' + (l[1] ? '<b>' + esc(l[1]) + '</b><br>' : '') + esc(l[2]) + '</td><td>' + esc(l[3] || '') + '</td><td class="r">' + figure(l[4]) + ' ' + esc(l[5]) + '</td>' + (hire ? '<td class="r">' + figure(l[6] || 1) + ' ' + esc(unit) + ((l[6] || 1) === 1 ? '' : 's') + '</td>' : '') + '<td class="r">' + (typeof l[7] === 'number' ? money(l[7]) : 'No rate') + '</td><td class="r">' + rate(l[8]) + '</td><td class="r">' + money(Q.lineSum(line(l), d.taxKind).amount) + '</td></tr>').join('');

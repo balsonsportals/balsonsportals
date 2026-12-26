@@ -4,14 +4,14 @@
 /* The records stand in the Store database. The seat purchase writes them, Admin approves every order, and the Gate and Store see an order without a price.
  * Draft orders, bills and payments are ordinary entries and may wait on the device. Every step that others rely on is a request of its own (orderStep, billStep, workDone). */
 Object.assign(RULES, {
-  Vendors: { check: checkVendor_ }, Purchase_Orders: { check: checkOrder_ }, Purchase_Order_Lines: { check: checkOrderLine_, after: afterOrderLine_ },
+  Vendors: { check: checkVendor_ }, Buy_Items: { check: checkBuyItem_ }, Site_Requests: { check: checkRequest_ }, Purchase_Orders: { check: checkOrder_ }, Purchase_Order_Lines: { check: checkOrderLine_, after: afterOrderLine_ },
   Vendor_Bills: { check: checkVendorBill_ }, Vendor_Payments: { check: checkVendorPayment_, after: afterVendorPayment_ }
 });
 const ORDER_BY_SERVER = ['revision', 'value', 'tax', 'total', 'aboveLowest', 'vendorCopy', 'comment', 'approvedBy', 'approvedAt', 'sentAt', 'sentHow', 'sentCopies', 'endReason', 'status'];
 /* A change of one of these needs a new approval, like every change of a line. */
 const ORDER_TERMS = ['vendorId', 'taxKind', 'charges', 'paymentDays', 'terms', 'hireUnit'];
 const BILL_BY_SERVER = ['vendorId', 'amount', 'tax', 'total', 'passedLines', 'passed', 'advance', 'paid', 'dueDate', 'reason', 'passedBy', 'passedAt', 'status'];
-const PURCHASE_TABLES = ['Vendors', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments'];
+const PURCHASE_TABLES = ['Vendors', 'Buy_Items', 'Site_Requests', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments'];
 
 function purchaseOrAdmin_(b, me) {
   if (me.seat !== 'purchase' && me.seat !== 'admin') return refused_(me, b.action, true);
@@ -66,6 +66,49 @@ function checkVendor_(c) {
   if (Q.SMALL.indexOf(v.size) !== -1 && v.agreement && v.payDays > Q.AGREEMENT_DAYS) refuse_('A micro or small enterprise must be paid within ' + Q.AGREEMENT_DAYS + ' days, also with an agreement.', 'BAD_INPUT');
 }
 
+// ---- Goods and services that are not in the Store list, and what the site needs of them
+/** What can be bought: an item of the Store list, or one of the other goods and services. */
+function bought_(itemId) { return C.isOther(itemId) ? known_('Buy_Items', itemId, 'Item') : known_('Tools', itemId, 'Item'); }
+function checkBuyItem_(c) {
+  const b = c.rec, d = next_(c), id = (b || {}).itemId;
+  serverOnly_(c, ['itemId']);
+  if (c.operation === 'cancel' || (b && d.status === 'Not in use' && b.status === 'Active')) {
+    const open = live_('Site_Requests', 'itemId', id).filter(function (r) { return K.ASKED.indexOf(r.status) !== -1; })[0];
+    if (open) refuse_(b.name + ' is still asked for on ' + open.requirementId + '. Finish or cancel that first.');
+  }
+  if (c.operation === 'cancel') { if (whereIs_('Purchase_Order_Lines', 'itemId', id).length) refuse_(b.name + ' stands on an order. Set it to "Not in use" instead.'); return; }
+  const same = function (x) { return x.status !== 'Cancelled' && sameText_(x.name) === sameText_(d.name); };
+  if (!b || c.data.name !== undefined || c.data.spec !== undefined) {
+    const tool = !b || c.data.name !== undefined ? rows_('Tools').filter(same)[0] : null, twin = rows_('Buy_Items').filter(function (x) { return x.recordId !== (b || {}).recordId && same(x) && sameText_(x.spec) === sameText_(d.spec); })[0];
+    if (tool) refuse_(tool.name + ' is an item of the Store, ' + tool.itemId + '. Order it with that code, so that it is counted in the stock.', 'IN_USE');
+    if (twin) refuse_(twin.name + ' is in the list already as ' + twin.itemId + '.', 'IN_USE');
+  }
+  /* Quotes, orders and requests count in this unit, and a service is confirmed in another way than goods. */
+  if (b && ((c.data.uom !== undefined && c.data.uom !== b.uom) || (c.data.category !== undefined && Q.isService(c.data.category) !== Q.isService(b.category))) && ['Site_Requests', 'Quotes', 'Purchase_Order_Lines'].some(function (t) { return whereIs_(t, 'itemId', id).length; }))
+    refuse_(b.name + ' was asked for or ordered already. Its unit, and whether it is goods or a service, stay as they are. Add a new item instead.');
+}
+function checkRequest_(c) {
+  const r = c.rec;
+  if (r && r.status === 'Received') refuse_(r.requirementId + ' is finished.');
+  const on = r ? orderedOf_(r) : null;
+  if (c.operation === 'cancel') { if (r.received > 0) refuse_('A part of ' + r.requirementId + ' has arrived. Change the quantity to what has come instead.'); if (on.qty) refuse_(r.requirementId + ' stands on order ' + on.orders.join(', ') + '. Cancel the order first, or take the item off it.'); return; }
+  serverOnly_(c, ['status', 'uom', 'rfqId', 'quoteId', 'orderId', 'received', 'receivedAt']);
+  fixed_(c, ['itemId', 'date']);
+  const d = next_(c);
+  if (!r) {
+    const item = known_('Buy_Items', d.itemId, 'Item');
+    if (item.status !== 'Active') refuse_(item.name + ' is not in use.');
+    fullUnits_(item, d.qty);
+    Object.assign(c.data, { uom: item.uom, status: 'Open', received: 0, date: d.date || C.todayIndia() });
+    return;
+  }
+  if (c.data.qty === undefined) return;
+  fullUnits_(r, d.qty);
+  if (d.qty < whole0_(r.received)) refuse_('Already ' + r.received + ' have arrived.', 'BAD_INPUT');
+  if (d.qty < on.qty) refuse_(on.qty + ' ' + r.uom + ' stand on order ' + on.orders.join(', ') + '. Change the order first.', 'BAD_INPUT');
+  if (r.received > 0) c.data.status = d.qty <= r.received ? 'Received' : 'Part received';
+}
+
 // ---- Orders and their lines
 function checkOrder_(c) {
   if (c.operation === 'cancel') refuse_('Use the button Cancel the order and say what happens with the requirement.');
@@ -108,12 +151,13 @@ function checkOrderLine_(c) {
     if (came) refuse_(came + ' ' + l.unit + ' of ' + l.description + ' have come already. Change the quantity to what has come instead.');
     return;
   }
-  const others = linesOf_(o.orderId).filter(function (x) { return x.recordId !== (l || {}).recordId; }), work = o.kind === 'Repair or testing';
+  const others = linesOf_(o.orderId).filter(function (x) { return x.recordId !== (l || {}).recordId; }), work = o.kind === 'Repair or testing', service = o.kind === 'Service';
   if (!l && others.length >= Q.MOST_LINES) refuse_('An order has at most ' + Q.MOST_LINES + ' items. Use a second order for more.');
   if (came && (d.itemId !== l.itemId || d.qty < came)) refuse_(came + ' ' + l.unit + ' of ' + l.description + ' have come already.', 'BAD_INPUT');
   if (d.itemId || !work) {
-    const tool = known_('Tools', d.itemId, 'Item'), is = !l || d.itemId !== l.itemId;
+    const tool = bought_(d.itemId), is = !l || d.itemId !== l.itemId;
     if (is && tool.status !== 'Active') refuse_(tool.itemId + ' is not in use.');
+    if (is && !work && service !== Q.isService(tool.category)) refuse_(service ? tool.name + ' is not a service. Make an order for goods.' : tool.name + ' is a service. Make an order of the kind Service.', 'BAD_INPUT');
     if (is || c.data.unit !== undefined) c.data.unit = tool.uom;
     if (is && !(work && c.data.description)) c.data.description = [tool.name, tool.spec].filter(String).join(', ').slice(0, 300);
     if (is && !c.data.hsn) c.data.hsn = tool.hsn;
@@ -122,7 +166,7 @@ function checkOrderLine_(c) {
   fullUnits_({ uom: c.data.unit || d.unit }, d.qty);
   if (o.kind !== 'Hire') { if (d.times !== '' && d.times !== undefined) c.data.times = ''; } else if (!(d.times > 0)) c.data.times = 1;
   if (d.requirementId && (!l || c.data.requirementId !== undefined || c.data.qty !== undefined || c.data.itemId !== undefined)) {
-    const r = known_('Purchase_Requirements', d.requirementId, 'Requirement');
+    const r = known_(needTable_(d.requirementId), d.requirementId, 'Requirement');
     if (r.itemId !== d.itemId) refuse_(r.requirementId + ' asks for ' + r.itemId + '.', 'BAD_INPUT');
     if (others.some(function (x) { return x.requirementId === r.requirementId; })) refuse_(r.requirementId + ' stands on this order already. Change that line.', 'IN_USE');
     const on = orderedOf_(r, (l || {}).recordId), free = Math.max(0, round_(r.qty - on.qty - Math.max(0, whole0_(r.received) - on.accepted - whole0_((l || {}).accepted))));
@@ -169,9 +213,9 @@ function submitOrder_(o, lines, x) {
   if (o.kind === 'Hire' && !o.hireUnit) refuse_('Choose whether the hire rate is for one day, week or month.', 'BAD_INPUT');
   lines.forEach(function (l) {
     if (!(l.rate > 0)) refuse_('Enter the rate of ' + l.description + '.', 'BAD_INPUT');
-    if (l.itemId) { items[l.itemId] = true; const t = findRow_('Tools', 'itemId', l.itemId); if (!t || t.status !== 'Active') refuse_(l.itemId + ' is not in use.'); }
+    if (l.itemId) { items[l.itemId] = true; const t = findRow_(C.isOther(l.itemId) ? 'Buy_Items' : 'Tools', 'itemId', l.itemId); if (!t || t.status !== 'Active') refuse_(l.itemId + ' is not in use.'); }
     if (l.requirementId) {
-      const r = known_('Purchase_Requirements', l.requirementId, 'Requirement'), on = orderedOf_(r), free = round_(r.qty - Math.max(0, whole0_(r.received) - on.accepted));
+      const r = known_(needTable_(l.requirementId), l.requirementId, 'Requirement'), on = orderedOf_(r), free = round_(r.qty - Math.max(0, whole0_(r.received) - on.accepted));
       if (on.qty > free) refuse_(r.requirementId + ' asks for ' + r.qty + ' ' + r.uom + ', but ' + on.qty + ' stand on orders. Correct the quantity.');
     }
   });
@@ -192,8 +236,9 @@ function sentOrder_(o, lines, x) {
   if (known_('Vendors', o.vendorId, 'Vendor').status !== 'Active') refuse_('This vendor was blocked in the meantime. Cancel the order.');
   const need = {}, items = {}, at = now_();
   lines.forEach(function (l) { if (l.requirementId) need[l.requirementId] = true; if (l.itemId) items[l.itemId] = true; });
-  x.many('Purchase_Requirements', live_('Purchase_Requirements', 'status', 'Open').concat(live_('Purchase_Requirements', 'status', 'Enquiry'), live_('Purchase_Requirements', 'status', 'Ordered'), live_('Purchase_Requirements', 'status', 'Part received')).filter(function (r) { return need[r.requirementId]; })
-    .map(function (r) { return { rec: r, data: { orderId: o.orderId, status: r.received > 0 ? 'Part received' : 'Ordered' } }; }));
+  NEEDS_IN.forEach(function (t) {
+    x.many(t, rows_(t).filter(function (r) { return need[r.requirementId] && K.ASKED.indexOf(r.status) !== -1; }).map(function (r) { return { rec: r, data: { orderId: o.orderId, status: r.received > 0 ? 'Part received' : 'Ordered' } }; }));
+  });
   if (o.kind !== 'Repair or testing') x.many('Quotes', rowsWhere_('Quotes', 'itemId', function (v) { return items[v]; }).filter(function (q) { return q.status === 'Open' && Q.offersOf(q).length; }).map(function (q) { return { rec: q, data: { status: 'Ordered' } }; }));
   x.many('Purchase_Order_Lines', lines.map(function (l) { return { rec: l, data: { released: true } }; }));
   // The paper as it went out. Later revisions do not change it.
@@ -203,25 +248,27 @@ function sentOrder_(o, lines, x) {
   while (copies.length > 1 && JSON.stringify(copies).length > 19000) copies.shift();
   return { status: Q.goodsState(lines), sentAt: at, sentHow: how, sentCopies: copies };
 }
-/** What happens to the requirements when goods of an order will not come. give: the missing quantity goes back to Store, which finds it under Tools To Buy again. */
+/** What happens to the requirements when goods of an order will not come.
+ * give: all or rest: the missing quantity goes back to Store, which finds it under Tools To Buy again.
+ * Nobody works out a request of the site again. So with rest (the order is closed) it stays open for another vendor, and with all it ends, because Purchase said that the site needs nothing more. */
 function releaseNeeds_(o, lines, x, give) {
-  const all = rows_('Purchase_Requirements'), change = [];
+  const all = rows_('Purchase_Requirements').concat(rows_('Site_Requests')), change = { Purchase_Requirements: [], Site_Requests: [] };
   lines.forEach(function (l) {
     const r = l.requirementId ? all.filter(function (y) { return y.requirementId === l.requirementId && y.status !== 'Cancelled' && y.status !== 'Received'; })[0] : null;
     if (!r) return;
-    const rest = round_(l.qty - whole0_(l.accepted)), qty = give ? round_(r.qty - rest) : r.qty, got = whole0_(r.received);
+    const list = change[needTable_(r.requirementId)], back = give === 'all' || (give === 'rest' && list === change.Purchase_Requirements), rest = round_(l.qty - whole0_(l.accepted)), qty = back ? round_(r.qty - rest) : r.qty, got = whole0_(r.received);
     const other = whereIs_('Purchase_Order_Lines', 'requirementId', r.requirementId).filter(function (y) { return y.orderId !== o.orderId && y.released; }).map(function (y) { return findRow_('Purchase_Orders', 'orderId', y.orderId); }).filter(function (y) { return y && Q.ON_THE_WAY.indexOf(y.status) !== -1; })[0];
-    if (qty <= 0) { change.push({ rec: r, data: { status: 'Cancelled', orderId: '' } }); return; }
-    change.push({ rec: r, data: { qty: qty, orderId: other ? other.orderId : got ? r.orderId : '', quoteId: other ? r.quoteId : '', status: got >= qty ? 'Received' : got ? 'Part received' : other ? 'Ordered' : r.rfqId ? 'Enquiry' : 'Open' } });
+    if (qty <= 0) { list.push({ rec: r, data: { status: 'Cancelled', orderId: '' } }); return; }
+    list.push({ rec: r, data: { qty: qty, orderId: other ? other.orderId : got ? r.orderId : '', quoteId: other ? r.quoteId : '', status: got >= qty ? 'Received' : got ? 'Part received' : other ? 'Ordered' : r.rfqId ? 'Enquiry' : 'Open' } });
   });
-  x.many('Purchase_Requirements', change, 'Because of ' + o.orderId + ': ' + x.why);
+  NEEDS_IN.forEach(function (t) { x.many(t, change[t], 'Because of ' + o.orderId + ': ' + x.why); });
 }
 function closeOrder_(o, lines, x) {
   if (Q.FINAL.indexOf(o.status) !== -1 || !o.sentAt) refuse_(o.orderId + ' was not sent or is finished. ' + (o.sentAt ? '' : 'Cancel it instead.'));
   if (x.why.length < 3) refuse_('Write why the rest does not come.', 'BAD_INPUT');
   gateFree_(o, lines);
   if (!lines.some(function (l) { return l.accepted > 0; })) refuse_('Nothing of ' + o.orderId + ' has come. Cancel the order instead.');
-  releaseNeeds_(o, lines, x, true);
+  releaseNeeds_(o, lines, x, 'rest');
   return { status: 'Closed', endReason: x.why };
 }
 function cancelOrder_(o, lines, x) {
@@ -232,8 +279,8 @@ function cancelOrder_(o, lines, x) {
   if (moneyFor_(o.orderId)) refuse_('An advance was noted for ' + o.orderId + '. Note its return first by cancelling that payment.');
   if (whereIs_('Vendor_Bills', 'orderId', o.orderId).length) refuse_('A bill was entered for ' + o.orderId + '. Cancel that bill first.');
   const next = String(x.b.next || ''), needs = lines.some(function (l) { return l.requirementId; });
-  if (needs && next !== 'vendor' && next !== 'store') refuse_('Say what happens now: ask another vendor, or give the requirement back to Store.', 'BAD_INPUT');
-  releaseNeeds_(o, lines, x, next === 'store');
+  if (needs && next !== 'vendor' && next !== 'store') refuse_('Say what happens now: ask another vendor, or give the requirement back.', 'BAD_INPUT');
+  releaseNeeds_(o, lines, x, next === 'store' ? 'all' : '');
   if (next === 'vendor' && o.sentAt) {                                   // the rates are open again, so that another vendor can be chosen
     const items = {}, open = {}; lines.forEach(function (l) { if (l.itemId) items[l.itemId] = true; });
     const all = rowsWhere_('Quotes', 'itemId', function (v) { return items[v]; }), last = {};
@@ -251,7 +298,7 @@ function orderEntry_(c) {
   if (m.challan) refuse_('Goods of an order do not come back on a challan.', 'BAD_INPUT');
   const l = known_('Purchase_Order_Lines', m.orderLineId, 'Order line'), o = known_('Purchase_Orders', l.orderId, 'Order'), left = Q.open(l, atGate_([l])[l.lineId]);
   if (m.orderId && m.orderId !== o.orderId) refuse_('That item is not on ' + m.orderId + '.', 'BAD_INPUT');
-  if (o.kind === 'Repair or testing') refuse_(o.orderId + ' is for repair or testing. A tool comes back on its challan, and Store confirms the work.');
+  if (Q.isWork(o)) refuse_(o.orderId + (o.kind === 'Service' ? ' is for a service. Nothing comes in for it, and Store confirms the work.' : ' is for repair or testing. A tool comes back on its challan, and Store confirms the work.'));
   if (Q.ON_THE_WAY.indexOf(o.status) === -1) refuse_(o.orderId + ' is ' + (Q.FINAL.indexOf(o.status) === -1 ? 'being changed by Purchase' : o.status.toLowerCase()) + '. Ask Purchase, or enter the goods as "It came without an order".');
   if (m.qty > left) refuse_((left ? 'Only ' + left + ' ' + l.unit : 'Nothing') + ' of ' + l.description + ' is open on ' + o.orderId + '. The rest stays on the truck, or Purchase changes the order.', 'BAD_INPUT');
   Object.assign(m, { orderId: o.orderId, itemCode: l.itemId, description: l.description, unit: l.unit, noOrder: false });
@@ -286,7 +333,7 @@ function orderFollows_(c, n, orderId) {
   const o = findRow_('Purchase_Orders', 'orderId', orderId), lines = linesOf_(orderId);
   effect_(c, n, 'Purchase_Orders', o.recordId, function (x) { return Q.ON_THE_WAY.concat('Received').indexOf(x.status) === -1 ? {} : { status: Q.goodsState(lines) }; });
 }
-/** Store confirms that a repair or a test is done. b.recordId: the order line, b.qty: how many are done in all. */
+/** Store confirms that a repair, a test or a service is done. b.recordId: the order line, b.qty: how many are done in all. */
 function workDone_(b, me) {
   const no = storeOrAdmin_(b, me); if (no) return no;
   const code = codeOf_(b), l = findRow_('Purchase_Order_Lines', 'recordId', String(b.recordId || '')), qty = C.clean({ type: 'n' }, b.qty);
@@ -296,7 +343,7 @@ function workDone_(b, me) {
   column_(D.HISTORY('store'), 'entryCode').forEach(function (x, i) { c.codes[x] = i + 2; });
   if (l.entryCode !== code) {
     if (me.mode !== D.MODES[me.seat][0] && me.mode !== 'Storekeeper') refuse_('This is not available in ' + me.mode + ' mode.');
-    if (o.kind !== 'Repair or testing') refuse_('Goods are accepted from the Gate entry.');
+    if (!Q.isWork(o)) refuse_('Goods are accepted from the Gate entry.');
     if (Q.ON_THE_WAY.concat('Received').indexOf(o.status) === -1) refuse_(o.orderId + ' is ' + o.status + '. The work can be confirmed when the order was sent.');
     if (typeof qty !== 'number' || qty < 0 || qty > l.qty) refuse_('Enter 0 to ' + l.qty + '.', 'BAD_INPUT');
     fullUnits_({ uom: l.unit }, qty);
@@ -305,6 +352,9 @@ function workDone_(b, me) {
     audit_(me, 'WORK_CONFIRMED', o.orderId, l.description + ': ' + qty + ' of ' + l.qty + ' ' + l.unit, code);
   }
   orderFollows_(c, 0, l.orderId);
+  /* A service never comes in at the Gate, so its request follows what is confirmed on the orders. */
+  const r = l.requirementId ? findRow_('Site_Requests', 'requirementId', l.requirementId) : null;
+  if (r && K.ASKED.concat('Received').indexOf(r.status) !== -1) { const n = orderedOf_(r).accepted; effect_(c, 1, 'Site_Requests', r.recordId, function () { return { received: n, receivedAt: n ? now_() : '', status: n >= r.qty ? 'Received' : n ? 'Part received' : 'Ordered' }; }); }
   return answer();
 }
 
@@ -342,7 +392,7 @@ function checkVendorBill_(c) {
 }
 /** The days on which Store accepted goods of a line, in the order of time. */
 function gotDays_(o, l) {
-  if (o.kind === 'Repair or testing') return l.acceptedAt ? [{ day: indiaDay_(l.acceptedAt), qty: l.accepted }] : [];
+  if (Q.isWork(o)) return l.acceptedAt ? [{ day: indiaDay_(l.acceptedAt), qty: l.accepted }] : [];
   return rowsWhere_('Gate_Acceptance', 'orderLineId', function (v) { return v === l.lineId; }).filter(function (a) { return a.status === 'Accepted' || a.status === 'Corrected'; }).sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; }).map(function (a) { return { day: indiaDay_(a.createdAt), qty: a.qty }; });
 }
 /** b.step: pass (the allowed amount is worked out here, whatever the page shows) or hold (b.reason). */

@@ -58,8 +58,8 @@ function checkLines_() {
     tables.forEach(function (t) {
       D.TABLES[t].fields.filter(function (c) { return c.link; }).forEach(function (c) {
         const state = D.field(t, 'status') ? col(t, 'status') : [];
-        if (!known[c.link]) { known[c.link] = {}; col(c.link, D.TABLES[c.link].key).forEach(function (k) { known[c.link][k] = true; }); }
-        col(t, c.name).forEach(function (v, i) { if (v === '' || state[i] === 'Cancelled') return; n++; if (!known[c.link][v]) lost.push(col(t, D.TABLES[t].key)[i] + ' to ' + v); });
+        [c.link, c.or].filter(Boolean).forEach(function (to) { if (!known[to]) { known[to] = {}; col(to, D.TABLES[to].key).forEach(function (k) { known[to][k] = true; }); } });
+        col(t, c.name).forEach(function (v, i) { if (v === '' || state[i] === 'Cancelled') return; n++; if (!known[c.link][v] && !(c.or && known[c.or][v])) lost.push(col(t, D.TABLES[t].key)[i] + ' to ' + v); });
       });
     });
     return [!lost.length, lost.length ? 'not found: ' + FEW_(lost) : n + ' links'];

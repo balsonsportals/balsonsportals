@@ -29,6 +29,7 @@ function checkTool_(c) {
   }
   if (c.operation === 'create' && c.data.itemId) c.data.itemId = c.data.itemId.toUpperCase();
   if (c.data.itemId && !/^[A-Z]{2,6}-\d{3,}$/.test(c.data.itemId)) refuse_('An item code has 2 to 6 letters, a dash and at least 3 digits, for example HF-262.', 'BAD_INPUT');
+  if (C.isOther(c.data.itemId)) refuse_('Codes with BUY belong to the other goods of Purchase. Take another code.', 'BAD_INPUT');
   if (c.data.category !== undefined && c.data.category !== is.category && !D.SERIES.ITEM.letters[c.data.category]) refuse_('Choose one of the 7 Store categories.', 'BAD_INPUT');
   if (is.certRequired && c.data.certRequired === false) onlyWhole_(c.me, 'Taking the certificate off an item');
   fixed_(c, ['gapId'], 'The link to the safety list cannot be changed.');
@@ -166,16 +167,17 @@ function checkAcceptance_(c) {
     if ((c.data.itemId && c.data.itemId !== g.itemCode) || (c.data.qty !== undefined && c.data.qty !== '' && c.data.qty !== g.qty)) refuse_('To change the item or the quantity, correct the entry and give a reason.', 'BAD_INPUT');
     c.data.itemId = g.itemCode; c.data.qty = g.qty;
   }
-  const tool = known_('Tools', c.data.itemId, 'Item');
+  const tool = bought_(c.data.itemId), other = C.isOther(c.data.itemId);
+  if (other && /^OUT-/.test(g.ref)) refuse_(tool.name + ' is not kept in the stock, so nothing can leave the stock.', 'BAD_INPUT');
   if (!(c.data.qty > 0)) refuse_('Quantity must be more than 0.', 'BAD_INPUT');
   fullUnits_(tool, c.data.qty);
-  if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the Store list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
+  if (status === 'Accepted' && !C.sameUnit(g.unit, tool.uom)) refuse_('The Gate entered ' + g.unit + ' and the ' + (other ? 'Purchase' : 'Store') + ' list has ' + tool.uom + '. Correct the quantity and give a reason.', 'BAD_INPUT');
   if (/^OUT-/.test(g.ref) && tool.qty !== C.TBD && c.data.qty > tool.qty) refuse_('Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock. The entry stays in the list.');
   c.data.requirementId = g.orderLineId ? orderAccept_(c, g) : /^IN-/.test(g.ref) && !g.challan ? requirementFor_(tool.itemId, g.noOrder) : '';      // material that comes back on a challan was not bought
 }
 function afterAcceptance_(c) {
   const sign = /^OUT-/.test(c.rec.gateRef) ? -1 : 1;
-  if (c.operation === 'create' && c.rec.status !== 'Rejected') moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
+  if (c.operation === 'create' && c.rec.status !== 'Rejected' && !C.isOther(c.rec.itemId)) moveStock_(c, 0, c.rec.itemId, sign * c.rec.qty);
   if (c.operation === 'cancel' && effectOf_('store', c.rec.recordId, 0)) moveStock_(c, 0, c.rec.itemId, -sign * c.rec.qty);
   if (c.operation !== 'update') receive_(c, c.operation === 'cancel' ? -1 : 1);
   if (c.rec.orderLineId) orderAccepted_(c);
@@ -215,7 +217,7 @@ function checkQuote_(c) {
   if (c.operation === 'cancel') return;
   fixed_(c, ['itemId']);
   const q = next_(c);
-  if (!c.rec) known_('Tools', q.itemId, 'Item');
+  if (!c.rec) bought_(q.itemId);
   if (c.data.status === 'Ordered' && (c.rec || {}).status !== 'Ordered' && purchaseOpen_()) refuse_('A quote is marked as ordered when its order is sent.', 'BAD_INPUT');
   if ((q.status || 'Open') === 'Open') oneOpen_(c, q.itemId, 'Open', 'an open quote');
   if (c.data.vendorRates === undefined || c.data.vendorRates === '') return;
@@ -233,7 +235,7 @@ function checkRfq_(c) {
   if (c.operation === 'update') refuse_('A request for quotation is not edited. Cancel it and make a new one.');
   if (c.operation === 'cancel') return;
   const l = c.data.lines, known = {};
-  column_('Tools', 'itemId').forEach(function (id) { known[id] = true; });
+  column_('Tools', 'itemId').concat(column_('Buy_Items', 'itemId')).forEach(function (id) { known[id] = true; });
   if (!Array.isArray(l) || !l.length || l.length > 400 || l.some(function (x) { return !Array.isArray(x) || x.length !== 6 || !known[x[0]] || (x[1] !== C.TBD && typeof x[1] !== 'number'); })) refuse_('Choose the items of the request again.', 'BAD_INPUT');
   if (!c.data.date) c.data.date = C.todayIndia();
   if (c.data.vendorId) { const v = known_('Vendors', c.data.vendorId, 'Vendor'); if (v.status !== 'Active') refuse_(v.name + ' is blocked.'); c.data.vendor = v.name; }
@@ -365,7 +367,7 @@ function storePlan_(file, reset, code) {
       if (t === 'Loans') back['loan ' + data.loanId] = true;
       if (was) change.push({ rec: was, data: data }); else add.push({ data: data, code: file.catalogue ? code + '-' + t.slice(0, 3).toLowerCase() + i : String(x.recordId) });
     });
-    const cancel = !reset || !STILL_OPEN[t] ? [] : now.filter(function (r) { return !stay[r.recordId] && STILL_OPEN[t].indexOf(r.status) !== -1; }).map(function (r) { return { rec: r, data: { status: 'Cancelled' } }; });
+    const cancel = !reset || !STILL_OPEN[t] ? [] : now.filter(function (r) { return !stay[r.recordId] && !C.isOther(r.itemId) && STILL_OPEN[t].indexOf(r.status) !== -1; }).map(function (r) { return { rec: r, data: { status: 'Cancelled' } }; });
     return { table: t, add: add, change: change, cancel: cancel };
   });
   return { steps: steps, differences: differences };

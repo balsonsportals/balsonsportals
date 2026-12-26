@@ -35,9 +35,9 @@ function resolveLinks_(t, data) {
   t.fields.forEach(function (f) {
     const v = data[f.name];
     if (!f.link || typeof v !== 'string' || v[0] !== '@') return;
-    const parent = findRow_(f.link, 'recordId', v.slice(1));
+    const at = findRow_(f.link, 'recordId', v.slice(1)) || !f.or ? f.link : f.or, parent = findRow_(at, 'recordId', v.slice(1));
     if (!parent) throw fail_('WAIT', 'This entry waits for the record that it belongs to.');
-    data[f.name] = parent[D.TABLES[f.link].key];
+    data[f.name] = parent[D.TABLES[at].key];
   });
 }
 /** Changes another record because of this entry. It is done once, also when the entry is finished after an interruption. */

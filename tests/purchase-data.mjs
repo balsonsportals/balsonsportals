@@ -14,6 +14,9 @@ export const change = (g, seat, table, rec, data, more = {}) => { const r = g.as
 export const cancel = (g, seat, table, rec, reason = 'Entered by mistake') => change(g, seat, table, rec, {}, { operation: 'cancel', reason });
 export const tool = (g, data = {}) => make(g, 'store', 'Tools', { category: 'Hardware & Fasteners', name: 'Test wrench', spec: '32 mm', uom: 'EA', qty: 0, needQty: 10, hsn: '8204', ...data }).key;
 export const need = (g, itemId, qty, data = {}) => make(g, 'store', 'Purchase_Requirements', { itemId, qty, date: day(0), neededBy: day(9), reason: 'Zero stock', ...data }).key;
+/** Goods or a service outside the Store list, and a request for it. */
+export const other = (g, data = {}) => make(g, 'purchase', 'Buy_Items', { category: 'Construction material', name: 'Test cement', spec: 'PPC, 50 kg bag', uom: 'BAG', hsn: '2523', ...data }).key;
+export const request = (g, itemId, qty, data = {}) => make(g, 'purchase', 'Site_Requests', { itemId, qty, date: day(0), neededBy: day(9), department: 'Site work', person: 'A. Sample', ...data }).key;
 export const vendor = (g, data = {}) => make(g, 'purchase', 'Vendors', { ...ALPHA, ...data }).key;
 /** Three quotes for one item: the first vendor at the given rate, and two others above it. */
 export const quotes = (g, itemId, rates) => make(g, 'purchase', 'Quotes', { itemId, vendorRates: rates.map((rate, i) => ({ name: ['Alpha Sample Tools', 'Beta Sample Traders', 'Gamma Sample Store'][i], rate, date: day(0) })) }).key;

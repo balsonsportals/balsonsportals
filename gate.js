@@ -19,7 +19,7 @@
   /** Purchase orders that may still bring goods, with what is open on each line. The Gate gets no price. Work without a delivery is left out. */
   function buys(m) {
     const waiting = C.atGate(m.inward, m.store), lines = live('Purchase_Order_Lines');
-    return live('Purchase_Orders').filter(o => (o.status === 'Sent' || o.status === 'Part received') && o.kind !== 'Repair or testing').map(o => { const own = lines.filter(l => l.orderId === o.orderId).sort((a, b) => a.line - b.line); return Object.assign({}, o, { name: (m.vendor[o.vendorId] || {}).name || o.vendorId, part: own.some(l => C.stillOpen(l, waiting[l.lineId]) < l.qty), open: own.map(l => Object.assign({}, l, { left: C.stillOpen(l, waiting[l.lineId]) })).filter(l => l.left > 0) }); }).filter(o => o.open.length).sort((a, b) => String(a.requiredBy || '9').localeCompare(String(b.requiredBy || '9')));
+    return live('Purchase_Orders').filter(o => (o.status === 'Sent' || o.status === 'Part received') && !C.isWork(o)).map(o => { const own = lines.filter(l => l.orderId === o.orderId).sort((a, b) => a.line - b.line); return Object.assign({}, o, { name: (m.vendor[o.vendorId] || {}).name || o.vendorId, part: own.some(l => C.stillOpen(l, waiting[l.lineId]) < l.qty), open: own.map(l => Object.assign({}, l, { left: C.stillOpen(l, waiting[l.lineId]) })).filter(l => l.left > 0) }); }).filter(o => o.open.length).sort((a, b) => String(a.requiredBy || '9').localeCompare(String(b.requiredBy || '9')));
   }
   /** Challans with their lines. Material that came back and still waits to be sent is counted already, so that nothing is taken back twice. */
   function challans() {
