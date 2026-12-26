@@ -1,7 +1,7 @@
 /* BALSONS v2027 Store Portal: the parts that every screen uses, the dashboard and the catalogue. */
 (function (root) {
   'use strict';
-  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK;
+  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK, F = root.BALSONS_TYPICAL;
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, live = S.live, card = S.card, button = S.button, num = S.num, days = S.days;
   const T = B.store = {}, today = () => C.todayIndia(), CATS = Object.keys(D.SERIES.ITEM.letters), SHORT = { Complete: 'Complete', 'Partial - Verify': 'Partial, verify', 'ACTION: Spec Needed': 'Specification needed' };
   const mode = () => (X.me() || {}).mode, whole = () => mode() === 'Full access', isStore = () => (X.me() || {}).seat === 'store';
@@ -15,7 +15,7 @@
   function now() {
     if (memo) return memo;
     const by = (list, key) => { const m = {}; list.forEach(x => { m[x[key]] = x; }); return m; }, tools = live('Tools').sort((a, b) => String(a.itemId || '~').localeCompare(String(b.itemId || '~'))), loans = W.loans(), passes = live('Tool_Passes');
-    memo = { tools: tools, item: by(tools.filter(t => t.itemId), 'itemId'), loans: loans, passes: passes, out: K.outside(live('Loans'), passes), quote: by(live('Quotes').filter(q => q.status === 'Open'), 'itemId'), hire: by(live('Rentals').filter(r => r.status === 'Active'), 'itemId'), person: by(live('Employees'), 'empId') };
+    memo = { tools: tools, item: by(tools.filter(t => t.itemId), 'itemId'), loans: loans, passes: passes, out: K.outside(live('Loans'), passes), quote: by(live('Quotes').filter(q => q.status === 'Open'), 'itemId'), hire: by(live('Rentals').filter(r => r.status === 'Active'), 'itemId'), person: by(live('Employees'), 'empId'), photo: photoOf() };
     return memo;
   }
   const item = id => now().item[id], person = id => now().person[id], nameOf = id => (person(id) || {}).name || id, active = () => now().tools.filter(t => t.status === 'Active');
@@ -51,12 +51,22 @@
   }
   const plusDays = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10);
 
-  // ---------------------------------------------------------------- Pictures: from the vault, a few at a time, kept in memory only
+  // ---------------------------------------------------------------- Pictures: the photo that the store took, from the vault, a few at a time and kept in memory only. Without one: the typical picture of the tool.
   const faces = {}; let asking = false;
   const photoOf = () => { const m = {}; live('Vault_Documents').forEach(d => { if (d.department === 'store' && d.category === 'Item photo') m[d.reference] = d.recordId; }); return m; };
-  const face = t => '<div class="st-face" data-face="' + esc(t.itemId || '') + '" aria-hidden="true">' + esc(String(t.itemId || '').split('-')[0].slice(0, 3)) + '</div>';
+  const letters = t => esc(String(t.itemId || '').split('-')[0].slice(0, 3)), typicalTag = '<span class="st-typical">Typical picture</span>';
+  /** The picture of an item, to press for a larger one. An item without a picture shows the letters of its code. */
+  function face(t) {
+    const x = F.of(t.name), any = x || now().photo[t.itemId], inside = x ? '<img src="' + x.file + '" alt="" loading="lazy" decoding="async">' + typicalTag : letters(t);
+    return any ? '<button type="button" class="st-face" data-face="' + esc(t.itemId || '') + '" data-letters="' + letters(t) + '" data-do="picture" aria-label="Show the picture of ' + esc(t.name) + ' larger">' + inside + '</button>' : '<div class="st-face" data-face="' + esc(t.itemId || '') + '" aria-hidden="true">' + inside + '</div>';
+  }
+  function showPicture(t) {
+    const own = faces[now().photo[t.itemId]], x = F.of(t.name); if (!own && !x) { U.toast('The picture is loaded when the internet is back.'); return; }
+    U.openWindow(t.name, '<div class="st-large"><img src="' + esc(own || x.file) + '" alt="' + esc(own ? 'Photo of ' + t.itemId : 'Typical picture: ' + x.title) + '"></div>' + (own ? '<p>Photo of this item, taken by the store.</p>' : '<p><b>Typical picture: ' + esc(x.title) + '.</b> The size, the colour and the maker of your tool can differ. Always read the plate or the tag on the tool itself.</p><p class="bp-muted">Photo: ' + esc(x.by) + ', ' + esc(x.licence) + '. The background was removed. <a href="' + esc(x.page) + '" target="_blank" rel="noopener noreferrer">Source</a></p>'));
+  }
   function showFaces(el) {
-    const have = photoOf(), boxes = Array.from(el.querySelectorAll('[data-face]')).filter(b => have[b.dataset.face]), key = b => have[b.dataset.face];
+    el.querySelectorAll('.st-face > img').forEach(i => { i.onerror = () => { i.parentNode.textContent = i.parentNode.dataset.letters; }; });
+    const have = now().photo, boxes = Array.from(el.querySelectorAll('[data-face]')).filter(b => have[b.dataset.face]), key = b => have[b.dataset.face];
     const fill = () => boxes.forEach(b => { if (faces[key(b)] && b.isConnected) b.innerHTML = '<img src="' + esc(faces[key(b)]) + '" alt="">'; }); fill();
     const want = boxes.filter(b => faces[key(b)] === undefined); if (asking || !want.length || !X.connected()) return;
     asking = true;
@@ -128,14 +138,14 @@
   });
 
   // ---------------------------------------------------------------- Catalogue: search, filters, cards and table
-  const FLAGS = [['', 'All items'], ['tbd', 'TBD: count not confirmed'], ['low', 'At or below the reorder level'], ['none', 'Nothing in store'], ['out', 'Something is out'], ['buy', 'Buy'], ['rent', 'Evaluate rent'], ['cert', 'Certificate needed'], ['due', 'Certificate expired or due'], ['spec', 'Specification needed'], ['photo', 'Without a picture'], ['off', 'Not in use']];
+  const FLAGS = [['', 'All items'], ['tbd', 'TBD: count not confirmed'], ['low', 'At or below the reorder level'], ['none', 'Nothing in store'], ['out', 'Something is out'], ['buy', 'Buy'], ['rent', 'Evaluate rent'], ['cert', 'Certificate needed'], ['due', 'Certificate expired or due'], ['spec', 'Specification needed'], ['photo', 'Without a picture'], ['typical', 'Only a typical picture'], ['off', 'Not in use']];
   const blank = () => ({ q: '', cat: '', flag: '', state: '' }), picked = new Set(); let f = blank(), look = 'cards';
   const store = { get: k => { try { return JSON.parse(localStorage.getItem('store:' + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('store:' + k, JSON.stringify(v)); } catch (e) { /* the browser keeps nothing: the choice lasts for this visit */ } } };
   function passes(t, x, photo) {
-    const flag = { '': () => t.status === 'Active', tbd: () => t.qty === C.TBD, low: () => C.lowStock(t), none: () => t.qty === 0, out: () => away(t) > 0, buy: () => t.buyOrRent === 'Buy', rent: () => t.buyOrRent === 'Rent', cert: () => t.certRequired, due: () => ['expired', 'soon'].includes(C.certState(t)), spec: () => t.specStatus === 'ACTION: Spec Needed', photo: () => !photo[t.itemId], off: () => t.status !== 'Active' };
+    const flag = { '': () => t.status === 'Active', tbd: () => t.qty === C.TBD, low: () => C.lowStock(t), none: () => t.qty === 0, out: () => away(t) > 0, buy: () => t.buyOrRent === 'Buy', rent: () => t.buyOrRent === 'Rent', cert: () => t.certRequired, due: () => ['expired', 'soon'].includes(C.certState(t)), spec: () => t.specStatus === 'ACTION: Spec Needed', photo: () => !photo[t.itemId] && !F.of(t.name), typical: () => !photo[t.itemId] && !!F.of(t.name), off: () => t.status !== 'Active' };
     return (x.flag === 'off' || t.status === 'Active') && (flag[x.flag] || flag[''])() && (!x.cat || t.category === x.cat) && (!x.state || (x.state === 'none' ? !t.specStatus : t.specStatus === x.state)) && (!x.q || W.matches(x.q, t.itemId, t.name, t.spec, t.bin, t.hsn, t.certNo, t.notes, t.category));
   }
-  const shown = (x, skip) => { const ph = photoOf(), y = Object.assign({}, x || f, skip); return now().tools.filter(t => passes(t, y, ph)); };
+  const shown = (x, skip) => { const ph = now().photo, y = Object.assign({}, x || f, skip); return now().tools.filter(t => passes(t, y, ph)); };
   S.add('items', 'Catalogue', {
     open: (el, a) => {
       f = blank(); const m = String(a || '').match(/^(cat|state)=(.*)$/); if (m) f[m[1]] = m[2]; else if (a) f.flag = a; look = store.get('look') || 'cards'; picked.clear();
@@ -150,7 +160,7 @@
       const chosen = () => picked.size ? now().tools.filter(t => picked.has(t.recordId)) : shown().filter(t => t.itemId);
       if ($('i-add')) $('i-add').onclick = addItem; $('i-lab').onclick = () => printLabels(chosen()); $('i-csv').onclick = () => T.stockCsv(chosen());
       if ($('i-more')) $('i-more').onclick = () => { const l = now().tools.filter(t => picked.has(t.recordId)); if (!l.length) { U.toast('Tick the items first.'); return; } S.several('Tools', l, { bin: {}, minPar: {}, category: { options: CATS }, buyOrRent: { options: [['Buy', 'Buy'], ['Rent', 'Evaluate rent']] }, specStatus: {}, certRequired: {}, certDueDate: {}, agency: {}, hsn: {}, status: { options: ['Active', 'Not in use'] } }, () => { picked.clear(); S.draw(); }); };
-      $('i-list').addEventListener('click', e => { const b = e.target.closest('button[data-do]'); if (!b) return; const t = now().tools.find(x => x.recordId === b.closest('[data-rec]').dataset.rec); if (b.dataset.do === 'more') { more += 48; S.draw(); } else if (t) ({ open: () => S.run('item:' + t.itemId), issue: () => S.run('issue:' + t.itemId), edit: () => edit(t), qr: () => printLabels([t]) })[b.dataset.do](); });
+      $('i-list').addEventListener('click', e => { const b = e.target.closest('button[data-do]'); if (!b) return; const t = now().tools.find(x => x.recordId === b.closest('[data-rec]').dataset.rec); if (b.dataset.do === 'more') { more += 48; S.draw(); } else if (t) ({ open: () => S.run('item:' + t.itemId), issue: () => S.run('issue:' + t.itemId), edit: () => edit(t), qr: () => printLabels([t]), picture: () => showPicture(t) })[b.dataset.do](); });
       $('i-list').addEventListener('change', e => { const c = e.target.closest('[data-tick]'); if (!c) return; if (c.checked) picked.add(c.dataset.tick); else picked.delete(c.dataset.tick); note(); });
     },
     draw: () => {
@@ -191,10 +201,11 @@
       W.grid($('it-old'), { table: 'Loans', rows: S.newest(loans.filter(l => l.status === 'Returned'), 'issued'), page: 10, empty: 'Nothing was returned yet.', cols: [{ name: 'loanId' }, { name: 'empId', label: 'Worker', html: l => esc(nameOf(l.empId)) }, { name: 'qty', num: true }, { name: 'issued', html: l => esc(when(l.issued)) }, { name: 'returned', html: l => esc(when(l.returned)) }, { name: 'condition' }] });
       const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
       on('it-issue', () => S.run('issue:' + t.itemId)); on('it-pass', () => S.run('passes:' + t.itemId)); on('it-edit', () => edit(t)); on('it-qr', () => printLabels([t])); on('it-photo', () => addFile(t, 'photo')); on('it-cert', () => addFile(t, 'cert')); on('it-hist', () => W.history('Tools', t)); on('it-stop', () => stop(t));
+      const pic = box.querySelector('button.st-face'); if (pic) pic.onclick = () => showPicture(t);
       showFaces(box);
     }
   });
 
   Object.assign(T, { now: now, due: dueTag, item: item, person: person, nameOf: nameOf, active: active, total: total, away: away, count: count, plain: plain, cert: cert, spec: spec, label: label, code: code, itemCell: itemCell, sites: sites, itemList: itemList, peopleList: peopleList, choose: choose, typedItem: typedItem, typedPerson: typedPerson, needItem: needItem, needPerson: needPerson,
-    many: many, plusDays: plusDays, addFile: addFile, files: files, edit: edit, overdue: overdue, may: may, whole: whole, keeps: keeps, isStore: isStore, mode: mode, CATS: CATS, SHORT: SHORT, today: today });
+    many: many, plusDays: plusDays, face: face, showFaces: showFaces, showPicture: showPicture, addFile: addFile, files: files, edit: edit, overdue: overdue, may: may, whole: whole, keeps: keeps, isStore: isStore, mode: mode, CATS: CATS, SHORT: SHORT, today: today });
 })(self);

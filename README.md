@@ -19,6 +19,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, toolbar, windows and design used by every portal |
 | `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `shell.js` (menu and screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
 | `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
+| `store-photos.js`, `photos/` | The typical pictures of the tools, with the maker and the licence of each one in `photos/photos.js`. `tools/photos.mjs` writes that file from a private link file. Item names never go into it |
 | `help/` | The pictures of the help, the two manual PDFs and the three quick-cards. The offline manual is made from them when the site is built |
 | `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs` and `8_gate.gs` hold the rules of each table. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into four files |
 | `config/` | The published gateway address for TEST and for LIVE |

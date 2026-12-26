@@ -1,8 +1,12 @@
 /* The Store Portal in a real Chrome, with the Google stand-in behind it. Every item, person and vendor here is invented. */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { readyGoogle, code } from './google-emulator.mjs';
+import { HOME } from '../tools/assemble.mjs';
+import { photoList } from '../tools/photos.mjs';
 import * as W from './browser.mjs';
 
 let site, browser;
@@ -22,7 +26,7 @@ const loan = (id, n = 1, more = {}) => ['Loans', { itemId: id, qty: n, empId: FI
 
 async function store(o = {}) {
   const g = readyGoogle(), r = o.empty ? null : g.as('store', 'storeImport', { code: code(), pin: g.pins.store, confirm: 'IMPORT', file: FILE() }); if (r) assert.ok(r.ok, r.error); if (o.prepare) o.prepare(g);
-  const d = await W.device(browser, g, site.base + 'store.html' + (o.at || ''), o.device), p = await d.page(); p.setDefaultTimeout(8000);
+  const d = await W.device(browser, g, site.base + 'store.html' + (o.at || ''), o.device); if (o.photos) await d.ctx.route('**/photos/photos.js', r => r.fulfill({ contentType: 'text/javascript', body: o.photos })); const p = await d.page(); p.setDefaultTimeout(8000);
   await W.signIn(p, g, o.seat || 'store'); await W.open(p); await W.settled(p);
   const a = { g, d, p,
     go: async v => { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v.split(':')[0]); await p.waitForTimeout(100); },
@@ -55,6 +59,31 @@ test('ST-05, ST-06 search, filters, saved filters, categories, cards and table',
   await p.click('#i-keep'); await p.fill('#sf-name', 'My rigging'); await a.save(/filter was saved/); await p.click('#i-clear'); assert.equal(await n(), 12); await p.selectOption('#i-saved', { label: 'My rigging' }); assert.equal(await n(), 2); await p.click('#i-clear');
   for (const [flag, want] of [['tbd', 3], ['low', 3], ['none', 1], ['rent', 1], ['cert', 4], ['spec', 1], ['out', 0]]) { await p.selectOption('#i-flag', flag); assert.equal(await n(), want, flag); }
   await p.selectOption('#i-flag', ''); await p.selectOption('#i-state', 'Complete'); assert.equal(await n(), 9); await p.click('#i-clear'); await p.click('[data-look=table]'); assert.equal(await p.locator('#i-list tr[data-i]').count(), 12); await p.reload(); await W.open(p); await p.waitForSelector('#i-list tr[data-i]'); await a.end();
+});
+
+test('every published picture of a tool is used, small, square, free to use and named with its maker', () => {
+  const root = {}; new Function('self', readFileSync(join(HOME, 'photos/photos.js'), 'utf8'))(root); const { kinds, items } = root.BALSONS_PHOTOS, dir = readdirSync(join(HOME, 'photos')).filter(f => f !== 'photos.js').sort();
+  assert.deepEqual(dir, Object.keys(kinds).map(k => k + '.webp').sort()); assert.deepEqual(Object.keys(kinds).filter(k => !Object.values(items).includes(k)), []); assert.deepEqual(Object.values(items).filter(k => !kinds[k]), []);
+  for (const [k, x] of Object.entries(kinds)) { const b = readFileSync(join(HOME, 'photos', k + '.webp')); assert.ok(b.length < 40000, k + ' is small'); assert.equal(b.toString('latin1', 8, 15), 'WEBPVP8', k); assert.equal(x.length, 4); assert.ok(x.every(Boolean), k); assert.match(x[2], /^(CC0|CC BY(-SA)? \d\.\d( de)?|Public domain)$/); assert.match(x[3], /^https:\/\/commons\.wikimedia\.org\//); }
+  for (const m of Object.keys(items)) assert.match(m, /^n[0-9a-z]{6,12}$/, 'only marks, no names');
+  const { mark } = createRequire(import.meta.url)('../store-photos.js'); assert.equal(mark('  Test  WRENCH '), mark('test wrench')); assert.notEqual(mark('Test wrench'), mark('Test wrench 2'));
+  const one = { title: 'Test', by: 'Nobody', licence: 'CC0', page: 'https://commons.wikimedia.org/wiki/File:Test.jpg' }, list = (x, more) => () => photoList({ kinds: { a: { ...one, ...x } }, items: { Test: 'a', ...more } }, k => k === 'a');
+  assert.match(list({})(), /BALSONS_PHOTOS/); for (const bad of [list({ licence: 'CC BY-NC 4.0' }), list({ by: '' }), list({ page: 'https://example.com/' }), list({}, { Other: 'b' })]) assert.throws(bad);
+});
+
+test('ST-07 pictures: a typical one with its tag and source, the photo of the store before it, none for an unknown or renamed item, and all without internet', async () => {
+  const link = { title: 'Bow shackle', by: 'A Maker', licence: 'CC BY 4.0', page: 'https://commons.wikimedia.org/wiki/File:Test.jpg' }, photos = photoList({ kinds: { shackle: link }, items: { 'Test shackle': 'shackle', 'Test wrench': 'shackle' } }, () => true);
+  const a = await store({ at: '#items', photos }), { p } = a, face = id => p.locator('.st-card', { hasText: id }).locator('.st-face'), wide = l => l.locator('img').evaluate(async i => { await i.decode(); return i.naturalWidth; });
+  assert.equal(await p.locator('.st-face img').count(), 2); assert.equal(await wide(face('LR-001')), 480); assert.match(await face('LR-001').innerText(), /Typical picture/); assert.equal(await face('LR-002').locator('img').count(), 0); assert.equal((await face('LR-002').textContent()).trim(), 'LR');
+  await face('LR-001').click(); const win = await p.innerText('.bp-win'); for (const x of [/Typical picture: Bow shackle/, /read the plate or the tag/i, /A Maker, CC BY 4\.0/]) assert.match(win, x); assert.equal(await p.getAttribute('.bp-win a[target=_blank]', 'href'), link.page); await a.close();
+  for (const [flag, n] of [['typical', 2], ['photo', 10]]) { await p.selectOption('#i-flag', flag); assert.equal(await p.locator('.st-card').count(), n, flag); } await p.click('#i-clear');
+  await a.go('issue'); await p.fill('#is-item', 'LR-001'); await p.waitForSelector('#is-item-i .st-face img');
+  await a.go('item:HF-001'); assert.match(await p.innerText('#it .st-face'), /Typical picture/); await p.click('#it-photo'); await p.setInputFiles('#a-file', PNG); await a.save(/picture was saved/i); await p.waitForSelector('#it .st-face img[src^="data:"]'); assert.doesNotMatch(await p.innerText('#it .st-face'), /Typical/);
+  await p.click('#it .st-face'); assert.match(await p.innerText('.bp-win'), /taken by the store/); await a.close(); await a.go('items'); await p.selectOption('#i-flag', 'typical'); assert.equal(await p.locator('.st-card').count(), 1); await p.click('#i-clear');
+  await a.go('item:LR-001'); await p.click('#it-edit'); await p.fill('#w-name', 'Test hook'); await a.save(/was saved/); await p.waitForFunction(() => /Test hook/.test(document.querySelector('#it').innerText)); assert.equal(await p.locator('#it .st-face img').count(), 0, 'a renamed item shows no picture');
+  await a.end();
+  const b = await store({ at: '#items' }), n = await b.p.evaluate(async () => { const r = await navigator.serviceWorker.ready, c = new MessageChannel(), f = self.BALSONS_TYPICAL.files(); return new Promise(ok => { c.port1.onmessage = e => ok([e.data, f.length]); r.active.postMessage({ keep: f }, [c.port2]); }); }); assert.ok(n[0] > 50); assert.equal(n[0], n[1]);
+  await b.d.net(false); await b.p.reload(); assert.equal(await b.p.evaluate(async f => { const i = new Image(); i.src = f; await i.decode(); return i.naturalWidth; }, 'photos/shackle.webp'), 480); await b.d.ctx.close();
 });
 
 test('NEW-22, NEW-23, NEW-25, R-ST-02, R-ST-03 HF-010 is confirmed in the row and HF-079 in the window, and going back to TBD needs a reason', async () => {

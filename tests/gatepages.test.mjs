@@ -8,7 +8,7 @@ import * as W from './browser.mjs';
 let site, browser;
 before(async () => { site = await W.serve(); browser = await W.startBrowser(); });
 after(async () => { await browser.close(); site.server.close(); site.server.closeAllConnections(); });
-const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(Date.now() - h * 3600000).toISOString(), ENGINEER = 'BHLS-OR-M-001', RIGGER = 'BHLS-OR-C-002', CAR = 'OD02ZT4455', MOBILE = '90000' + '00001', OTHER = '90000' + '00002';
+const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(h < 24 ? Math.max(Date.now() - h * 3600000, Date.parse(day(0) + 'T00:00:01+05:30')) : Date.now() - h * 3600000).toISOString(), ENGINEER = 'BHLS-OR-M-001', RIGGER = 'BHLS-OR-C-002', CAR = 'OD02ZT4455', MOBILE = '90000' + '00001', OTHER = '90000' + '00002';
 const PNG = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAMCAIAAADUCbv3AAAAE0lEQVR4nGOIqliABzGMSlNfGgDrV61xr7tkGwAAAABJRU5ErkJggg==', 'base64') };
 const row = (g, table, key, value) => g.table(table).find(r => r[key] === value), last = (g, x) => g.table(x).at(-1);
 const save = (g, seat, ...list) => { const r = g.as(seat, 'save', { entries: list.map(x => ({ code: x[3] || code(), table: x[0], operation: x[2] ? 'update' : 'create', data: x[1], recordId: x[2], base: x[2] ? row(g, x[0], 'recordId', x[2]).version : undefined, at: new Date().toISOString() })) }); assert.ok(r.ok, r.error); r.results.forEach(x => assert.equal(x.state, 'saved', x.error)); return r.results; };
