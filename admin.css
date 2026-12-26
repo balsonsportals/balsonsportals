@@ -120,7 +120,7 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 14px; paddi
   .ad-keys, .ad-keys:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ad-keys button { min-height: 80px; padding: 8px 10px; gap: 10px; }
 }
 @media (max-width: 480px) {
-  .ad-title h1.long { font-size: 17px; padding-top: 1px; } .ad-title h1.longer { font-size: 15px; line-height: 17px; margin-top: -5px; white-space: normal; text-wrap: balance; }
+  .ad-title h1.long { font-size: 17px; padding-top: 1px; } .ad-title h1.longer { font-size: 15px; line-height: 17px; margin-top: -5px; min-height: 34px; align-content: center; white-space: normal; text-wrap: balance; }
   .ad-top:has(.longer) #bp-line #bp-state { bottom: -5px; } #bp-line #bp-state { gap: 5px; font-size: 12px; letter-spacing: -.2px; }
 }
 @media (max-width: 380px) { .ad-keys b { font-size: 15px; } .ad-tile b { font-size: 21px; } }
