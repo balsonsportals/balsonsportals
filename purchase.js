@@ -63,7 +63,7 @@
       if ($('ms-share')) $('ms-share').onclick = () => navigator.share({ title: subject, text: t.value }).then(() => noted('Shared'), () => {});
     });
   }
-  const signed = () => '\n\n' + X.me().operator + '\n' + P.letterhead().company + ', ' + P.letterhead().site;
+  const signed = () => '\n\n' + X.me().operator + '\n' + O.buyer().name + ', ' + P.letterhead().site;
   function remind(o) {
     const l = missing(o), n = O.lateDays(o.requiredBy || today()); if (!l.length) { U.toast('Everything of ' + numberOf(o) + ' is at the Gate. Store must accept it.'); return; }
     message('Remind ' + vendorName(o.vendorId), vendor(o.vendorId), 'Purchase order ' + numberOf(o), 'Dear ' + ((vendor(o.vendorId) || {}).contact || 'Sir or Madam') + ',\n\nour purchase order ' + numberOf(o) + ' of ' + P.dmy(o.date) + (O.isWork(o) ? ' is not finished yet' : ' has not come in full yet') + (o.requiredBy ? '. It was due on ' + P.dmy(o.requiredBy) + (n > 0 ? ', ' + n + (n === 1 ? ' day' : ' days') + ' ago' : '') : '') + '.\n\nStill open:\n' + l.map(x => '- ' + x[0].description + ': ' + num(x[1]) + ' ' + x[0].unit).join('\n') + '\n\nPlease tell us today on which day it will be here.' + signed(), numberOf(o));

@@ -161,6 +161,16 @@ test('PUR-11, PUR-12, R-PU-13 an advance and payments: the due bill on top, TDS,
   await a.go('pay'); assert.equal(await a.count('#py-list'), 1); const csv = await a.file(() => p.click('#py-csv')); assert.match(csv.text, /OLD-1/); await W.step(a.row('#py-done', '870'), 'text=Cancel'); await p.fill('#w-why', 'Typed in for the wrong bill'); await a.save(/saved|cancelled/); assert.equal(row(g, 'Vendor_Bills', 'billId', id).status, 'Passed'); await a.end();
 });
 
+test('PUR-07 the buyer on every paper is the firm that the GST number belongs to', async () => {
+  const a = await portal({ prepare: g => { const m = market(g); return { ...m, id: T.draft(g, m.beta, [{ itemId: m.wrench, requirementId: m.need1, qty: 10, rate: 110 }], { taxKind: 'IGST' }) }; } }), { p, x } = a;
+  const made = (from, own) => p.evaluate(([id, from, own]) => {
+    const B = window.BALSONS, L = B.session.me().config.letterhead; L.from = from; L.gstin = own; const o = B.records.list('Purchase_Orders').find(r => r.orderId === id || r.recordId === id), box = document.createElement('div');
+    const say = r => { box.innerHTML = r.html; return box.textContent; }; return { order: say(B.orders.orderPaper(o, B.records.list('Purchase_Order_Lines').filter(l => l.order === o.recordId || l.orderId === o.orderId), {})), rfq: say(B.orders.rfqPaper({ lines: [], date: '2026-12-27' }, false, () => null)) };
+  }, [x.id, from, own]);
+  const firm = await made({ name: 'Sample Firm', address: 'Lane 5,\nSample village', gstin: T.PUNE });
+  assert.match(firm.order, new RegExp('Bill toSample Firm ?Lane 5,Sample villageGSTIN ' + T.PUNE)); assert.match(firm.order, /For Sample Firm/); assert.match(firm.rfq, /From: Sample Firm[^]*For Sample Firm/); assert.doesNotMatch(firm.order + firm.rfq, /PVT\. LTD\./, 'never the company beside the number of the firm');
+  assert.match((await made({ name: 'Sample Firm', address: '', gstin: T.PUNE }, T.ODISHA)).order, new RegExp('Bill toSAMPLE HEAVY LIFT PVT\\. LTD\\.[^]*GSTIN ' + T.ODISHA), 'a number of the company itself goes with the company'); await a.end();
+});
 test('PUR-13, PUR-14 vendors: a wrong GSTIN is refused, a blocked one gets no order, and the page of one vendor shows everything', async () => {
   const a = await portal({ at: '#vendors', prepare: g => { const m = market(g); const w = earlier(g, 12, { vendorId: m.alpha, due: -3, name: 'Test chain' }); now(g); T.accept(g, T.arrive(g, w.line, 10), { status: 'Corrected', itemId: w.itemId, qty: 9, reason: 'One is broken' }); return { m, w }; } }), { g, p, x } = a;
   await p.click('#v-new'); await p.fill('.bp-win [name=name]', 'Delta Sample Works'); const n = p.locator('.bp-win [name=gstin]'); await n.fill('21ABCDE1234F1Z0'.replace(/0$/, T.ODISHA.slice(-1) === 'A' ? 'B' : 'A')); await p.click('.bp-win [type=submit]'); await p.waitForFunction(() => /GSTIN/.test(document.querySelector('.bp-win').innerText.replace(/^GSTIN$/m, '')) && document.querySelector('.bp-win .bp-msg').textContent); assert.equal(g.table('Vendors').length, 3); await n.fill(''); await p.selectOption('.bp-win [name=size]', 'Micro'); await a.save(/vendor was saved/); const d = last(g, 'Vendors'); assert.equal(d.vendorId, 'VEN-004'); assert.match(await a.row('#v-list', 'Delta').innerText(), /15 days/);
