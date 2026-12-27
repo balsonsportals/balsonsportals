@@ -6,6 +6,7 @@
   /** Adds amounts to the paisa. */
   const paiseSum = function () { return paise(Array.prototype.reduce.call(arguments, function (n, x) { return n + x; }, 0)); };
   const SITE_STATE = '21',                                              // Odisha. The goods move to the site, so the place of supply is there (IGST Act, section 10)
+    HOME_STATE = '27',                                                  // Maharashtra, the only GST registration of BALSONS. For services and hire the state of the registered buyer counts (section 12)
     QUOTES = 3, PAY_DAYS = 45, WARN_DAYS = 7, SMALL = ['Micro', 'Small'], NO_AGREEMENT_DAYS = 15, AGREEMENT_DAYS = 45, MOST_LINES = 40, MOST_CHARGES = 10;
   const TERMS = 'Write the order number on the bill and on the challan. Only accepted quantities are paid. Damaged or wrong goods go back at your cost.', PLACE = 'BALSONS site store, JTRWF Project';
   const FINAL = ['Received', 'Closed', 'Cancelled'], ON_THE_WAY = ['Sent', 'Part received'], WITH_GOODS = ['Sent', 'Part received', 'Received', 'Closed'], PASSED = ['Passed', 'Part paid', 'Paid'];
@@ -32,8 +33,11 @@
     t.rates = Object.keys(by).map(function (g) { return by[g]; }).sort(function (a, b) { return a.gst - b.gst; });
     return t;
   }
-  /** The GST that fits the vendor: by the state in the first two digits of its GSTIN. */
-  function suggestTax(vendor) { const g = String((vendor || {}).gstin || ''); return !g ? 'No GST' : g.slice(0, 2) === SITE_STATE ? 'CGST and SGST' : 'IGST'; }
+  /** The GST that fits the vendor, by the state in the first two digits of its GSTIN. kind: the kind of the order, because goods are taxed at the site and work and hire at the office. */
+  function suggestTax(vendor, kind) {
+    const g = String((vendor || {}).gstin || ''), place = !kind || kind === 'Goods' ? SITE_STATE : HOME_STATE;
+    return !g ? 'No GST' : g.slice(0, 2) === place ? 'CGST and SGST' : 'IGST';
+  }
   /** What the quotes say about one line. offers: [[vendor, rate, date, vendor number]]. above: how much more this rate costs than the lowest one. */
   function offers(line) {
     const list = (Array.isArray(line.offers) ? line.offers : []).filter(function (o) { return typeof o[1] === 'number' && o[1] > 0; }), low = list.reduce(function (m, o) { return m === null || o[1] < m[1] ? o : m; }, null);

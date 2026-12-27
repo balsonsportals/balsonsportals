@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.22",
+ "version": "2027.23",
  "files": {
   "common": {
    "signin": [
@@ -244,7 +244,7 @@ self.BALSONS_PICTURES = {
    ],
    "labels": [
     { "file": "store-labels-1.webp", "w": 1118, "h": 698 },
-    { "file": "store-labels-2.webp", "w": 916, "h": 518 }
+    { "file": "store-labels-2.webp", "w": 916, "h": 519 }
    ],
    "issue": [
     { "file": "store-issue-1.webp", "w": 1118, "h": 765 }
@@ -260,7 +260,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1118, "h": 950 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 823 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
@@ -324,7 +324,7 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-home-1.webp", "w": 1118, "h": 1567 }
    ],
    "needs": [
-    { "file": "purchase-needs-1.webp", "w": 1118, "h": 508 },
+    { "file": "purchase-needs-1.webp", "w": 1118, "h": 487 },
     { "file": "purchase-needs-2.webp", "w": 636, "h": 709 }
    ],
    "others": [
