@@ -121,8 +121,16 @@ test('the bill of a contractor: a refusal is read in the window, and a new line 
 test('Admin sees in the HR Portal no step that only HR may do', async () => {
   const g = readyGoogle(), con = g.table('Contractors')[0].contractorId, wo = g.table('Work_Orders')[0].workOrderId, a = await on(g, 'admin', { page: PAGE.hr, at: '#contract:muster:month' }), { p } = a; assert.ok(con);
   await p.selectOption('#cm-wo', wo); await p.waitForFunction(() => /HR closes a period/.test(document.querySelector('#v-contract').innerText)); assert.equal(await p.locator('#cm-f').count(), 0); await a.go('contract:bills'); assert.match(await p.innerText('#v-contract'), /HR makes a bill/); assert.equal(await p.locator('#kb-new').count(), 0);
-  await a.go('payroll:Daily:' + day(0).slice(0, 7)); assert.equal(await p.locator('#p-csv').count(), 1); assert.equal(await p.locator('#p-go, #p-back, #p-neft, #p-pay').count(), 0); await a.go('data'); assert.match(await p.innerText('#v-data'), /Only the HR seat can save, import or clear/); assert.equal(await p.locator('#v-data form').count(), 0); await a.end();
+  await a.go('payroll:Daily:' + day(0).slice(0, 7)); assert.equal(await p.locator('#p-go, #p-back, #p-neft, #p-pay, #p-csv, #p-slips').count(), 0); assert.match(await p.innerText('#p-tiles'), /Known when HR has submitted the month[\s\S]*private and stay with HR/); assert.doesNotMatch(await p.innerText('#v-payroll'), /\u20b9 0/); await a.go('data'); assert.match(await p.innerText('#v-data'), /Only the HR seat can save, import or clear/); assert.equal(await p.locator('#v-data form').count(), 0); await a.end();
   const h = await on(g, 'hr', { at: '#payroll:Daily:' + day(0).slice(0, 7) }); await h.p.waitForSelector('#p-go'); assert.equal(await h.p.locator('#p-neft, #p-pay').count(), 2); await h.go('data'); assert.equal(await h.p.locator('#v-data form').count(), 3); await h.go('contract:muster:month'); await h.p.selectOption('#cm-wo', wo); await h.p.waitForSelector('#cm-f'); await h.go('contract:bills'); assert.equal(await h.p.locator('#kb-new').count(), 1); await h.end();
+});
+
+test('Admin sees the saved totals of an approved month in the HR Portal, never wages of 0 rupees', async () => {
+  const g = readyGoogle(), m = '2026-11', put = (t, d) => g.run(`insert_('${t}', ${JSON.stringify(d)}, '${code()}', SYSTEM_)`);
+  put('Pay_Runs', { payRunId: m + '|Daily', month: m, category: 'Daily', status: 'Approved', approvedBy: 'Admin', workers: 1, totalNet: 40000.5, held: 1 });
+  put('Pay_Lines', { payRunId: m + '|Daily', empId: FITTER, earnings: { gross: 40000.5, net: 40000.5, days: { worked: 26 }, items: [] }, deductions: { items: [] }, net: 40000.5, status: 'Active' });
+  const a = await on(g, 'admin', { page: PAGE.hr, at: '#payroll:Daily:' + m }), { p } = a; await p.waitForFunction(() => /Approved and locked/.test(document.querySelector('#p-state').innerText));
+  assert.match(await p.innerText('#p-tiles'), /1 held[\s\S]*40,000\.50[\s\S]*Without the held workers/); const all = await p.innerText('#v-payroll'); assert.doesNotMatch(all, /\u20b9 0|TBD|Ready/); assert.match(all, new RegExp(FITTER)); assert.equal(await p.locator('#p-list [title=Slip], #p-list >> text=Slip').count(), 0); await a.end();
 });
 
 test('between midnight and 05:30 in India a saved file shows the new day, and an amount shows both digits of the paise', async () => {
