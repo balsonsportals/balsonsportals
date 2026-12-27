@@ -113,8 +113,8 @@ function undress_(sh) {
   if (!mine.length) return;                                      // it has no look yet
   sh.clearConditionalFormatRules();
   const most = sh.getMaxColumns();
-  sh.expandAllColumnGroups();
-  for (let i = 1; i <= most; i++) if (sh.getColumnGroupDepth(i) > 0) sh.getRange(1, i).shiftColumnGroupDepth(-1);
+  for (let i = 1; i <= most; i++) for (let d = sh.getColumnGroupDepth(i); d > 0; d--) sh.getColumnGroup(i, d).remove();
+  sh.showColumns(1, most);
   sh.setFrozenColumns(0);
   sh.getRange('A:' + letter_(most)).setFontFamily(null).setFontSize(10).setFontColor(null).setFontWeight(null).setBackground(null).setHorizontalAlignment(null).setVerticalAlignment(null).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW).setBorder(false, false, false, false, false, false);
   mine.forEach(function (x) { x.remove(); });
