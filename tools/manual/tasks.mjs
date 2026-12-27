@@ -2,8 +2,8 @@
  * It works on the invented site. It shows that the manual names the right things in the right order. It does not show that a person understands it.
  * Use: node tools/manual/tasks.mjs [hr:payroll ...]. TASK_PICTURES=<folder> keeps a picture of the screen where a task stopped. */
 import * as W from '../../tests/browser.mjs';
-import { site, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE } from './data.mjs';
-import { TASKS } from './tasklist.mjs';
+import { site, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, papers } from './data.mjs';
+import { BEFORE, TASKS } from './tasklist.mjs';
 
 const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' }, NAME = { admin: 'Site Admin', hr: 'Meena Example', gate: 'Bikash Example', store: 'Kavita Example', purchase: 'Rohit Example' };
 const quote = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -59,8 +59,8 @@ export async function runTasks(only = [], hands = 4) {
   await Promise.all(Array.from({ length: Math.min(hands, jobs.length) }, async () => {
     for (let job; (job = jobs.shift());) {
       const [seat, topic, act] = job, g = site(), phone = seat === 'gate', d = await W.device(browser, g, s.base + PAGE[seat], { viewport: phone ? { width: 400, height: 760 } : { width: 1366, height: 900 }, locale: 'en-IN', timezoneId: 'Asia/Kolkata', acceptDownloads: true }), p = await d.page(); p.setDefaultTimeout(15000);
-      let fault = '';
-      try { if (topic !== 'common:signin') { await W.signIn(p, g, seat, g.pins[seat], NAME[seat]); await W.open(p); await W.settled(p); } await act(person(p, g, seat), { d, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, name: NAME[seat] }); if (d.errors.length) fault = 'page error: ' + d.errors[0]; }
+      let fault = ''; if (BEFORE[topic]) BEFORE[topic](g);
+      try { if (topic !== 'common:signin') { await W.signIn(p, g, seat, g.pins[seat], NAME[seat]); await W.open(p); await W.settled(p); } await act(person(p, g, seat), { d, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, papers: () => papers(browser, g), name: NAME[seat] }); if (d.errors.length) fault = 'page error: ' + d.errors[0]; }
       catch (e) { fault = e.message.split('\n').slice(0, 2).join(' '); if (process.env.TASK_PICTURES) await p.screenshot({ path: process.env.TASK_PICTURES + '/' + seat + '-' + topic.replace(':', '-') + '.png' }); }
       done.push([seat, topic, fault]); await d.ctx.close();
     }

@@ -16,7 +16,7 @@
     return { done: done.length, late: late, share: done.length ? Math.round((done.length - late) / done.length * 100) : null, came: K.paise(came), refused: K.paise(back) };
   }
   const onTime = v => { const r = record(v); return r.share === null ? '<span class="bp-muted">No full delivery yet</span>' : tag(r.share >= 90 ? 'ok' : r.share >= 70 ? 'warn' : 'bad', r.share + ' %') + '<br><span class="bp-muted">of ' + S.plural(r.done, 'order') + '</span>'; };
-  const ordered = v => Q.paiseSum(...of(v).orders.filter(o => Q.COUNTED.includes(o.status)).map(o => Q.orderValue(o, linesOf(o)))), owed = v => Q.paiseSum(...of(v).bills.map(Q.payable));
+  const ordered = v => Q.paiseSum(...of(v).orders.filter(o => Q.COUNTED.includes(o.status)).map(o => Q.orderValue(o, linesOf(o)))), owed = v => Q.paiseSum(...of(v).bills.map(Q.owed));
   const SHOW = { Active: v => v.status === 'Active', Blocked: v => v.status === 'Blocked', small: v => Q.SMALL.includes(v.size), '': () => true };
   const found = k => now().vendors.filter(v => SHOW[k](v) && W.matches($('v-find').value, v.vendorId, v.name, v.contact, v.phone, v.gstin, v.goods));
   const block = v => v.status === 'Blocked' ? W.ask('Take ' + v.name + ' back?', 'The vendor can get new orders again.', 'Take back', async () => U.outcome((await W.send([['Vendors', 'update', { status: 'Active' }, { recordId: v.recordId }]]))[0], 'The vendor'), { noReason: true, calm: true }) : W.ask('Block ' + v.name + '?', 'A blocked vendor gets no new order. Orders that are on the way go on.', 'Block', async why => U.outcome((await W.send([['Vendors', 'update', { status: 'Blocked' }, { recordId: v.recordId, reason: why }]]))[0], 'The vendor'));
@@ -52,7 +52,7 @@
   }
 
   // ---------------------------------------------------------------- Spending: a screen, not a report
-  const counted = () => now().orders.filter(o => Q.COUNTED.includes(o.status)), monthOf = o => O.india(o.approvedAt).slice(0, 7);
+  const counted = () => now().orders.filter(o => Q.COUNTED.includes(o.status)), monthOf = o => Q.spentOn(o).slice(0, 7);
   /** The last twelve months, the oldest first. */
   const months = () => { const t = T.today(), l = []; for (let i = 11; i >= 0; i--) l.push(new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1 - i, 1)).toISOString().slice(0, 7)); return l; };
   const bars = (rows, all) => { const top = Math.max(1, ...rows.map(r => r[1])); return rows.length ? '<ul class="bu-bars">' + rows.map(r => '<li><span class="n">' + (r[2] ? '<button type="button" class="bp-link" data-go="' + esc(r[2]) + '">' + esc(r[0]) + '</button>' : esc(r[0])) + '</span><span class="b" aria-hidden="true">' + (r[1] ? '<i style="width:' + Math.max(0.5, r[1] / top * 100).toFixed(1) + '%"></i>' : '') + '</span><span class="v">' + whole(r[1]) + (all ? '<small>' + Math.round(r[1] / all * 100) + ' %</small>' : '') + '</span></li>').join('') + '</ul>' : '<p class="bp-empty">Nothing was ordered in this time.</p>'; };

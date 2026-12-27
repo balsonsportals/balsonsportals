@@ -120,6 +120,11 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };
   g.sheet = (db, table) => g.files[g.props['DB_' + db]].sheets.find(s => s.name === table);
   g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
+  /** Switches the service "Drive API" on. textOf: gives the text that Google reads from the bytes of a photo. */
+  g.readingOn = (textOf, how = 'blob') => { g.context.Drive = { Files: {
+    create(meta, blob, o) { if (o.ocrLanguage !== 'en' || meta.mimeType !== 'application/vnd.google-apps.document') throw new Error('Wrong request'); const f = makeFile(meta.name, g.folders[meta.parents[0]], { text: textOf(Buffer.from(blob.bytes.map(x => x & 255))), type: meta.mimeType }); return { id: f.id }; },
+    export(id, type, o) { const t = g.files[id].text; if (type !== 'text/plain' || o.alt !== 'media' || t === null) throw new Error('The text of the paper stands in this message: ' + t); return how === 'text' ? t : how === 'answer' ? { getContentText: () => t } : { getDataAsString: () => '\ufeff' + t }; },
+    remove(id) { if (!g.files[id]) throw new Error('File not found'); delete g.files[id]; } } }; };
   /** A file that is already in the Drive of the owner account. */
   g.driveFile = (name, type, bytes = [1], sharing = 'PRIVATE') => Object.assign(makeFile(name, rootFolder, { bytes, type }), { sharing }).getUrl();
   g.setupCode = () => (g.logs.join('\n').match(/SETUP CODE: (\S+)/g) || []).pop()?.split(' ').pop();

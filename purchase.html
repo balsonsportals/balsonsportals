@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#7A3F1D">
@@ -32,6 +32,7 @@
 <script src="shared/checks.js"></script>
 <script src="shared/stock.js"></script>
 <script src="shared/purchase.js"></script>
+<script src="shared/invoice.js"></script>
 <script src="shared/storage.js"></script>
 <script src="shared/session.js"></script>
 <script src="shared/queue.js"></script>
@@ -52,6 +53,7 @@
 <script src="purchase-buy.js"></script>
 <script src="purchase-orders.js"></script>
 <script src="purchase-pay.js"></script>
+<script src="purchase-read.js"></script>
 <script src="purchase-other.js"></script>
 <script src="purchase-records.js"></script>
 <script src="purchase-help.js"></script>
