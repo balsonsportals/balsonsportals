@@ -20,7 +20,7 @@ function checkLIVE() { return run_('LIVE', check_); }
 const COVER = 'BALSONS';
 const FONT = 'Inter', INK = '#22313A', SOFT = '#6B7880', RED = '#E03C3C', LINE = '#E3E8EB';
 const TONE = { ok: ['#DDF3E4', '#17663A'], todo: ['#FDEFCF', '#8A5A00'], bad: ['#FBDDDD', '#A61C1C'], info: ['#DCE9FA', '#1A4C93'], off: ['#E9ECEE', '#66727A'] };
-const LOOK = '2';      // raise it after a change of the look, so that every database gets it again
+const LOOK = '3';      // raise it after a change of the look, so that every database gets it again
 const REMIND = 'BALSONS: only look here. Make every change in the portals.';
 
 function run_(env, work) {
