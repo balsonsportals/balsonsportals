@@ -24,8 +24,8 @@ const PLAN = (function (D) {
   const EXTRA = { Jobs: { result: ['OK', 'FAILED'] }, Seats: { status: ['Active', 'Disabled'] } };
   const tones = (table, words) => { const o = {}; for (const w of words) { const t = w === 'Returned' ? (BACK_IS_TODO.includes(table) ? 'todo' : 'ok') : Object.keys(WORDS).find(k => WORDS[k].includes(w)); if (!t) throw new Error(`No colour for ${table}: ${w}`); (o[t] = o[t] || []).push(w); } return o; };
   const TECH = ['recordId', 'version', 'rev', 'entryCode', 'createdAt', 'updatedAt', 'seat', 'operator'], HASH = ['pinHash', 'salt', 'sessionHash', 'previousHash', 'hash', 'cardCode', 'fileId'];
-  const WIDE = { name: 210, description: 260, agency: 210, title: 220, spec: 240, address: 260, value: 220, action: 200, record: 170, email: 210, company: 190, host: 160, fileName: 220, gapItem: 230, summary: 260, series: 170, party: 200, vendorId: 120, detail: 340, changes: 300, data: 300 };
-  const ALSO = { Rate_Table: { name: 390, source: 430, confirmedBy: 230 }, Settings: { name: 230, value: 300 }, Tools: { name: 290 }, Jobs: { detail: 520 }, Purchase_Order_Lines: { description: 290 }, Audit_Log: { action: 220, detail: 420 } };   // wider in this table
+  const WIDE = { uom: 80, unit: 80, dept: 170, trade: 150, operator: 160, name: 210, description: 260, agency: 210, title: 220, spec: 240, address: 260, value: 220, action: 200, record: 170, email: 210, company: 190, host: 160, fileName: 220, gapItem: 230, summary: 260, series: 170, party: 200, vendorId: 120, detail: 340, changes: 300, data: 300 };
+  const ALSO = { Rate_Table: { name: 390, source: 430, confirmedBy: 230 }, Settings: { name: 230, value: 300 }, Tools: { name: 270, category: 215, spec: 320, qtyConfirmedBy: 190 }, Buy_Items: { category: 200, name: 270 }, Jobs: { detail: 520 }, Purchase_Order_Lines: { description: 290 }, Audit_Log: { action: 220, detail: 420 } };   // wider in this table
   const TYPE = { s: [130, 'left'], l: [240, 'left'], d: [108, 'center'], t: [190, 'left'], n: [100, 'right'], m: [115, 'right'], q: [105, 'right'], b: [105, 'center'], j: [200, 'left'] };
   const tables = {};
   for (const name of Object.keys(D.TABLES)) {
