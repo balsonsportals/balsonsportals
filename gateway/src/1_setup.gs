@@ -43,6 +43,7 @@ function setupFreshEnvironment() {
     step('5. Starting settings', function () { return startingSettings_(made); });
     if (IS_TEST) step('5. Invented sample records (TEST only)', function () { return sampleRecords_(made); });
     step('5. Check codes of the ID cards', function () { return cardCodes_() + ' added'; });
+    step('5. Papers of the workers for the Gate', function () { return allPapers_('papers-' + D.VERSION, SYSTEM_) + ' noted'; });
     step('5. First numbers', function () { return firstNumbers_(made); });
     step('5. Version of the databases', function () { setProp_('SCHEMA', D.VERSION); return D.VERSION; });
     step('6. Daily jobs', function () {
@@ -294,6 +295,7 @@ function upgrade_() {
     SpreadsheetApp.flush();
     startingSettings_([]);
     const samples = IS_TEST ? sampleRecords_([]) : '', cards = cardCodes_();
+    allPapers_('papers-' + D.VERSION, SYSTEM_);
     D.DATABASES.forEach(function (db) { setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1)); });      // a seat may now read other fields: every device loads its records once more
     setProp_('SCHEMA', D.VERSION);
     audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (samples ? ', ' + samples : ''));

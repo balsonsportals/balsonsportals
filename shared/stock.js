@@ -83,7 +83,7 @@
     const s = function (v) { return v === null || v === undefined ? '' : String(v).trim(); }, n = function (v) { return s(v) === '' || !isFinite(Number(v)) ? '' : Number(v); }, unit = function (v) { const u = s(v).toUpperCase(); return u === 'PR' || u === 'PAIRS' ? 'PAIR' : u || 'EA'; }, date = function (v) { return /^\d{4}-\d{2}-\d{2}/.test(s(v)) ? s(v).slice(0, 10) : ''; };
     const quotes = [], tools = (file.tools || []).map(function (t) {
       const rates = ['vendorA', 'vendorB', 'vendorC'].map(function (k, i) { return { name: 'Vendor ' + 'ABC'[i], rate: n(t[k]), date: '' }; });
-      if (rates.some(function (r) { return r.rate !== ''; })) quotes.push({ itemId: s(t.id), vendorRates: rates, gst: n(t.gstPct) === '' ? GST : n(t.gstPct) });
+      if (rates.some(function (r) { return r.rate !== ''; })) quotes.push({ itemId: s(t.id).toUpperCase(), vendorRates: rates, gst: n(t.gstPct) === '' ? GST : n(t.gstPct) });
       return { itemId: s(t.id).toUpperCase(), category: s(t.cat), name: s(t.name), spec: s(t.spec), uom: unit(t.uom), qty: 0, needQty: n(t.qty) === '' ? C.TBD : n(t.qty),
         bin: s(t.bin), minPar: n(t.minPar) !== '' ? n(t.minPar) : s(t.cat) === 'Consumables & Chemicals' ? 10 : '', hsn: s(t.hsn), unitPrice: n(t.unitPrice),
         buyOrRent: /rent/i.test(s(t.buyRent)) ? 'Rent' : 'Buy', certRequired: t.certReq === true, certNo: s(t.certNo), agency: s(t.agency), certDueDate: date(t.certDueDate), certLink: /^https:\/\//.test(s(t.certLink)) ? s(t.certLink) : '', notes: s(t.notes), specStatus: D.SPEC_STATES.indexOf(s(t.specStatus)) === -1 ? '' : s(t.specStatus), searchWords: s(t.kw), status: 'Active' };

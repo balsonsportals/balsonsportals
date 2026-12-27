@@ -9,6 +9,8 @@
   const CATEGORY = { Monthly: 'Monthly Basis', Daily: 'Daily Wages Basis', Contract: 'Contract Employee' };
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const dmy = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1] : '—'; };
+  /** The day in India of a time that the server wrote in UTC. */
+  const dayOf = t => t ? new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10) : '';
   const money = n => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   /** Quantities of different units are never added together: "12 NOS + 3 SET". */
   function unitTotals(items) {
@@ -325,8 +327,8 @@ ${rows.join('')}
   /** g: inward, outward, vehicles, visitors, challans and items of the Gate, as they are on this device. */
   function dailyReport(date, g) {      // g.workers: rows of the workers who came in that day, already readable. g.made: the challans made that day
     const linesOf = c => g.items.filter(i => i.ref === c.ref && i.status !== 'Cancelled');
-    const L = letterhead(), on = list => list.filter(x => x.date === date && x.status !== 'Cancelled'), india = t => t ? new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10) : '';
-    const inn = on(g.inward), out = on(g.outward), open = g.challans.filter(c => c.type === 'Returnable' && c.date <= date && (c.status === 'Open' || c.status === 'Partially Returned')), veh = g.vehicles.filter(v => india(v.timeIn) === date && v.status !== 'Cancelled'), vis = g.visitors.filter(v => india(v.timeIn) === date && v.status !== 'Cancelled');
+    const L = letterhead(), on = list => list.filter(x => x.date === date && x.status !== 'Cancelled');
+    const inn = on(g.inward), out = on(g.outward), open = g.challans.filter(c => c.type === 'Returnable' && c.date <= date && (c.status === 'Open' || c.status === 'Partially Returned')), veh = g.vehicles.filter(v => dayOf(v.timeIn) === date && v.status !== 'Cancelled'), vis = g.visitors.filter(v => dayOf(v.timeIn) === date && v.status !== 'Cancelled');
     const move = (list, to) => table(['Ref', 'Cat', to, 'Item', 'Qty', 'Vehicle'], list.map(m => [m.ref || 'Waiting', m.category, m.party, m.description, m.qty + ' ' + m.unit, m.vehicle]), 'No entry on this day.');
     return { css: REPORT_CSS, reference: 'GATE-' + date, title: 'Daily gate report', html: HEAD('Daily Main Gate Report', L.site + ' · Date: ' + dmy(date)) + '<div class="rep-tiles"><div><b>Inward:</b> ' + inn.length + '</div><div><b>Outward:</b> ' + out.length + '</div><div><b>Vehicles:</b> ' + veh.length + ' · <b>Visitors:</b> ' + vis.length + '</div><div><b>Open Returnables:</b> ' + open.length + '</div></div>' +
       '<h4>Material Inward (' + inn.length + ')</h4>' + move(inn, 'From') + '<h4>Material Outward (' + out.length + ')</h4>' + move(out, 'To') +
@@ -352,7 +354,7 @@ ${rows.join('')}
     const id = v => !v ? '\u2014' : o.full ? v : 'XXXX XXXX ' + String(v).slice(-4), c = (type, name) => { const x = certs.filter(k => k.type === type); return (x.length ? x : [{}]).map(k => [name, k.status === 'Verified' && k.expiry && k.expiry < C.todayIndia() ? 'Expired' : k.result || k.status || 'No record', k.reference || '\u2014', dmy(k.issue), dmy(k.expiry)]); };
     return { css: REPORT_CSS + '.who{display:flex;gap:16px;align-items:center;margin-bottom:12px;font-size:12px;line-height:1.7}.who img{width:72px;height:84px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1}.rep{font-size:11px}.rep td,.rep th{padding:7px}', reference: 'DOS-' + w.empId, title: 'Compliance dossier',
       html: HEAD('Employee Compliance & Verification Dossier', w.empId + ' \u00b7 ' + (CATEGORY[w.category] || w.category)) + '<div class="who">' + (o.photo ? '<img src="' + esc(o.photo) + '" alt="">' : '') + '<div><b>Name:</b> ' + esc(w.name) + ' \u00b7 <b>Trade:</b> ' + esc(w.trade || '\u2014') + ' (' + esc(w.dept || '\u2014') + ')<br><b>Site:</b> ' + esc(w.site || letterhead().site) + (o.agency ? ' \u00b7 <b>Contractor:</b> ' + esc(o.agency) : '') + '<br><b>Aadhaar:</b> ' + esc(id(w.aadhaar)) + ' \u00b7 <b>PAN:</b> ' + esc(id(w.pan)) + ' \u00b7 <b>Mobile:</b> ' + esc(w.phone || '\u2014') + '<br><b>Joined:</b> ' + dmy(w.joinDate) + ' \u00b7 <b>Status:</b> ' + esc(w.status) + '</div></div>' +
-        table(['Compliance item', 'Status', 'Reference', 'Issue or exam', 'Expiry'], c('Police', 'Police verification').concat(c('Medical', 'Medical fitness'), c('Safety', 'Safety induction'), c('Trade', 'Trade certificate')), 'None') + '<h4>Documents in the vault</h4>' + table(['No', 'Document', 'Saved on'], o.files.map(f => [f.documentId, f.category || f.title, dmy(String(f.createdAt || '').slice(0, 10))]), 'No document is saved for this worker.') };
+        table(['Compliance item', 'Status', 'Reference', 'Issue or exam', 'Expiry'], c('Police', 'Police verification').concat(c('Medical', 'Medical fitness'), c('Safety', 'Safety induction'), c('Trade', 'Trade certificate')), 'None') + '<h4>Documents in the vault</h4>' + table(['No', 'Document', 'Saved on'], o.files.map(f => [f.documentId, f.category || f.title, dmy(dayOf(f.createdAt))]), 'No document is saved for this worker.') };
   }
 
   /** Shows the document in a window, with a Print button. */
@@ -362,5 +364,5 @@ ${rows.join('')}
       B.ui.$('d-print').onclick = async () => { (await p).print(); if (d.printed) d.printed(); };
     }, { wide: true });
   }
-  B.docs = { show: show, several: several, paySlip: paySlip, dossier: dossier, cardLink: cardLink, monthName: monthName, page: HEAD, table: table, REPORT_CSS: REPORT_CSS, idCard: idCard, slip: slip, slipPreview: slipPreview, challan: challan, dailyReport: dailyReport, toolLabels: toolLabels, sheet: sheet, unitTotals: unitTotals, words: words, dmy: dmy, letterhead: letterhead, CATEGORY: CATEGORY };
+  B.docs = { show: show, dayOf: dayOf, several: several, paySlip: paySlip, dossier: dossier, cardLink: cardLink, monthName: monthName, page: HEAD, table: table, REPORT_CSS: REPORT_CSS, idCard: idCard, slip: slip, slipPreview: slipPreview, challan: challan, dailyReport: dailyReport, toolLabels: toolLabels, sheet: sheet, unitTotals: unitTotals, words: words, dmy: dmy, letterhead: letterhead, CATEGORY: CATEGORY };
 })(self);

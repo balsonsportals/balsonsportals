@@ -127,7 +127,7 @@ test('ADM-31, ADM-29 challan: 12 lines, part return, full return, and a check be
   no(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, qty: 5 })), /Only 4 NOS/); no(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, description: 'Rope' })), /not on/); no(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, unit: 'SET' })), /not on/);
   const r = saved(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, qty: 3, description: ' jack' })));
   assert.equal(get().status, 'Partially Returned'); assert.equal(g.table('Challan_Items')[0].receivedBack, 3); assert.equal(r.also.length, 2);
-  assert.match(change(g, 'gate', 'Challans', get(), { status: 'Closed' }).error, /2 line\(s\).*Jack 1 NOS, Sling 2 NOS/);
+  assert.match(change(g, 'gate', 'Challans', get(), { status: 'Closed' }).error, /2 lines.*Jack 1 NOS, Sling 2 NOS/);
   no(change(g, 'gate', 'Challans', get(), { status: 'Returned' }), /only close/); no(cancel(g, 'gate', 'Challans', get(), 'Not needed'), /already received back/);
   no(change(g, 'gate', 'Challan_Items', g.table('Challan_Items')[0], { qty: 2 }), /already received back/); no(change(g, 'gate', 'Challan_Items', g.table('Challan_Items')[0], { receivedBack: 4 }), /filled by the system/);
   saved(cancel(g, 'gate', 'Material_Inward', row(g, 'Material_Inward', 'ref', r.key), 'Wrong count')); assert.equal(get().status, 'Open'); assert.equal(g.table('Challan_Items')[0].receivedBack, 0);

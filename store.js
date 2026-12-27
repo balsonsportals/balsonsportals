@@ -46,10 +46,10 @@
   const needPerson = id => { const w = typedPerson(id); if (!w) throw X.fail('BAD_INPUT', 'Choose a worker from the HR list. An outside party gets a tool pass.'); return w; };
 
   /** Saves entries that do not depend on each other and says how many were accepted. The refused ones leave the waiting list. */
-  async function many(list, what) {
+  async function many(list, what) {      // what: for one and for several, ['item issued', 'items issued']
     const a = await R.saveAll(list), bad = a.filter(x => x.state === 'refused'), ok = a.filter(x => x.state === 'saved').length;
     for (const x of bad) await R.remove(x.code, true);
-    return { answers: a, ok: ok, bad: bad, text: ok + ' ' + what + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
+    return { answers: a, ok: ok, bad: bad, text: C.many(ok, what[0], what[1]) + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
   }
   const plusDays = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10);
 
@@ -81,10 +81,10 @@
       const f = box.querySelector('form');
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const file = await U.shrink($('a-file').files[0]);
-        if (photo) { const r = await R.upload(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
+        if (photo) { const r = await U.keepFile(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
         const v = W.read(f, 'Tools', ['certNo', 'agency', 'certDueDate']), ch = {}; Object.keys(v).forEach(k => { if (v[k] !== t[k]) ch[k] = v[k]; }); if (!t.certRequired) ch.certRequired = true;
         if (Object.keys(ch).length) await W.send([['Tools', 'update', ch, { recordId: t.recordId }]]);
-        const r = await R.upload(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
+        const r = await U.keepFile(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
         U.closeWindow(true); U.toast(U.outcome(r, 'The certificate'));
       });
     });
@@ -111,7 +111,7 @@
       groups: [['Item', ['category', 'itemId', 'name', 'spec', 'uom', 'qty', 'needQty', 'bin', 'minPar']], ['More', ['buyOrRent', 'hsn', 'unitPrice', 'certRequired', 'certNo', 'certDueDate', 'notes']]] });
     const c = $('w-category'), set = () => { $('w-certRequired').value = NEEDS_CERT.includes(c.value) ? 'YES' : ''; }; c.addEventListener('change', set); set();
   }
-  const stop = t => W.cancel('Tools', t, 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
+  const stop = t => W.cancel('Tools', t, (typeof t.qty === 'number' && t.qty > 0 ? 'The stock of ' + num(t.qty) + ' ' + t.uom + ' goes off the list with it. ' : '') + 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
   const printLabels = list => { if (!list.length) { U.toast('No item is chosen.'); return; } P.show(P.toolLabels(list)); };
 
   // ---------------------------------------------------------------- Dashboard
@@ -200,7 +200,7 @@
       const t = item(one), box = $('it'); if (!t) { box.innerHTML = '<div class="bp-note warn">' + esc(one || 'This item') + ' is not in the Store list on this device.</div>'; return; }
       if (box.querySelector('.bp-editing')) return;
       const q = now().quote[t.itemId], low = K.lowest(q, t), loans = now().loans.filter(l => l.itemId === t.itemId), out = now().passes.filter(p => p.itemId === t.itemId && p.status !== 'Accepted'), papers = files(t.itemId).filter(d => d.category !== 'Item photo');
-      const facts = [['Category', t.category], ['Specification', t.spec || 'Not known'], ['Quantity', t.qty === C.TBD ? 'TBD: the count is not confirmed' : num(t.qty) + ' ' + t.uom + ' in store' + (away(t) ? ', ' + num(away(t)) + ' out, ' + num(total(t)) + ' in all' : '')], ['Count confirmed by', t.qtyConfirmedBy ? t.qtyConfirmedBy + ', ' + when(t.qtyConfirmedAt) : t.qty === C.TBD ? '' : 'Nobody yet. Every item starts with 0'], ['Needed', t.needQty === '' || t.needQty === undefined ? '' : plain(t.needQty) + (t.needQty === C.TBD ? '' : ' ' + t.uom)], ['To buy', T.need(t).buy ? num(T.need(t).buy) + ' ' + t.uom + ' (' + T.need(t).reason.toLowerCase() + ')' : T.need(t).asked ? 'Asked for: ' + num(T.need(t).asked) : ''], ['Bin', t.bin], ['Reorder level', t.minPar === '' ? '' : t.minPar], ['HSN', t.hsn], ['Unit price', t.unitPrice === '' ? '' : '\u20b9 ' + num(t.unitPrice)], ['Lowest quote', low && low.vendor >= 0 ? '\u20b9 ' + num(low.rate) + (q.vendorRates[low.vendor].name ? ', ' + q.vendorRates[low.vendor].name : '') : ''], ['Buy or rent', t.buyOrRent === 'Rent' ? 'Evaluate rent' : t.buyOrRent], ['Certificate', t.certRequired ? [t.certNo, t.agency].filter(Boolean).join(', ') || 'Needed, no number yet' : 'Not needed'], ['Notes', t.notes]].filter(x => x[1] !== '' && x[1] !== undefined);
+      const facts = [['Category', t.category], ['Specification', t.spec || 'Not known'], ['Quantity', t.qty === C.TBD ? 'TBD: the count is not confirmed' : num(t.qty) + ' ' + t.uom + ' in store' + (away(t) ? ', ' + num(away(t)) + ' out, ' + num(total(t)) + ' in all' : '')], ['Count confirmed by', t.qtyConfirmedBy ? t.qtyConfirmedBy + ', ' + when(t.qtyConfirmedAt) : t.qty === C.TBD ? '' : 'Nobody yet. Every item starts with 0'], ['Needed', t.needQty === '' || t.needQty === undefined ? '' : plain(t.needQty) + (t.needQty === C.TBD ? '' : ' ' + t.uom)], ['To buy', T.need(t).buy ? num(T.need(t).buy) + ' ' + t.uom + ' (' + T.need(t).reason.toLowerCase() + ')' : T.need(t).asked ? 'Asked for: ' + num(T.need(t).asked) : ''], ['Bin', t.bin], ['Reorder level', t.minPar === '' ? '' : t.minPar], ['HSN', t.hsn], ['Unit price', t.unitPrice === '' ? '' : S.rupees(t.unitPrice)], ['Lowest quote', low && low.vendor >= 0 ? S.rupees(low.rate) + (q.vendorRates[low.vendor].name ? ', ' + q.vendorRates[low.vendor].name : '') : ''], ['Buy or rent', t.buyOrRent === 'Rent' ? 'Evaluate rent' : t.buyOrRent], ['Certificate', t.certRequired ? [t.certNo, t.agency].filter(Boolean).join(', ') || 'Needed, no number yet' : 'Not needed'], ['Notes', t.notes]].filter(x => x[1] !== '' && x[1] !== undefined);
       const lock = C.lockedWhy(t);
       box.innerHTML = card(t.name, (lock ? '<div class="bp-note ' + (C.certState(t) === 'expired' ? 'bad' : 'warn') + '">' + esc(lock) + '</div>' : '') + '<div class="st-one">' + face(t) + '<div><p><span class="bp-num">' + esc(t.itemId) + '</span> ' + spec(t) + ' ' + cert(t) + (C.lowStock(t) ? ' ' + tag('warn', 'Reorder') : '') + (t.status !== 'Active' ? ' ' + tag('warn', t.status) : '') + '</p><dl class="ad-dl">' + facts.map(x => '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>').join('') + '</dl></div></div><div class="bp-row hr-gap">' + (keeps() ? button('it-issue', 'Issue', '') + button('it-pass', 'Tool pass') : '') + (may('Tools') ? button('it-edit', 'Edit') : '') + button('it-qr', 'QR label') + (keeps() ? button('it-photo', 'Add a picture') + button('it-cert', 'Add a certificate') : '') + '<a class="bp-btn soft" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=isch&amp;q=' + encodeURIComponent(t.searchWords || t.name) + '">Find a picture on Google</a>' + (t.certLink ? '<a class="bp-btn soft" target="_blank" rel="noopener noreferrer" href="' + esc(t.certLink) + '">Open the certificate link</a>' : '') + button('it-hist', 'History') + (whole() ? button('it-stop', 'Cancel the item') : '') + '</div>') +
         '<div class="ad-two">' + card('Who has it', '<div id="it-out"></div>') + card('Certificates and papers', '<div id="it-files"></div>') + '</div>' + card('Earlier issues', '<div id="it-old"></div>');

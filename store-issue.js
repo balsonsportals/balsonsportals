@@ -99,7 +99,7 @@
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const w = T.needPerson('is-emp'), v = W.read(f, 'Loans', ['site', 'due', 'zone']), ids = Array.from(ticks); if (!ids.length) throw X.fail('BAD_INPUT', 'Tick at least one item.');
         const wrong = ids.map(id => C.issueProblem(T.item(id), w, 1)).find(Boolean); if (wrong) throw X.fail('BAD_INPUT', wrong); if (v.due < T.today()) throw X.fail('BAD_INPUT', 'The return date cannot be in the past.');
-        const sign = pad.signed() ? X.uid() : '', codes = ids.map(() => X.uid()), at = new Date(X.now()).toISOString(), r = await T.many(ids.map((id, i) => ['Loans', 'create', Object.assign({ itemId: id, qty: 1, empId: w.empId, issued: at, signature: sign }, v), { code: codes[i] }]), 'items issued');
+        const sign = pad.signed() ? X.uid() : '', codes = ids.map(() => X.uid()), at = new Date(X.now()).toISOString(), r = await T.many(ids.map((id, i) => ['Loans', 'create', Object.assign({ itemId: id, qty: 1, empId: w.empId, issued: at, signature: sign }, v), { code: codes[i] }]), ['item issued', 'items issued']);
         const first = r.answers.find(a => a.state !== 'refused'); if (!first) throw X.fail('BAD_INPUT', r.bad[0].error);
         if (sign) await keepSign(sign, first.code, w, k.name + ': ' + ids.join(', ')); U.clean(); ticks = null; box.dataset.for = ''; U.toast(r.text); S.draw();
       });
@@ -179,7 +179,7 @@
   S.add('gate', () => way() ? way()[1] : 'Gate entries', {
     open: el => {
       el.innerHTML = S.tabs(TABS, 'gate') + S.syncRow() + '<div id="g-ways"></div><div id="g-goods"></div>' + card('Gate entries to accept', '<p class="bp-muted">The stock changes only when you accept an entry. Entries are matched by the item code.</p>' + (T.keeps() ? '<div class="bp-row">' + button('g-all', 'Accept all matched', '') + '</div>' : '') + '<div id="g-list"></div>', '', 'gate') + '<div id="g-coming-box">' + card('On the way from vendors', '<p class="bp-muted">Orders that Purchase has sent. Goods appear above as soon as the Main Gate has entered them.</p><div id="g-coming"></div>', '', 'order') + '</div>' + card('Decided', '<div id="g-done"></div>'); if (!T.keeps()) closed(el);
-      if ($('g-all')) S.act('g-all', async () => { const l = here().filter(m => !T.onOrder(m) && fits(m)); return l.length ? (await T.many(l.map(m => ['Gate_Acceptance', 'create', { gateRef: m.ref }]), 'entries accepted')).text : 'No entry matches the Store list by item code, unit and stock.'; });
+      if ($('g-all')) S.act('g-all', async () => { const l = here().filter(m => !T.onOrder(m) && fits(m)); return l.length ? (await T.many(l.map(m => ['Gate_Acceptance', 'create', { gateRef: m.ref }]), ['entry accepted', 'entries accepted'])).text : 'No entry matches the Store list by item code, unit and stock.'; });
     },
     draw: () => {
       const every = here(), w = every.filter(m => !T.onOrder(m)), keep = T.keeps(), all = waiting(), n = x => all.filter(m => m.way === x).length; $('g-ways').innerHTML = S.tabs([['Stock inward / GRN', 'gate:in', n('In')], ['Stock outward', 'gate:out', n('Out')], ['Both', 'gate', all.length]], way() ? 'gate:' + S.arg() : 'gate'); if ($('g-all')) $('g-all').textContent = 'Accept all matched (' + w.filter(fits).length + ')';

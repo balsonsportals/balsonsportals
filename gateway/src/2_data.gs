@@ -4,10 +4,11 @@
 const SYSTEM_ = { seat: 'system', username: '', operator: 'Setup', deviceId: '' };
 let PROPS_ = null, BOOKS_ = {}, SHEETS_ = {};                  // kept for one request only
 let HELD_ = null, ENDS_ = {};                                   // only while entries are saved, see withLock_
+let REVS_ = null;                                               // the change numbers of any other request that writes, see withLock_
 
 function props_() { if (!PROPS_) PROPS_ = PropertiesService.getScriptProperties().getProperties(); return PROPS_; }
 function prop_(k) { return props_()[k] || ''; }
-function setProp_(k, v) { v = String(v); if (HELD_) HELD_[k] = v; else PropertiesService.getScriptProperties().setProperty(k, v); props_()[k] = v; }
+function setProp_(k, v) { v = String(v); if (HELD_) HELD_[k] = v; else if (REVS_ && k.indexOf('REV_') === 0) REVS_[k] = v; else PropertiesService.getScriptProperties().setProperty(k, v); props_()[k] = v; }
 function delProp_(k) { if (HELD_) delete HELD_[k]; if (props_()[k] === undefined) return; PropertiesService.getScriptProperties().deleteProperty(k); delete props_()[k]; }
 function json_(k, fallback) { try { return prop_(k) ? JSON.parse(prop_(k)) : fallback; } catch (err) { return fallback; } }
 function setJson_(k, v) { setProp_(k, JSON.stringify(v)); }
@@ -32,22 +33,24 @@ function step_(name) { if (HELD_) console.log(name); }
 /**
  * One request at a time writes. saving: entries are being saved, and every call to Google that is not needed is left out, because each costs a tenth of a second:
  * the settings are written once at the end (HELD_), and the end of a table is asked for once, before the first writing (ENDS_). A question after a writing makes Google finish that writing first.
+ * The change numbers are written last by every request (REVS_). A device that asks for news in the same moment would otherwise take the new number for its own before
+ * the rows are there, and would never get those rows.
  */
 function withLock_(fn, saving) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) throw fail_('BUSY', 'The server is busy. The entry stays on this device and is sent again shortly.');
   try {
     PROPS_ = null;                                              // another request may have changed them while this one waited
-    HELD_ = saving ? {} : null; ENDS_ = {};
+    HELD_ = saving ? {} : null; REVS_ = saving ? null : {}; ENDS_ = {};
     step_('checking');
     try { return fn(); }
     finally { step_('finishing the rows'); SpreadsheetApp.flush(); step_('writing the settings'); writeHeld_(); }             // in this order: when Google cannot write the rows, the change numbers and the audit log do not go on without them
-  } finally { HELD_ = null; ENDS_ = {}; lock.releaseLock(); }
+  } finally { HELD_ = null; REVS_ = null; ENDS_ = {}; lock.releaseLock(); }
 }
 /** The change numbers and the head of the audit log belong to rows that are written already. A short fault of Google must not lose them. */
 function writeHeld_() {
-  const held = HELD_;
-  HELD_ = null;
+  const held = HELD_ || REVS_;
+  HELD_ = null; REVS_ = null;
   if (!held || !Object.keys(held).length) return;
   for (let n = 1; ; n++) {
     try { PropertiesService.getScriptProperties().setProperties(held); return; }
