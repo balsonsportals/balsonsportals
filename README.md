@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** all five portals. LIVE is open since 27 December 2026 and runs 2027.23. 2027.24 is new: the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before. It goes to TEST first. A script without the service "Drive API" works as before, and the page then asks for the figures to be typed.
+**State:** all five portals. LIVE is open since 27 December 2026 and runs 2027.23. 2027.25 is new: the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before. It goes to TEST first. A script without the service "Drive API" works as before, and the page then asks for the figures to be typed. 2027.25 corrects the reading of long bills (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
@@ -55,6 +55,15 @@ The pictures come from an invented site (`tools/manual/data.mjs`). A test stops 
 `letterhead.json` holds the company address, tax numbers and signatory for the printed documents. It is private and stays out of this repository. The pages receive it from the gateway after sign-in.
 
 The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`). They do not prove that a version works in Google itself. That is tried in the TEST environment.
+
+## Reading of bills
+
+Google reads the photo of a bill in the account of the script. This is set up once for each script, by hand, before the new version is made:
+
+1. Project Settings: show `appsscript.json`. Services: add "Drive API", version v3, name `Drive`.
+2. In `appsscript.json` write these seven scopes into `oauthScopes` and save: `script.scriptapp`, `script.send_mail`, `drive`, `spreadsheets`, `script.container.ui`, `userinfo.email` (as before) and `script.external_request`. Without the list Google adds a scope that is not needed.
+3. Run `tryReading` at once and allow "Connect to an external service". Until that is done the daily jobs do not run. The script uses it for one address only, the text of its own reading in Google Drive: `Drive.Files.export` of the service gives no more than the first 1,000 letters.
+4. It says "The reading of bills works." Then make the new version.
 
 ## Rules
 

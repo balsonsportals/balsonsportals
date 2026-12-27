@@ -5,7 +5,7 @@ const MAX_PAPER = 2 * 1024 * 1024;                                // Google read
 /**
  * Reads the text of one photo of a bill with Google Drive. b.file: a JPEG. { text }
  * Drive makes a document from the photo. Its text is taken over and the document is deleted at once, also when something goes wrong. The text is never written into a log.
- * It needs the service "Drive API", which is added once in the script editor. Without it the person types the bill.
+ * It needs the service "Drive API" and the permission to fetch the text, both given once in the script editor (see README.md, "Reading of bills"). Without them the person types the bill.
  */
 function readPaper_(b, me) {
   if (me.seat !== 'purchase' && me.seat !== 'admin') return refused_(me, b.action, false);
@@ -30,20 +30,18 @@ function paperText_(bytes) {
   }
   return text.replace(/^\ufeff/, '').slice(0, 60000);
 }
-/** Google gives an exported text as a blob, as an answer or as plain text. */
+/** The whole text of the document. Drive.Files.export of the service gives only the first 1,000 letters, inside an error message, so the text is fetched from the same address by hand. This needs the permission "Connect to an external service". */
 function exported_(id) {
-  const x = Drive.Files.export(id, 'text/plain', { alt: 'media' });
-  if (typeof x === 'string') return x;
-  if (x && x.getDataAsString) return x.getDataAsString('UTF-8');
-  if (x && x.getContentText) return x.getContentText('UTF-8');
-  if (x && x.getBlob) return x.getBlob().getDataAsString('UTF-8');
-  return String(x || '');
+  const x = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '/export?mimeType=text%2Fplain', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (x.getResponseCode() !== 200) throw new Error('Google answered ' + x.getResponseCode() + ' to the request for the text');
+  return x.getContentText('UTF-8');
 }
-/** Run once by hand after the service "Drive API" was added. It reads an empty photo and says whether the reading works. */
+/** Run once by hand after the service and the permission were given. It reads a small photo with the words "BALSONS 2027" and says whether the reading works. */
 function tryReading() {
-  const dot = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVP/Z';
+  const words = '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';
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);                                               // Google asks for the permission here; it does not ask by itself when only one is missing
   let say;
-  try { paperText_(Utilities.base64Decode(dot)); say = 'The reading of bills works.'; } catch (err) { say = 'The reading of bills does not work yet: ' + err.message; }
+  try { const text = paperText_(Utilities.base64Decode(words)); say = /2027/.test(text) ? 'The reading of bills works.' : 'The reading of bills does not work yet: Google gave back no words.'; } catch (err) { say = 'The reading of bills does not work yet: ' + err.message; }
   console.log(say); return say;
 }
 

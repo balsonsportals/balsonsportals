@@ -329,12 +329,13 @@
 
   // ---------------------------------------------------------------- Several papers at once
   const plain = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  /** Puts pages together that belong to one invoice: [[place in the list]]. pages: [{ text, codes }]. A page without a number belongs to the one before it when it is a later page or has no GSTIN of its own. */
+  /** Puts pages together that belong to one invoice: [[place in the list]]. pages: [{ text, codes }]. A page without a number belongs to the one before it when it is a later page or has no GSTIN of its own. A page of which nothing was read stands alone: nobody can say where it belongs. */
   function group(pages) {
-    const out = [], by = {};
+    const out = [], by = {}; let last = null;
     pages.forEach((p, i) => {
-      const code = (p.codes || []).map(fromCode).find(Boolean), lines = linesOf(p.text), no = plain(code ? code.billNo : numberOf(lines)), m = PAGE.exec(lines.slice().reverse().find(l => PAGE.test(l)) || ''), last = out[out.length - 1];
-      if (no && by[no]) by[no].push(i); else if (!no && last && (m ? +m[1] > 1 : !lines.some(l => gstin((/[0-9A-Z]{15}/i.exec(l.replace(/\s/g, '')) || [''])[0])))) last.push(i); else { out.push([i]); if (no) by[no] = out[out.length - 1]; }
+      if (!String(p.text || '').trim() && !(p.codes || []).some(fromCode)) { out.push([i]); return; }
+      const code = (p.codes || []).map(fromCode).find(Boolean), lines = linesOf(p.text), no = plain(code ? code.billNo : numberOf(lines)), m = PAGE.exec(lines.slice().reverse().find(l => PAGE.test(l)) || '');
+      if (no && by[no]) by[no].push(i); else if (!no && last && (m ? +m[1] > 1 : !lines.some(l => gstin((/[0-9A-Z]{15}/i.exec(l.replace(/\s/g, '')) || [''])[0])))) last.push(i); else { last = [i]; out.push(last); if (no) by[no] = last; }
     });
     return out;
   }
