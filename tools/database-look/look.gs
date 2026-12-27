@@ -31,7 +31,7 @@ function run_(env, work) {
     if (book.getName() !== name) throw new Error('STOPPED. This is not ' + name + '. Nothing was changed in it.');
     const noted = book.createDeveloperMetadataFinder().withKey('BALSONS_LOOK').find();
     if (work === dress_ && noted.some(function (n) { return n.getValue() === stamp; })) { out.push('ALREADY DONE | ' + name); return; }
-    if (work !== check_ && Date.now() - t0 > 180000) { out.push('NOT YET | ' + name + ' | run the same function once more, Google ends every run after 6 minutes'); return; }
+    if (work !== check_ && Date.now() - t0 > 120000) { out.push('NOT YET | ' + name + ' | run the same function once more, Google ends every run after 6 minutes'); return; }
     const tables = book.getSheets().filter(function (s) { return PLAN.tables[s.getName()] && PLAN.tables[s.getName()].db === db; });
     const before = tables.map(print_);
     work(book, db, env, tables, out);
@@ -65,7 +65,7 @@ function dress_(book, db, env, tables, out) {
 function letter_(n) { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }
 
 function table_(sh, p) {
-  undress_(sh);
+  undress_(sh, PLAN.tables[sh.getName()]);
   sh.protect().setDescription(REMIND).setWarningOnly(true);
   const c = PLAN.colours[p.seat], most = sh.getMaxColumns(), rows = sh.getMaxRows(), last = letter_(most), at = function (i) { return p.cols[i] || ['', 140, 'left', '']; };
   sh.setTabColor(c.dark).setHiddenGridlines(true);
@@ -108,12 +108,12 @@ function table_(sh, p) {
 function groups_(n, value) { const out = []; for (let i = 0; i < n; i++) { const v = value(i), g = out[out.length - 1]; if (g && g.v === v) g.to = i + 1; else out.push({ v: v, from: i + 1, to: i + 1 }); } return out; }
 
 /** Takes away what table_ gives. Number formats stay, so clearFormat is never used. */
-function undress_(sh) {
+function undress_(sh, p) {
   const mine = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).filter(function (x) { return x.getDescription() === REMIND; });
   if (!mine.length) return;                                      // it has no look yet
   sh.clearConditionalFormatRules();
   const most = sh.getMaxColumns();
-  for (let i = 1; i <= most; i++) for (let d = sh.getColumnGroupDepth(i); d > 0; d--) sh.getColumnGroup(i, d).remove();
+  for (let i = 1; i <= most; i++) if (!p.cols[i - 1] || p.cols[i - 1][3] === 'tech') for (let d = sh.getColumnGroupDepth(i); d > 0; d--) sh.getColumnGroup(i, d).remove();      // only these are ever grouped, and each question costs time
   sh.showColumns(1, most);
   sh.setFrozenColumns(0);
   sh.getRange('A:' + letter_(most)).setFontFamily(null).setFontSize(10).setFontColor(null).setFontWeight(null).setBackground(null).setHorizontalAlignment(null).setVerticalAlignment(null).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW).setBorder(false, false, false, false, false, false);
@@ -121,7 +121,7 @@ function undress_(sh) {
 }
 function plain_(book, db, env, tables) {
   tables.forEach(function (sh) {
-    undress_(sh);
+    undress_(sh, PLAN.tables[sh.getName()]);
     sh.setTabColor(null).setHiddenGridlines(false);
     sh.setColumnWidths(1, sh.getMaxColumns(), 100).setRowHeights(1, sh.getMaxRows(), 21);
     sh.getRange(1, 1, 1, sh.getMaxColumns()).setFontWeight('bold');
