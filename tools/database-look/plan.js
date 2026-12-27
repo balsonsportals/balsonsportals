@@ -22,7 +22,7 @@ const PLAN = (function (D) {
     bad: ['Rejected', 'Blocked', 'FAILED', 'Disabled'], info: ['Inside', 'Out', 'Sent', 'Sent to HR', 'Enquiry', 'Ordered', 'Checked', 'Applied'], off: ['Cancelled', 'Exited', 'Ended', 'Settled', 'Closed', 'Left', 'Not in use'] };
   const BACK_IS_TODO = ['Pay_Runs', 'Contract_Bills', 'Purchase_Orders'];
   const EXTRA = { Jobs: { result: ['OK', 'FAILED'] }, Seats: { status: ['Active', 'Disabled'] } };
-  const tones = (table, words) => { const o = {}; for (const w of words) { const t = w === 'Returned' ? (BACK_IS_TODO.includes(table) ? 'todo' : 'ok') : Object.keys(WORDS).find(k => WORDS[k].includes(w)); if (!t) throw new Error(`No colour for ${table}: ${w}`); (o[t] ||= []).push(w); } return o; };
+  const tones = (table, words) => { const o = {}; for (const w of words) { const t = w === 'Returned' ? (BACK_IS_TODO.includes(table) ? 'todo' : 'ok') : Object.keys(WORDS).find(k => WORDS[k].includes(w)); if (!t) throw new Error(`No colour for ${table}: ${w}`); (o[t] = o[t] || []).push(w); } return o; };
   const TECH = ['recordId', 'version', 'rev', 'entryCode', 'createdAt', 'updatedAt', 'seat', 'operator'], HASH = ['pinHash', 'salt', 'sessionHash', 'previousHash', 'hash', 'cardCode', 'fileId'];
   const WIDE = { name: 210, description: 260, agency: 210, title: 220, spec: 240, address: 260, value: 220, action: 200, record: 170, email: 210, company: 190, host: 160, fileName: 220, gapItem: 230, summary: 260, series: 170, party: 200, vendorId: 120, detail: 340, changes: 300, data: 300 };
   const TYPE = { s: [130, 'left'], l: [240, 'left'], d: [108, 'center'], t: [190, 'left'], n: [100, 'right'], m: [115, 'right'], q: [105, 'right'], b: [105, 'center'], j: [200, 'left'] };
