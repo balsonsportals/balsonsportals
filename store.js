@@ -5,8 +5,10 @@
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, live = S.live, card = S.card, button = S.button, num = S.num, days = S.days;
   const T = B.store = {}, today = () => C.todayIndia(), CATS = Object.keys(D.SERIES.ITEM.letters), SHORT = { Complete: 'Complete', 'Partial - Verify': 'Partial, verify', 'ACTION: Spec Needed': 'Specification needed' };
   const mode = () => (X.me() || {}).mode, whole = () => mode() === 'Full access', isStore = () => (X.me() || {}).seat === 'store';
+  /** Vendors, quotes and orders are the work of the Purchase Portal as soon as Admin has opened its seat. */
+  const moved = () => !!R.purchaseOpen;
   /** May this seat change these records in its present mode? The gateway checks the same. */
-  const may = table => whole() || (D.MODE_TABLES[mode()] || []).includes(table);
+  const may = table => !(moved() && (table === 'Quotes' || table === 'Rfqs')) && (whole() || (D.MODE_TABLES[mode()] || []).includes(table));
   const buying = () => mode() === 'Procurement', keeps = () => may('Loans');
 
   // ---------------------------------------------------------------- What is known, worked out once for each change
@@ -20,7 +22,7 @@
   }
   const item = id => now().item[id], person = id => now().person[id], nameOf = id => (person(id) || {}).name || id, active = () => now().tools.filter(t => t.status === 'Active');
   const total = t => K.total(t, now().out), away = t => { const o = now().out[t.itemId]; return o ? o.loans + o.passes : 0; };
-  const count = t => t.qty === C.TBD ? tag('tbd', 'TBD') : '<b>' + num(t.qty) + '</b> ' + esc(t.uom) + (away(t) ? '<br><span class="bp-muted">' + num(away(t)) + ' out, ' + num(total(t)) + ' in all</span>' : '');
+  const count = t => t.qty === C.TBD ? tag('tbd', 'TBD') : !C.entered(t) && !t.qty && !away(t) ? '<span class="bp-muted">Not entered yet</span>' : '<b>' + num(t.qty) + '</b> ' + esc(t.uom) + (away(t) ? '<br><span class="bp-muted">' + num(away(t)) + ' out, ' + num(total(t)) + ' in all</span>' : '');
   const plain = v => v === C.TBD ? 'TBD' : num(v);
   const cert = t => { const s = C.certState(t); return s === 'none' ? '' : s === 'missing' ? tag('warn', 'No date') : S.expiry(t.certDueDate); };
   /** The return date of a loan or a pass, and how late it is. */
@@ -44,10 +46,10 @@
   const needPerson = id => { const w = typedPerson(id); if (!w) throw X.fail('BAD_INPUT', 'Choose a worker from the HR list. An outside party gets a tool pass.'); return w; };
 
   /** Saves entries that do not depend on each other and says how many were accepted. The refused ones leave the waiting list. */
-  async function many(list, what) {
+  async function many(list, what) {      // what: for one and for several, ['item issued', 'items issued']
     const a = await R.saveAll(list), bad = a.filter(x => x.state === 'refused'), ok = a.filter(x => x.state === 'saved').length;
     for (const x of bad) await R.remove(x.code, true);
-    return { answers: a, ok: ok, bad: bad, text: ok + ' ' + what + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
+    return { answers: a, ok: ok, bad: bad, text: C.many(ok, what[0], what[1]) + '.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '') };
   }
   const plusDays = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10);
 
@@ -79,10 +81,10 @@
       const f = box.querySelector('form');
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const file = await U.shrink($('a-file').files[0]);
-        if (photo) { const r = await R.upload(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
+        if (photo) { const r = await U.keepFile(file, { folder: 'labels', category: 'Item photo', title: 'Photo of ' + t.itemId, reference: t.itemId }); U.closeWindow(true); U.toast(U.outcome(r, 'The picture')); return; }
         const v = W.read(f, 'Tools', ['certNo', 'agency', 'certDueDate']), ch = {}; Object.keys(v).forEach(k => { if (v[k] !== t[k]) ch[k] = v[k]; }); if (!t.certRequired) ch.certRequired = true;
         if (Object.keys(ch).length) await W.send([['Tools', 'update', ch, { recordId: t.recordId }]]);
-        const r = await R.upload(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
+        const r = await U.keepFile(file, { folder: U.val('a-kind'), category: U.val('a-kind') === 'tpi' ? 'TPI certificate' : 'Calibration', title: (U.val('a-kind') === 'tpi' ? 'TPI certificate ' : 'Calibration ') + (v.certNo || t.itemId), reference: t.itemId, expiry: v.certDueDate });
         U.closeWindow(true); U.toast(U.outcome(r, 'The certificate'));
       });
     });
@@ -90,7 +92,7 @@
   const files = id => live('Vault_Documents').filter(d => d.department === 'store' && d.reference === id).sort((a, b) => String(b.createdAt || 'z').localeCompare(String(a.createdAt || 'z')));
 
   // ---------------------------------------------------------------- Changing one item
-  const noteQty = (t, v) => v === C.TBD && typeof t.qty === 'number' ? 'A confirmed count goes back to TBD only with a reason.' : '';
+  const noteQty = (t, v) => v === C.TBD && C.entered(t) ? 'A confirmed count goes back to TBD only with a reason.' : '';
   const toBuy = t => t.buyOrRent === 'Rent' ? tag('warn', 'Evaluate rent') : esc(t.buyOrRent || '');
   /** A typed specification counts as complete, unless it still says that something must be done. */
   const withSpec = (t, v) => Object.assign({ spec: v }, v && !/\[ACTION:/.test(v) && t.specStatus !== 'Complete' ? { specStatus: 'Complete' } : {});
@@ -109,7 +111,7 @@
       groups: [['Item', ['category', 'itemId', 'name', 'spec', 'uom', 'qty', 'needQty', 'bin', 'minPar']], ['More', ['buyOrRent', 'hsn', 'unitPrice', 'certRequired', 'certNo', 'certDueDate', 'notes']]] });
     const c = $('w-category'), set = () => { $('w-certRequired').value = NEEDS_CERT.includes(c.value) ? 'YES' : ''; }; c.addEventListener('change', set); set();
   }
-  const stop = t => W.cancel('Tools', t, 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
+  const stop = t => W.cancel('Tools', t, (typeof t.qty === 'number' && t.qty > 0 ? 'The stock of ' + num(t.qty) + ' ' + t.uom + ' goes off the list with it. ' : '') + 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
   const printLabels = list => { if (!list.length) { U.toast('No item is chosen.'); return; } P.show(P.toolLabels(list)); };
 
   // ---------------------------------------------------------------- Dashboard
@@ -121,17 +123,17 @@
       $('h-csv').onclick = () => T.stockCsv(now().tools); if ($('h-data')) $('h-data').onclick = () => S.run('data');
     },
     draw: () => {
-      const all = active(), counted = all.filter(t => T.checkState(t) === 'ok'), tbd = all.filter(t => t.qty === C.TBD).length, uncounted = all.length - counted.length, units = Math.round(counted.reduce((n, t) => n + total(t), 0) * 1000) / 1000, open = now().loans.filter(l => C.held(l)), issued = Math.round(open.reduce((n, l) => n + C.held(l), 0) * 1000) / 1000, places = new Set(open.map(l => l.site || 'No site')).size;
+      const all = active(), counted = all.filter(t => T.checkState(t) === 'ok'), tbd = all.filter(t => t.qty === C.TBD).length, blank = all.filter(t => T.checkState(t) === 'list').length, units = Math.round(counted.reduce((n, t) => n + total(t), 0) * 1000) / 1000, open = now().loans.filter(l => C.held(l)), issued = Math.round(open.reduce((n, l) => n + C.held(l), 0) * 1000) / 1000, places = new Set(open.map(l => l.site || 'No site')).size;
       const certs = all.filter(t => t.certRequired), bad = certs.filter(t => C.certState(t) === 'expired').length, soon = certs.filter(t => C.certState(t) === 'soon').length, need = all.filter(t => t.specStatus === 'ACTION: Spec Needed').length, low = all.filter(C.lowStock).length, late = overdue().length;
       $('h-empty').innerHTML = all.length > 5 || !isStore() || !R.status().lastSync ? '' : '<div class="bp-note"><b>The catalogue is still empty.</b> Load the private catalogue file once. ' + (whole() ? '<button type="button" class="bp-link" data-go="data">Import the catalogue</button>' : 'This needs the Full access mode.') + '</div>';
-      $('h-tiles').innerHTML = S.tiles([['Items', num(all.length), CATS.filter(c => all.some(t => t.category === c)).length + ' categories', 'items'], ['Units in the stock', num(units), uncounted ? S.plural(uncounted, 'item') + ' not counted, left out' : 'Every item is counted', uncounted ? 'verify:left' : 'items'], ['Count not confirmed', num(tbd), 'Shown as TBD, never as 0', 'items:tbd'], ['Units issued', num(issued), places ? 'at ' + places + ' site' + (places === 1 ? '' : 's') : 'Nothing is out', 'sites'],
+      $('h-tiles').innerHTML = S.tiles([['Items', num(all.length), CATS.filter(c => all.some(t => t.category === c)).length + ' categories', 'items'], ['Units in the stock', num(units), blank ? S.plural(blank, 'item') + ' without an entered stock' : tbd ? 'TBD items are left out' : 'Every item has its stock', blank ? 'have:list' : 'items'], ['Count not confirmed', num(tbd), 'Shown as TBD, never as 0', 'items:tbd'], ['Units issued', num(issued), places ? 'at ' + places + ' site' + (places === 1 ? '' : 's') : 'Nothing is out', 'sites'],
         ['Specification needed', num(need), 'of ' + num(all.length) + ' items', 'items:spec'], ['Items with a certificate', num(certs.length), certs.filter(t => C.certState(t) === 'missing').length + ' without a date', 'certs'], ['Expired certificates', num(bad), soon + ' more due in 30 days', 'certs:expired'], ['At or below the reorder level', num(low), 'See the reorder list', 'reorder']]);
       const gate = T.waiting().length, back = now().passes.filter(p => p.status === 'Returned').length, rent = all.filter(t => t.buyOrRent === 'Rent').length, gaps = live('HSE_Gaps').filter(g => g.status === 'Open').length, todo = [];
       const n = S.plural;
       if (late) todo.push(['bad', 'Late', n(late, 'overdue loan'), 'Send a reminder, or take the tool back.', 'loans:late', 'Look']); if (bad + soon) todo.push([bad ? 'bad' : 'warn', bad ? 'Expired' : 'Due soon', n(bad + soon, 'certificate') + ' expired or due', 'An item with an expired certificate cannot be issued.', 'certs:due', 'Renew']);
       if (gate) todo.push(['warn', 'To do', n(gate, 'Gate entry', 'Gate entries') + ' to accept', 'The stock changes only when you accept.', 'gate', 'Accept']); if (back) todo.push(['warn', 'To do', n(back, 'tool pass', 'tool passes') + ' to accept back', 'The tool is back at the Gate.', 'passes', 'Accept']); if (tbd) todo.push(['tbd', 'TBD', n(tbd, 'quantity', 'quantities') + ' to confirm', 'Count the item and enter the number.', 'items:tbd', 'Count']);
       const miss = all.filter(t => t.itemId), buy = miss.filter(t => T.kind(t) === 'buy').length, list = miss.filter(t => T.kind(t) === 'list').length;
-      if (list) todo.push(['warn', 'To do', n(list, 'item') + ' not counted yet', 'The number comes from the list. Count the shelf.', 'verify:left', 'Count']); if (buy) todo.push(['warn', 'To buy', n(buy, 'item') + ' to buy', 'Needed, not owned and not asked for yet.', 'tobuy', 'Look']);
+      if (list) todo.push(['warn', 'To do', n(list, 'item') + ' without an entered stock', 'Every item starts with 0. Enter what lies on the shelf.', 'have:list', 'Enter']); if (buy) todo.push(['warn', 'To buy', n(buy, 'item') + ' to buy', 'Needed, not owned and not asked for yet.', 'tobuy', 'Look']);
       if (rent) todo.push(['warn', 'Decide', rent + ' to rent or buy', 'Compare the hire with the price.', 'rentals', 'Look']); if (gaps) todo.push(['warn', 'Decide', n(gaps, 'safety addition') + ' to decide', 'Items that the safety list asks for', 'safety', 'Look']); if (R.clashCount) todo.push(['warn', 'Decide', R.clashCount + ' changed in two places', 'Both versions are kept until you choose.', '!links', 'Choose']);
       $('h-do').innerHTML = S.waiting(todo);
       $('h-tools').innerHTML = card('Tool reports in figures', T.quick(), '<button type="button" class="bp-link" data-go="reports">All tool reports</button>', 'reports');
@@ -148,7 +150,7 @@
   const blank = () => ({ q: '', cat: '', flag: '', state: '' }), picked = new Set(); let f = blank(), look = 'cards';
   const store = { get: k => { try { return JSON.parse(localStorage.getItem('store:' + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('store:' + k, JSON.stringify(v)); } catch (e) { /* the browser keeps nothing: the choice lasts for this visit */ } } };
   function passes(t, x, photo) {
-    const flag = { '': () => t.status === 'Active', tbd: () => t.qty === C.TBD, low: () => C.lowStock(t), none: () => t.qty === 0, out: () => away(t) > 0, buy: () => t.buyOrRent === 'Buy', rent: () => t.buyOrRent === 'Rent', cert: () => t.certRequired, due: () => ['expired', 'soon'].includes(C.certState(t)), spec: () => t.specStatus === 'ACTION: Spec Needed', photo: () => !photo[t.itemId] && !F.of(t.name), typical: () => !photo[t.itemId] && !!F.of(t.name), off: () => t.status !== 'Active' };
+    const flag = { '': () => t.status === 'Active', tbd: () => t.qty === C.TBD, low: () => C.lowStock(t), none: () => t.qty === 0 && C.entered(t), out: () => away(t) > 0, buy: () => t.buyOrRent === 'Buy', rent: () => t.buyOrRent === 'Rent', cert: () => t.certRequired, due: () => ['expired', 'soon'].includes(C.certState(t)), spec: () => t.specStatus === 'ACTION: Spec Needed', photo: () => !photo[t.itemId] && !F.of(t.name), typical: () => !photo[t.itemId] && !!F.of(t.name), off: () => t.status !== 'Active' };
     return (x.flag === 'off' || t.status === 'Active') && (flag[x.flag] || flag[''])() && (!x.cat || t.category === x.cat) && (!x.state || (x.state === 'none' ? !t.specStatus : t.specStatus === x.state)) && (!x.q || W.matches(x.q, t.itemId, t.name, t.spec, t.bin, t.hsn, t.certNo, t.notes, t.category));
   }
   const shown = (x, skip) => { const ph = now().photo, y = Object.assign({}, x || f, skip); return now().tools.filter(t => passes(t, y, ph)); };
@@ -198,7 +200,7 @@
       const t = item(one), box = $('it'); if (!t) { box.innerHTML = '<div class="bp-note warn">' + esc(one || 'This item') + ' is not in the Store list on this device.</div>'; return; }
       if (box.querySelector('.bp-editing')) return;
       const q = now().quote[t.itemId], low = K.lowest(q, t), loans = now().loans.filter(l => l.itemId === t.itemId), out = now().passes.filter(p => p.itemId === t.itemId && p.status !== 'Accepted'), papers = files(t.itemId).filter(d => d.category !== 'Item photo');
-      const facts = [['Category', t.category], ['Specification', t.spec || 'Not known'], ['Quantity', t.qty === C.TBD ? 'TBD: the count is not confirmed' : num(t.qty) + ' ' + t.uom + ' in store' + (away(t) ? ', ' + num(away(t)) + ' out, ' + num(total(t)) + ' in all' : '')], ['Count confirmed by', t.qtyConfirmedBy ? t.qtyConfirmedBy + ', ' + when(t.qtyConfirmedAt) : t.qty === C.TBD ? '' : 'Nobody yet. The number comes from the list'], ['Needed', t.needQty === '' || t.needQty === undefined ? '' : plain(t.needQty) + (t.needQty === C.TBD ? '' : ' ' + t.uom)], ['To buy', T.need(t).buy ? num(T.need(t).buy) + ' ' + t.uom + ' (' + T.need(t).reason.toLowerCase() + ')' : T.need(t).asked ? 'Asked for: ' + num(T.need(t).asked) : ''], ['Bin', t.bin], ['Reorder level', t.minPar === '' ? '' : t.minPar], ['HSN', t.hsn], ['Unit price', t.unitPrice === '' ? '' : '\u20b9 ' + num(t.unitPrice)], ['Lowest quote', low && low.vendor >= 0 ? '\u20b9 ' + num(low.rate) + (q.vendorRates[low.vendor].name ? ', ' + q.vendorRates[low.vendor].name : '') : ''], ['Buy or rent', t.buyOrRent === 'Rent' ? 'Evaluate rent' : t.buyOrRent], ['Certificate', t.certRequired ? [t.certNo, t.agency].filter(Boolean).join(', ') || 'Needed, no number yet' : 'Not needed'], ['Notes', t.notes]].filter(x => x[1] !== '' && x[1] !== undefined);
+      const facts = [['Category', t.category], ['Specification', t.spec || 'Not known'], ['Quantity', t.qty === C.TBD ? 'TBD: the count is not confirmed' : num(t.qty) + ' ' + t.uom + ' in store' + (away(t) ? ', ' + num(away(t)) + ' out, ' + num(total(t)) + ' in all' : '')], ['Count confirmed by', t.qtyConfirmedBy ? t.qtyConfirmedBy + ', ' + when(t.qtyConfirmedAt) : t.qty === C.TBD ? '' : 'Nobody yet. Every item starts with 0'], ['Needed', t.needQty === '' || t.needQty === undefined ? '' : plain(t.needQty) + (t.needQty === C.TBD ? '' : ' ' + t.uom)], ['To buy', T.need(t).buy ? num(T.need(t).buy) + ' ' + t.uom + ' (' + T.need(t).reason.toLowerCase() + ')' : T.need(t).asked ? 'Asked for: ' + num(T.need(t).asked) : ''], ['Bin', t.bin], ['Reorder level', t.minPar === '' ? '' : t.minPar], ['HSN', t.hsn], ['Unit price', t.unitPrice === '' ? '' : S.rupees(t.unitPrice)], ['Lowest quote', low && low.vendor >= 0 ? S.rupees(low.rate) + (q.vendorRates[low.vendor].name ? ', ' + q.vendorRates[low.vendor].name : '') : ''], ['Buy or rent', t.buyOrRent === 'Rent' ? 'Evaluate rent' : t.buyOrRent], ['Certificate', t.certRequired ? [t.certNo, t.agency].filter(Boolean).join(', ') || 'Needed, no number yet' : 'Not needed'], ['Notes', t.notes]].filter(x => x[1] !== '' && x[1] !== undefined);
       const lock = C.lockedWhy(t);
       box.innerHTML = card(t.name, (lock ? '<div class="bp-note ' + (C.certState(t) === 'expired' ? 'bad' : 'warn') + '">' + esc(lock) + '</div>' : '') + '<div class="st-one">' + face(t) + '<div><p><span class="bp-num">' + esc(t.itemId) + '</span> ' + spec(t) + ' ' + cert(t) + (C.lowStock(t) ? ' ' + tag('warn', 'Reorder') : '') + (t.status !== 'Active' ? ' ' + tag('warn', t.status) : '') + '</p><dl class="ad-dl">' + facts.map(x => '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>').join('') + '</dl></div></div><div class="bp-row hr-gap">' + (keeps() ? button('it-issue', 'Issue', '') + button('it-pass', 'Tool pass') : '') + (may('Tools') ? button('it-edit', 'Edit') : '') + button('it-qr', 'QR label') + (keeps() ? button('it-photo', 'Add a picture') + button('it-cert', 'Add a certificate') : '') + '<a class="bp-btn soft" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=isch&amp;q=' + encodeURIComponent(t.searchWords || t.name) + '">Find a picture on Google</a>' + (t.certLink ? '<a class="bp-btn soft" target="_blank" rel="noopener noreferrer" href="' + esc(t.certLink) + '">Open the certificate link</a>' : '') + button('it-hist', 'History') + (whole() ? button('it-stop', 'Cancel the item') : '') + '</div>') +
         '<div class="ad-two">' + card('Who has it', '<div id="it-out"></div>') + card('Certificates and papers', '<div id="it-files"></div>') + '</div>' + card('Earlier issues', '<div id="it-old"></div>');

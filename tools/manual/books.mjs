@@ -1,4 +1,4 @@
-/* Makes the two manual PDFs and the three quick-cards in help/. Run it after shots.mjs, or after a change of a help text.
+/* Makes the two manual PDFs and the four quick-cards in help/. Run it after shots.mjs, or after a change of a help text.
  * Use: node tools/manual/books.mjs
  * tools/manual/made.json keeps a mark of what each PDF was made from. A test compares it, so that an old PDF is never published with a new help. */
 import { createHash } from 'node:crypto';
@@ -50,6 +50,6 @@ async function main() {
   await Promise.all([...Object.keys(BOOKS).map(book), ...Object.keys(CARDS).map(async s => { const c = await paper(cardHtml(s), CARDS[s].file); const over = await c.p.evaluate(() => Array.from(document.querySelectorAll('.card')).filter(x => x.scrollHeight > x.clientHeight + 1).length); if (over) throw new Error(CARDS[s].file + ': the text is longer than the card'); await c.p.close(); })]);
   await browser.close();
   writeFileSync(join(HOME, 'tools', 'manual', 'made.json'), JSON.stringify(sources(), null, 1) + '\n');
-  console.log('5 PDFs in ' + Math.round((Date.now() - start) / 1000) + ' s');
+  console.log('6 PDFs in ' + Math.round((Date.now() - start) / 1000) + ' s');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -6,7 +6,7 @@
   const esc = B.paper.esc, when = B.paper.when;
   const doc = document, $ = id => doc.getElementById(id);
   /* Page of each seat. */
-  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html' };
+  const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' };
   const ICON = {
     qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
@@ -74,10 +74,11 @@
     form.onsubmit = async ev => {
       ev.preventDefault();
       const empty = Array.from(form.elements).find(i => i.required && !i.value.trim());
-      if (empty) { msg.className = 'bp-msg'; msg.textContent = (form.querySelector('label[for="' + empty.id + '"]') || {}).textContent + ' is needed.'; empty.focus(); return; }
+      if (empty) { msg.className = 'bp-msg'; msg.textContent = String((form.querySelector('label[for="' + empty.id + '"]') || {}).textContent || 'This').replace(/\s*\*\s*$/, '').replace(/\?$/, '') + ' is needed.'; empty.focus(); return; }
       const b = form.querySelector('[type=submit]');
       b.disabled = true; msg.className = 'bp-msg calm'; msg.textContent = 'Checking\u2026';
       try { await fn(); } catch (e) {
+        if (!msg.isConnected) { const f = form.id && $(form.id); msg = (f && f.querySelector('.bp-msg')) || msg; if (!msg.isConnected) toast(e.message); }      // the window was drawn again while the answer was on its way
         msg.className = 'bp-msg'; msg.textContent = e.message;
         form.querySelectorAll('.bp-pin').forEach(i => { i.value = ''; });
         if (!e.code) root.console.error(e);
@@ -147,7 +148,7 @@
     const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}');
     const again = 'Do not use 123456, repeated digits or a birthday.';
     const V = {
-      signIn: ['Sign in', ({ hr: 'HR Portal, ', gate: 'Main Gate Portal, ', store: 'Store Portal, ' }[page.portal] || '') + 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
+      signIn: ['Sign in', ({ hr: 'HR Portal, ', gate: 'Main Gate Portal, ', store: 'Store Portal, ', purchase: 'Purchase Portal, ' }[page.portal] || '') + 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
       change: ['Choose your own PIN', 'The first PIN came from Admin. Replace it before you continue.', field('in-old', 'Present PIN', { pin: true }) + field('in-pin', 'New PIN', { pin: true, hint: again }) + field('in-pin2', 'New PIN again', { pin: true }), 'Save new PIN'],
       first: ['First-run setup', 'This is done once. The setup code is in the Execution log of the Google script.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
       closed: ['This portal is not open yet', cfg.environment === 'LIVE' ? 'The live system starts after all tests are signed.' : 'The test site is ready, but the address of its Google script has not been added yet.', '', '']
@@ -296,7 +297,7 @@
     let list;
     try { list = (await X.call('clashes')).clashes; } catch (e) { return; }
     if (!el.isConnected || !list.length) return;
-    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? JSON.stringify(v) : B.work ? B.work.readable(v) : String(v);
     el.innerHTML = '<h3 style="margin-top:18px">Changed in two places (' + list.length + ')</h3><ul class="bp-list">' + list.map(c => '<li><b>' + esc(c.key) + '</b>, by ' + esc(c.operator) + ' (' + esc(D.LABEL[c.seat]) + ') at ' + esc(when(c.madeAt)) +
       '<table style="width:100%;margin:8px 0;border-collapse:collapse"><tr style="text-align:left"><th>Field</th><th>Now</th><th>Other version</th></tr>' + Object.keys(c.other).map(k => '<tr><td>' + esc(k === 'cancel' ? 'Cancel this record' : (D.field(c.table, k) || {}).heading) + '</td><td>' + esc(show((c.now || {})[k])) + '</td><td>' + esc(show(c.other[k])) + '</td></tr>').join('') + '</table>' +
       '<div class="bp-row"><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="now">Keep the present one</button><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="other">Use the other version</button></div></li>').join('') + '</ul>';
@@ -318,7 +319,7 @@
     });
   }
   function modeWindow() {
-    const me = X.me(), all = D.MODES[me.seat];
+    const me = X.me(), all = D.MODES[me.seat].filter(m => m !== 'Procurement' || !B.records.purchaseOpen);   // buying is done in the Purchase Portal then
     openWindow('Working mode', '<form>' + field('m-mode', 'Mode', { options: all, value: me.mode }) + (me.mode !== all[0] ? field('m-pin', 'PIN of this seat', { pin: true, hint: 'Leaving ' + me.mode + ' mode needs the PIN.' }) : '') + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Set mode</button></form>', box => {
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { await X.changeMode(val('m-mode'), $('m-pin') ? val('m-pin') : ''); closeWindow(true); toast('Working mode: ' + X.me().mode + '.'); });
     });
@@ -342,8 +343,8 @@
   /** What this device knows about the code. A department sees only the fields that are shared with it. */
   function answer(raw) {
     const c = B.qr.read(raw), tag = (k, t) => '<span class="bp-tag ' + k + '">' + esc(t) + '</span>';
-    const kind = { worker: 'Worker', tool: 'Tool', material: 'Gate material', challan: 'Challan', pass: 'Tool pass' }[c.type];
-    if (!kind) return '<div class="bp-note warn">This is not a BALSONS worker, tool, material, challan or pass code.</div>';
+    const kind = { worker: 'Worker', tool: 'Tool', material: 'Gate material', challan: 'Challan', pass: 'Tool pass', order: 'Purchase order' }[c.type];
+    if (!kind) return '<div class="bp-note warn">This is not a BALSONS worker, tool, material, challan, pass or order code.</div>';
     let body;
     if (c.type === 'worker') {
       const w = R.find('Employees', 'empId', c.id);
@@ -360,6 +361,9 @@
     } else if (c.type === 'pass' && /^VIS-/.test(c.id)) {
       const v = R.find('Visitors', 'passNo', c.id);
       body = v ? '<b>' + esc(v.name) + '</b>, to see ' + esc(v.host) + '<br>' + tag(v.status === 'Inside' ? 'ok' : 'warn', v.status) : tag('warn', 'Not on this device');
+    } else if (c.type === 'order') {
+      const o = R.find('Purchase_Orders', 'orderId', c.id);
+      body = o ? '<b>' + esc((R.find('Vendors', 'vendorId', o.vendorId) || {}).name || o.vendorId) + '</b>' + (o.requiredBy ? ', due on ' + B.docs.dmy(o.requiredBy) : '') + '<br>' + tag(o.status === 'Received' ? 'ok' : 'run', o.status) : tag('warn', 'Not on this device');
     } else {
       const r = c.type === 'challan' ? R.find('Challans', 'ref', c.id) : R.find('Tool_Passes', 'passId', c.id);
       body = r ? (r.issuedTo ? '<b>' + esc((R.find('Tools', 'itemId', r.itemId) || {}).name || r.itemId) + '</b>, ' + esc(r.qty) + '<br>For ' + esc(r.issuedTo) + '<br>' : '') + tag(/^(Returned|Closed|Accepted)$/.test(r.status) ? 'ok' : 'warn', r.status) + toCome(r) : tag('warn', 'Not on this device');
@@ -395,6 +399,7 @@
       return c.toDataURL('image/jpeg', 0.82);
     }
     if (file.type !== 'application/pdf') throw X.fail('BAD_INPUT', 'Choose a JPG, PNG or PDF file.');
+    if (await file.slice(0, 4).text() !== '%PDF') throw X.fail('BAD_INPUT', 'This file is called a PDF but is none. Choose a JPG, PNG or PDF file.');
     if (file.size > 10 * 1024 * 1024) throw X.fail('BAD_INPUT', 'The PDF is larger than 10 MB.');
     return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(X.fail('BAD_INPUT', 'The file could not be read.')); r.readAsDataURL(file); });
   }
@@ -402,17 +407,19 @@
   /** One sentence that tells the truth about where the entry is now. */
   const number = r => r.key && !/\|/.test(r.key) ? ': ' + r.key : '';                 // a day or a month in the muster has a key of its parts, and that is no number for a person
   const outcome = (r, what) => r.state === 'saved' ? what + ' was saved' + number(r) + '.' : r.state === 'clash' ? what + ' was changed in two places. Open Links to choose.' : r.state === 'refused' ? what + ' was not accepted: ' + r.error : r.sending ? what + ' is safe on this device and is being sent' + number(r) + '.' : what + ' is waiting to send. It is safe on this device.';
+  /** Saves a file from a form. A refused one leaves the waiting list, and the form stays open with the reason. */
+  async function keepFile(file, info, code) { const r = await R.upload(file, info, code); if (r.state === 'refused') { await R.remove(r.code, true); throw X.fail('BAD_INPUT', r.error); } return r; }
   function cameraWindow(start) {
     const seat = X.me().seat, own = (start && start.department) || seat, folders = d => Object.entries(D.VAULTS[d].folders).map(e => [e[0], e[1].slice(3).replace(/_/g, ' ')]);
     openWindow('Save a photo or PDF', '<form><div class="bp-field"><label for="u-file">Photo or PDF</label><input type="file" id="u-file" accept="image/*,application/pdf"' + (seat === 'admin' ? '' : ' required') + '></div>' + (seat === 'admin' ? field('u-link', 'Or the link of a file in Google Drive', { required: false, max: 300, plain: true, hint: 'For a file that is already in Drive and is not shared by link.' }) : '') +
-      (seat === 'admin' ? field('u-dep', 'Vault', { options: D.DEPARTMENTS.map(d => [d, D.LABEL[d]]), value: own }) : '') + field('u-folder', 'Folder', { options: folders(own) }) +
+      (seat === 'admin' ? field('u-dep', 'Vault', { options: D.SEATS.map(d => [d, D.LABEL[d]]), value: own }) : '') + field('u-folder', 'Folder', { options: folders(own) }) +
       '<div class="bp-two">' + field('u-title', 'Title') + field('u-ref', 'Reference', { required: false, hint: 'For example a challan or worker number' }) + field('u-cat', 'Category', { options: CATEGORIES, value: 'Other' }) + field('u-exp', 'Valid until', { type: 'date', required: false }) + '</div>' + field('u-note', 'Note', { required: false, max: 300 }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save to vault</button></form>', box => {
       if ($('u-dep')) $('u-dep').onchange = () => { $('u-folder').innerHTML = folders(val('u-dep')).map(f => '<option value="' + f[0] + '">' + esc(f[1]) + '</option>').join(''); };
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
         const info = { department: $('u-dep') ? val('u-dep') : seat, folder: val('u-folder'), title: val('u-title'), reference: val('u-ref'), category: val('u-cat'), expiry: val('u-exp'), note: val('u-note') }, file = $('u-file').files[0], link = $('u-link') ? val('u-link') : '';
         if (!file && !link) throw X.fail('BAD_INPUT', 'Choose a file or paste its Drive link.');
         if (file && link) throw X.fail('BAD_INPUT', 'Choose a file or paste a link, not both.');
-        const r = await R.upload(file ? await shrink(file) : '', link ? Object.assign(info, { link: link }) : info);
+        const r = await keepFile(file ? await shrink(file) : '', link ? Object.assign(info, { link: link }) : info);
         closeWindow(true); toast(outcome(r, 'The file'));
       });
     });
@@ -447,7 +454,7 @@
       $('s-down').onclick = async () => { try { p.need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
         p.need();
-        const r = await R.upload(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
+        const r = await keepFile(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
         closeWindow(true); toast(outcome(r, 'The signature'));
       });
     });
@@ -526,5 +533,5 @@
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 
-  Object.assign(B, { start: start, ui: { $: $, syncNow: syncNow, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, install: install, reconnect: reconnect } });
+  Object.assign(B, { start: start, ui: { $: $, syncNow: syncNow, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, keepFile: keepFile, install: install, reconnect: reconnect } });
 })(self);

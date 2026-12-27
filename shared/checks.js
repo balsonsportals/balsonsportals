@@ -3,7 +3,7 @@
   'use strict';
   const D = root.BALSONS_DICTIONARY || require('./dictionary.js');
   const TBD = 'TBD';
-  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML'];
+  const DECIMAL_UNITS = ['KG', 'TON', 'MTR', 'L', 'LTR', 'ML', 'CUM', 'CFT', 'SQM', 'RFT', 'HOUR', 'DAY'];
 
   function todayIndia() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
   /** April to March, for example 26-27. day: YYYY-MM-DD, or empty for today. */
@@ -47,14 +47,18 @@
     mobile: [function (s) { return /^[6-9]\d{9}$/.test(s); }, 'must be 10 digits starting with 6, 7, 8 or 9'],
     month: [function (s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s); }, 'must be a month such as 2027-01'],
     notFuture: [function (s) { return s <= todayIndia(); }, 'cannot be in the future'],
+    birth: [function (s) { const old = new Date(Date.parse(todayIndia()) - 14 * 365.25 * 86400000).toISOString().slice(0, 10); return s >= '1930-01-01' && s <= old; }, 'must be at least 14 years ago. Check the year'],
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
+    email: [function (s) { return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(s); }, 'must be an e-mail address'],
+    udyam: [function (s) { return /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(s); }, 'looks like UDYAM-OD-01-0000001'],
+    days: [function (n) { return n >= 0 && n <= 365 && n % 1 === 0; }, 'must be 0 to 365 whole days'],
     webLink: [function (s) { return /^https:\/\/[^\s"'<>]+$/.test(s); }, 'must be a link that starts with https://'],
     last4: [function (s) { return /^[A-Za-z0-9]{1,4}$/.test(s); }, 'takes the last 4 characters only. The full number is not kept'],
     vehicle: [function () { return true; }, '']              // an unusual number is allowed after a warning, see vehicleWarning
   };
-  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle'];
+  const UPPER = ['pan', 'gstin', 'ifsc', 'vehicle', 'udyam'];
   const NO_SPACES = ['aadhaar', 'pan', 'gstin', 'ifsc', 'account', 'uan', 'esic', 'mobile', 'vehicle'];
 
   function vehicleWarning(value) {
@@ -77,7 +81,7 @@
       const n = Number(value);
       return isFinite(n) ? n : String(value);                // text here fails the check below
     }
-    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    let s = String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().replace(/^'+(?=[=+\-@'])/, '');      // Google Sheets takes a leading apostrophe for a sign of its own
     if (NO_SPACES.indexOf(col.check) !== -1) s = s.replace(/[\s-]/g, '');
     if (UPPER.indexOf(col.check) !== -1) s = s.toUpperCase();
     return s;
@@ -140,8 +144,10 @@
     const days = (Date.parse(tool.certDueDate) - Date.parse(todayIndia())) / 86400000;
     return days < 0 ? 'expired' : days <= 30 ? 'soon' : 'valid';
   }
-  /** At or below its reorder level. An item that was not counted is not low: nobody knows. */
-  function lowStock(tool) { return tool.status === 'Active' && typeof tool.qty === 'number' && typeof tool.minPar === 'number' && tool.qty <= tool.minPar; }
+  /** Has somebody entered the real stock? Every item starts with stock 0, and until somebody enters it that 0 says nothing. */
+  function entered(tool) { return typeof tool.qty === 'number' && !!tool.qtyConfirmedAt; }
+  /** At or below its reorder level. An item without an entered stock is not low: nobody knows. */
+  function lowStock(tool) { return tool.status === 'Active' && entered(tool) && typeof tool.minPar === 'number' && tool.qty <= tool.minPar; }
   /** Why this tool cannot leave the store at all, or '' when it can. */
   function lockedWhy(tool) {
     if (tool.status !== 'Active') return tool.itemId + ' is not in use.';
@@ -154,6 +160,7 @@
     if (locked) return locked;
     if (worker && worker.status !== 'Active') return worker.name + ' is ' + String(worker.status).toLowerCase() + ' in the HR list. Only an active worker can receive a tool.';
     if (!(qty > 0)) return 'Quantity must be more than 0.';
+    if (qty > tool.qty && !entered(tool)) return 'The stock of ' + tool.itemId + ' is not entered yet. Enter it on Tools We Have first.';
     if (qty > tool.qty) return 'Only ' + tool.qty + ' ' + tool.uom + ' of ' + tool.itemId + ' in stock.';
     if (qty % 1 !== 0 && DECIMAL_UNITS.indexOf(tool.uom) === -1) return 'Quantity can have decimals only for ' + DECIMAL_UNITS.join(', ') + '.';
     return '';
@@ -164,6 +171,10 @@
   function pending(line) { return Math.round(((line.qty || 0) - (line.receivedBack || 0)) * 1000) / 1000; }
 
   /** One piece is written EA, NOS or PCS. */
+  /** An order for work: nothing comes in at the Gate for it, and Store confirms that it is done. */
+  function isWork(order) { return order.kind === 'Repair or testing' || order.kind === 'Service'; }
+  /** The code of goods or a service that is not in the Store list. */
+  function isOther(itemId) { return /^BUY-/.test(String(itemId || '')); }
   function sameUnit(a, b) { const one = ['EA', 'NOS', 'PCS']; return a === b || (one.indexOf(a) !== -1 && one.indexOf(b) !== -1); }
 
   /** What is wrong with a contractor today: ended, on hold, or a licence, insurance or work order that has run out. orders: all its work orders. */
@@ -175,10 +186,16 @@
     if (orders.length && !open.some(function (o) { return !o.end || o.end >= today; })) out.push('No work order of ' + con.agency + ' is valid today.');
     return out;
   }
+  /** The last day on which the police, medical and safety papers of one worker are all good, or '' when none of them runs out. A rejected paper counts as run out. The Gate gets this day only, and not which paper it is. */
+  const REJECTED_DAY = '2000-01-01';
+  function papersUntil(papers) {
+    return papers.filter(function (c) { return c.type !== 'Trade' && (c.status === 'Rejected' || (c.expiry && c.status !== 'Cancelled')); }).map(function (c) { return c.status === 'Rejected' ? REJECTED_DAY : c.expiry; }).sort()[0] || '';
+  }
   /** Why the guard should stop this worker, as a list of sentences. con: the contractor or null. inside: how many of its workers are inside now. */
   function entryWarnings(worker, con, orders, inside) {
     const out = [];
-    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + String(worker.status).toLowerCase() + ' by HR.');
+    if (worker.status !== 'Active') out.push(worker.name + ' is marked as ' + (worker.status === 'Hold' ? 'on hold' : String(worker.status).toLowerCase()) + ' by HR.');
+    if (worker.papersUntil && worker.papersUntil < todayIndia()) out.push('A paper of ' + worker.name + ' is not valid. Ask HR.');
     if (!worker.contractorId) return out;
     if (!con) return out.concat('The contractor of this worker is not in the list.');
     contractorWarnings(con, orders).forEach(function (x) { out.push(x); });
@@ -201,7 +218,7 @@
     const got = {}, rows = function (t) { return got[t] || (got[t] = read(t)); };
     const today = Date.parse(todayIndia()), out = [], gone = ['Exited', 'Ended', 'Cancelled'];
     const index = function (table, key) { const m = {}; rows(table).forEach(function (r) { if (r[key]) m[r[key]] = r; m['@' + r.recordId] = r; }); return m; };
-    const workers = index('Employees', 'empId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
+    const workers = index('Employees', 'empId'), vendors = index('Vendors', 'vendorId'), contractors = index('Contractors', 'contractorId'), tools = index('Tools', 'itemId'), certificate = {}, newest = {};
     const same = function (d) { return [d.department, d.reference, d.category, d.title].join('|'); };
     rows('Compliance').forEach(function (c) { const k = c.empId + '|' + c.type; if (c.expiry && (c.status === 'Pending' || c.status === 'Verified') && !(certificate[k] > c.expiry)) certificate[k] = c.expiry; });
     rows('Vault_Documents').forEach(function (d) { if (d.status === 'Active' && d.expiry && !(newest[same(d)] > d.expiry)) newest[same(d)] = d.expiry; });
@@ -224,7 +241,7 @@
         if (!r[x.date] || x.open.indexOf(r.status) === -1 || (counts[x.table] && !counts[x.table](r))) return;
         const days = Math.round((Date.parse(r[x.date]) - today) / 86400000);
         if (days > 30) return;
-        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, r[l]]; }), date: r[x.date], days: days,
+        out.push({ table: x.table, field: x.date, rec: r, id: r[D.TABLES[x.table].key] || '', label: x.label.map(function (l) { return [l, l === 'vendorId' && vendors[r[l]] ? vendors[r[l]].name : r[l]]; }), date: r[x.date], days: days,
           kind: x.table === 'Compliance' ? r.type + ' of a worker' : x.table === 'Tools' && r.category === MEASURING ? 'Calibration' : x.kind });
       });
     });
@@ -242,7 +259,19 @@
     return '';
   }
 
-  const C = { TBD: TBD, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
+  /** What stands at the Gate for each order line and Store has not decided about: { line number: quantity }. decided: { Gate reference: anything } */
+  function atGate(inward, decided) {
+    const m = {};
+    inward.forEach(function (g) { if (g.orderLineId && g.status !== 'Cancelled' && !decided[g.ref]) m[g.orderLineId] = Math.round(((m[g.orderLineId] || 0) + g.qty) * 1000) / 1000; });
+    return m;
+  }
+  /** What may still come on this order line. */
+  function stillOpen(line, waiting) { return Math.max(0, Math.round((line.qty - (line.accepted || 0) - (waiting || 0)) * 1000) / 1000); }
+
+  /** 1 worker, 2 workers. */
+  function many(n, one, more) { return n + ' ' + (n === 1 ? one : more || one + 's'); }
+
+  const C = { many: many, TBD: TBD, isWork: isWork, isOther: isOther, atGate: atGate, stillOpen: stillOpen, todayIndia: todayIndia, clean: clean, problem: problem, validate: validate, mask: mask, pinProblem: pinProblem, vehicleWarning: vehicleWarning, aadhaarOk: aadhaarOk, gstinOk: gstinOk, certState: certState, lowStock: lowStock, entered: entered, lockedWhy: lockedWhy, issueProblem: issueProblem, held: held, DECIMAL_UNITS: DECIMAL_UNITS, pending: pending, sameUnit: sameUnit, financialYear: financialYear, contractorWarnings: contractorWarnings, entryWarnings: entryWarnings, papersUntil: papersUntil, DATE_GROUPS: DATE_GROUPS, WATCHED_KINDS: WATCHED_KINDS, isWatched: isWatched, watchList: watchList };
   if (typeof module === 'object' && module.exports) module.exports = C;
   root.BALSONS_CHECKS = C;
 })(typeof globalThis === 'object' ? globalThis : this);

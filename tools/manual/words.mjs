@@ -17,13 +17,18 @@ export const WORDS = [
   ['Hold Exit', 'The worker still has tools of the Store. They must come back before the worker leaves.', 'कर्मचारी के पास अभी Store के औज़ार हैं। उसके जाने से पहले वे लौटने चाहिए।'],
   ['Submitted / Checked', 'The payroll month or the contractor bill waits for Admin.', 'वेतन का महीना या ठेकेदार का बिल Admin के पास रुका है।'],
   ['Retention', 'The part of a contractor bill that is kept back.', 'ठेकेदार के बिल का वह हिस्सा जो रोक कर रखा जाता है।'],
+  ['Purchase order', 'The paper with which we order from a vendor. Admin approves it before it goes out.', 'वह कागज़ जिससे हम विक्रेता को ऑर्डर देते हैं। भेजने से पहले Admin इसे स्वीकृत करता है।'],
+  ['Revision', 'A new paper for the same order, after a change. It replaces the earlier paper.', 'बदलाव के बाद उसी ऑर्डर का नया कागज़। यह पुराने कागज़ की जगह लेता है।'],
+  ['GRN', 'Goods receipt note: Store has counted the goods and accepted them into the stock.', 'सामान की प्राप्ति: Store ने सामान गिनकर स्टॉक में ले लिया है।'],
+  ['No match', 'The bill of a vendor asks for more than was ordered or accepted.', 'विक्रेता का बिल ऑर्डर या स्वीकार किए गए सामान से ज़्यादा माँगता है।'],
   ['Vault', 'The private folder of a department in Google Drive for photos and papers.', 'फ़ोटो और कागज़ों के लिए Google Drive में विभाग का निजी फ़ोल्डर।'],
   ['Dossier', 'Everything that is known about one worker, tool or challan in one window.', 'एक कर्मचारी, औज़ार या चालान की पूरी जानकारी एक ही विंडो में।']
 ];
 export const ABOUT = {
   common: ['For everybody. Read this chapter first.', 'सबके लिए। पहले यह अध्याय पढ़ें।'],
-  admin: ['For the owner and the site office. Admin sees all departments, approves payroll and bills, and manages the four seats.', 'मालिक और साइट ऑफ़िस के लिए। Admin सभी विभाग देखता है, वेतन और बिल स्वीकृत करता है और चारों सीटें सँभालता है।'],
+  admin: ['For the owner and the site office. Admin sees all departments, approves orders, payroll and bills, and manages the five seats.', 'मालिक और साइट ऑफ़िस के लिए। Admin सभी विभाग देखता है, ऑर्डर, वेतन और बिल स्वीकृत करता है और पाँचों सीटें सँभालता है।'],
   hr: ['For the HR desk: workers, papers, attendance, payroll and contractors.', 'HR डेस्क के लिए: कर्मचारी, कागज़, हाज़िरी, वेतन और ठेकेदार।'],
   gate: ['For the main gate: material, challans, workers, visitors and vehicles. The pictures show a phone.', 'मेन गेट के लिए: सामान, चालान, कर्मचारी, आगंतुक और वाहन। तस्वीरें फ़ोन की हैं।'],
-  store: ['For the store: stock, issue and return, certificates, stock count and buying.', 'स्टोर के लिए: स्टॉक, जारी करना और वापसी, प्रमाणपत्र, स्टॉक की गिनती और खरीद।']
+  store: ['For the store: stock, issue and return, certificates, stock count, and what must be bought.', 'स्टोर के लिए: स्टॉक, जारी करना और वापसी, प्रमाणपत्र, स्टॉक की गिनती, और क्या खरीदना है।'],
+  purchase: ['For the buyer: enquiries, quotes, orders, deliveries, bills of vendors and payments.', 'खरीद करने वाले के लिए: पूछताछ, रेट, ऑर्डर, डिलीवरी, विक्रेता के बिल और भुगतान।']
 };

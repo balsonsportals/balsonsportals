@@ -10,7 +10,7 @@
   const STATES = [['', 'All'], 'Inside', ['Left', 'Left the site']];
   const notes = l => l.length ? '<div class="gt-halt" role="alert"><p>' + U.icon('stop') + '<b>Stop <span lang="hi">रुकें</span></b></p><p>Check before you let in.</p><ul>' + l.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '';
 
-  // ---------------------------------------------------------------- One worker at the Gate. Name, ID, department and status are all that the Gate gets from HR.
+  // ---------------------------------------------------------------- One worker at the Gate. Name, ID, department, status and the day until which the papers are valid are all that the Gate gets from HR.
   const insideNow = id => G.now().moves.find(m => m.empId === id && m.status === 'Inside');
   function warnings(w) {
     const m = G.now(), con = w.contractorId ? m.con[w.contractorId] || null : null;
@@ -91,7 +91,7 @@
   const shownVisitors = () => order(G.now().visitors.filter(v => (!$('v-state').value || v.status === $('v-state').value) && G.within('v', dayOf(v)) && W.matches($('v-find').value, v.passNo, v.name, v.company, v.phone, v.host, v.vehicle)));
   /** A scanned visitor pass. */
   function visitorWindow(no) {
-    const v = G.now().visitors.find(x => x.passNo === no); if (!v) { U.toast(no + ' is not on this device.'); return; }
+    const v = G.now().visitors.find(x => x.passNo === no); if (!v) { U.toast(G.missing('Visitors', 'passNo', no)); return; }
     U.openWindow(v.name, '<p>' + G.ref('Visitors', v) + ' ' + (v.status === 'Inside' ? tag('run', 'Inside since ' + when(v.timeIn)) : tag('done', v.timeOut ? 'Left ' + when(v.timeOut) : 'Left')) + '</p><dl class="ad-dl">' + ['company', 'host', 'purpose', 'vehicle'].filter(n => v[n]).map(n => '<dt>' + esc(D.field('Visitors', n).heading) + '</dt><dd>' + esc(v[n]) + '</dd>').join('') + '</dl><div class="bp-row" style="margin-top:16px">' + (v.status === 'Inside' ? button('vw-out', 'Mark out', '') : '') + button('vw-pass', 'Print the pass') + '</div>', () => {
       S.act('vw-out', async () => { const t = await G.markOut('Visitors', v, v.name); if (t) U.closeWindow(true); return t; }); S.act('vw-pass', () => visitorPass(v)); if ($('vw-out')) $('vw-out').focus();
     });

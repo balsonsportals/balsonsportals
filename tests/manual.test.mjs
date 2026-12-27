@@ -1,4 +1,4 @@
-/* Phase 8: the help in the four portals, the offline manual, the PDFs and the quick-cards. */
+/* Phase 8: the help in the five portals, the offline manual, the PDFs and the quick-cards. */
 import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import { CARDS } from '../tools/manual/cards.mjs';
 import { BOOKS, sources } from '../tools/manual/books.mjs';
 import { outsideLinks, scanText } from '../tools/scan.mjs';
 
-const require = createRequire(import.meta.url), D = require('../shared/dictionary.js'), P = pictures(), SEATS = ['admin', 'hr', 'gate', 'store'], PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html' };
+const require = createRequire(import.meta.url), D = require('../shared/dictionary.js'), P = pictures(), SEATS = ['admin', 'hr', 'gate', 'store', 'purchase'], PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' };
 const HINDI = /[\u0900-\u097f]/, topics = CHAPTERS.flatMap(c => Object.entries(HELP[c].topics).map(([k, x]) => ({ c, k, x, name: c + ':' + k }))), help = f => join(HOME, 'help', f);
 
 test('R-MN-02 every topic and every question is complete in English and Hindi, with the same steps', () => {
@@ -43,7 +43,7 @@ test('R-MN-08 pictures, manual and PDFs describe the present version, and no PDF
   assert.equal(P.version, D.VERSION, 'run tools/manual/shots.mjs again'); assert.deepEqual(JSON.parse(readFileSync(join(HOME, 'tools', 'manual', 'made.json'), 'utf8')), sources(), 'run tools/manual/books.mjs again');
 });
 
-test('R-MN-04, R-MN-06 both PDFs and the three quick-cards are A4 files with fonts inside, and the contents are links', () => {
+test('R-MN-04, R-MN-06 both PDFs and the four quick-cards are A4 files with fonts inside, and the contents are links', () => {
   const pdf = f => readFileSync(help(f)).toString('latin1');
   for (const f of Object.values(BOOKS)) { const t = pdf(f); assert.match(t.slice(0, 8), /%PDF-1/); assert.ok((t.match(/\/Type \/Page\b/g) || []).length > 60, f); assert.ok((t.match(/\/Subtype \/Link/g) || []).length >= topics.length, f + ' has a link for each topic'); assert.match(t, /\/Outlines/); assert.ok(readFileSync(help(f)).length < 30e6, f); }
   for (const c of Object.values(CARDS)) { const t = pdf(c.file); assert.equal((t.match(/\/Type \/Page\b/g) || []).length, 2, c.file); assert.match(t, /\/MediaBox \[0 0 59[45]\.\d+ 84[12]/); }
@@ -61,14 +61,15 @@ describe('Help on the pages', { concurrency: 2 }, () => {
   const on = async (g, seat, options) => { const d = await W.device(browser, g, site.base + PAGE[seat], options), p = await d.page(); p.setDefaultTimeout(8000); await W.signIn(p, g, seat); await W.open(p); await W.settled(p); return { d, p, go: async v => { await p.evaluate(x => { location.hash = x; }, v); await p.waitForSelector('#v-' + v.split(':')[0]); }, end: async () => { assert.deepEqual(d.errors, []); await d.ctx.close(); } }; };
 
   test('NEW-37, NEW-38, NEW-39 Admin has the help too: steps, 15 questions or more, search, Hindi, and question marks that open their topic', async () => {
-    const a = await on(readyGoogle(), 'admin'), { p } = a; await a.go('help'); assert.equal(await p.locator('#hp details[data-s=admin]').count(), Object.keys(HELP.admin.topics).length); assert.ok(HELP.admin.faq.length >= 15);
-    let marks = 0; for (const v of Object.keys(HELP.admin.topics)) { await a.go(v); for (const t of new Set(await p.$$eval('[data-go^="help:"]', x => x.map(e => e.dataset.go)))) { marks++; await a.go(t); assert.equal(await p.locator(`details[data-t="${t.slice(5)}"][open]`).count(), 1, v + ' opens ' + t); } }
+    const a = await on(readyGoogle({ purchase: true }), 'admin'), { p } = a; await a.go('help'); assert.equal(await p.locator('#hp details[data-s=admin]').count(), Object.keys(HELP.admin.topics).length); assert.ok(HELP.admin.faq.length >= 15);
+    let marks = 0; for (const v of Object.keys(HELP.admin.topics).filter(v => v !== 'orders')) { // orders wait on the screen Approvals
+      await a.go(v); for (const t of new Set(await p.$$eval('[data-go^="help:"]', x => x.map(e => e.dataset.go)))) { marks++; await a.go(t); assert.equal(await p.locator(`details[data-t="${t.slice(5)}"][open]`).count(), 1, v + ' opens ' + t); } }
     assert.ok(marks >= 15, marks + ' question marks'); await a.go('rates'); await p.click('#v-rates [data-go="help:rates"]'); await p.waitForSelector('details[data-t=rates][open] img'); await a.end();
   });
 
   test('NEW-40, R-MN-08 the help leads to the manual, both PDFs and the quick-card of the seat, all of them are published, and it names its version', async () => {
     for (const seat of SEATS) {
-      const a = await on(readyGoogle(), seat), { p } = a; await a.go('help'); const links = await p.$$eval('#hp-books a', x => x.map(e => e.getAttribute('href'))); assert.equal(links[0], `help/${MANUAL}#en-${seat}`); assert.ok(links.includes('help/' + BOOKS.en) && links.includes('help/' + BOOKS.hi)); assert.deepEqual(links.filter(l => /Card/.test(l)), (seat === 'admin' ? Object.values(CARDS) : [CARDS[seat]]).map(c => 'help/' + c.file));
+      const a = await on(readyGoogle({ purchase: true }), seat), { p } = a; await a.go('help'); const links = await p.$$eval('#hp-books a', x => x.map(e => e.getAttribute('href'))); assert.equal(links[0], `help/${MANUAL}#en-${seat}`); assert.ok(links.includes('help/' + BOOKS.en) && links.includes('help/' + BOOKS.hi)); assert.deepEqual(links.filter(l => /Card/.test(l)), (seat === 'admin' ? Object.values(CARDS) : [CARDS[seat]]).map(c => 'help/' + c.file));
       for (const l of links) assert.ok(existsSync(join(site.dir, l.split('#')[0])), l); assert.ok((await p.innerText('#hp-books')).includes(D.VERSION)); await p.click('[data-lang=hi]'); assert.match(await p.locator('#hp-books a').first().getAttribute('href'), /#hi-/); await a.end();
     }
   });

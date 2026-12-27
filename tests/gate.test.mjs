@@ -25,13 +25,13 @@ const tool = (g, data) => saved(one(g, 'store', 'Tools', 'create', { category: '
 test('NEW-27, R-GT-02 worker check-in: known workers only, once at a time, with every warning kept and logged', () => {
   const g = readyGoogle(), into = (empId, more) => make(g, 'Worker_Movements', { empId, timeIn: now(), ...more });
   no(into('BHLS-OR-D-999'), /was not found/);
-  const a = saved(into(FITTER)); assert.match(a.key, /^MOV-\d{5}$/); assert.equal(byId(g, 'Worker_Movements', a).warning, ''); no(into(FITTER), /inside already/);
+  const a = saved(into(FITTER)); assert.match(a.key, /^MOV-\d{5}$/); assert.equal(byId(g, 'Worker_Movements', a).warning, 'A paper of Sample Fitter is not valid. Ask HR.', 'the medical paper of the sample worker has expired'); no(into(FITTER), /inside already/);
   saved(change(g, 'Worker_Movements', byId(g, 'Worker_Movements', a), { timeOut: now(), status: 'Left' })); saved(into(FITTER));
   const con = row(g, 'Employees', 'empId', RIGGER).contractorId, c = row(g, 'Contractors', 'contractorId', con); assert.ok(con);
   saved(one(g, 'hr', 'Contractors', 'update', { headcountLimit: 0, licenceExpiry: day(-1) }, { recordId: c.recordId, base: c.version }));
   const w = saved(into(RIGGER, { note: 'Allowed by the site manager', warning: 'typed on the device' })), m = byId(g, 'Worker_Movements', w);
   assert.match(m.warning, /labour licence .* has expired.*headcount of .* is full: 0 of 0 are inside/); assert.doesNotMatch(m.warning, /typed on the device/);
-  assert.match(audit(g, 'LET_IN_WITH_WARNING')[0].detail, /Reason: Allowed by the site manager/);
+  assert.match(audit(g, 'LET_IN_WITH_WARNING').at(-1).detail, /Reason: Allowed by the site manager/);
   const f = row(g, 'Employees', 'empId', FITTER); saved(change(g, 'Worker_Movements', g.table('Worker_Movements')[1], { timeOut: now() })); saved(one(g, 'hr', 'Employees', 'update', { status: 'Exited' }, { recordId: f.recordId, base: f.version }));
   assert.match(byId(g, 'Worker_Movements', saved(into(FITTER))).warning, /marked as exited by HR/);
 });

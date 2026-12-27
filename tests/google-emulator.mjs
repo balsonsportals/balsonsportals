@@ -126,15 +126,15 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   return g;
 }
 
-/** A finished TEST environment with four seats that can sign in. */
+/** A finished TEST environment with four seats that can sign in. purchase: true opens the fifth seat too; without it Store works as before the Purchase Portal. */
 export function readyGoogle(options) {
   const g = createGoogle(options);
   g.run('setupFreshEnvironment()');
-  const pins = { admin: '482915', hr: '573826', gate: '264917', store: '918264' }, s = {};
+  const pins = { admin: '482915', hr: '573826', gate: '264917', store: '918264', purchase: '604731' }, s = {};
   const first = g.post({ action: 'firstRun', setupCode: g.setupCode(), username: 'chief', pin: pins.admin, operator: 'Test Admin' });
   if (!first.ok) throw new Error(first.error);
   s.admin = first;
-  for (const seat of ['hr', 'gate', 'store']) {
+  for (const seat of ['hr', 'gate', 'store'].concat(options && options.purchase ? 'purchase' : [])) {
     const made = g.post({ action: 'saveSeat', token: first.session.token, seat, username: seat + '.desk', pin: '135790' });
     if (!made.ok) throw new Error(made.error);
     const one = g.post({ action: 'signIn', username: seat + '.desk', pin: '135790', operator: 'Test ' + seat });

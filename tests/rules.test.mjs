@@ -127,7 +127,7 @@ test('ADM-31, ADM-29 challan: 12 lines, part return, full return, and a check be
   no(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, qty: 5 })), /Only 4 NOS/); no(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, description: 'Rope' })), /not on/); no(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, unit: 'SET' })), /not on/);
   const r = saved(one(g, 'admin', 'Material_Inward', 'create', inward({ challan: c.ref, qty: 3, description: ' jack' })));
   assert.equal(get().status, 'Partially Returned'); assert.equal(g.table('Challan_Items')[0].receivedBack, 3); assert.equal(r.also.length, 2);
-  assert.match(change(g, 'gate', 'Challans', get(), { status: 'Closed' }).error, /2 line\(s\).*Jack 1 NOS, Sling 2 NOS/);
+  assert.match(change(g, 'gate', 'Challans', get(), { status: 'Closed' }).error, /2 lines.*Jack 1 NOS, Sling 2 NOS/);
   no(change(g, 'gate', 'Challans', get(), { status: 'Returned' }), /only close/); no(cancel(g, 'gate', 'Challans', get(), 'Not needed'), /already received back/);
   no(change(g, 'gate', 'Challan_Items', g.table('Challan_Items')[0], { qty: 2 }), /already received back/); no(change(g, 'gate', 'Challan_Items', g.table('Challan_Items')[0], { receivedBack: 4 }), /filled by the system/);
   saved(cancel(g, 'gate', 'Material_Inward', row(g, 'Material_Inward', 'ref', r.key), 'Wrong count')); assert.equal(get().status, 'Open'); assert.equal(g.table('Challan_Items')[0].receivedBack, 0);
@@ -208,7 +208,7 @@ test('ADM-16, ADM-17 the audit log comes in pages and filters by seat, username,
 });
 
 test('ADM-09, NEW-36 System health shows the last sync and the waiting entries of each seat', () => {
-  const g = readyGoogle(); g.as('gate', 'changes', { waiting: 3, page: '2027.2.abc' }); const s = g.as('admin', 'health').seats; assert.deepEqual(s.map(x => [x.seat, x.waiting]), [['admin', 0], ['hr', 0], ['gate', 3], ['store', 0]]); assert.ok(s[2].lastSync); assert.equal(s[2].page, '2027.2.abc');
+  const g = readyGoogle(); g.as('gate', 'changes', { waiting: 3, page: '2027.2.abc' }); const s = g.as('admin', 'health').seats; assert.deepEqual(s.map(x => [x.seat, x.waiting]), [['admin', 0], ['hr', 0], ['gate', 3], ['store', 0], ['purchase', 0]]); assert.ok(s[2].lastSync); assert.equal(s[2].page, '2027.2.abc');
 });
 
 test('ADM-15, ADM-18 vault test, and an Admin backup without PIN hashes or file addresses', () => {

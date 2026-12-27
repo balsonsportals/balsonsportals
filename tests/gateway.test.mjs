@@ -8,12 +8,12 @@ const entry = (table, operation, data, more = {}) => ({ code: code(), table, ope
 const saveOne = (g, seat, e) => { const r = g.as(seat, 'save', { entries: [e] }); assert.ok(r.ok, r.error); return r.results[0]; };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-test('R-CL-01 setup creates 4 databases, 4 vaults and the daily jobs, and every line passes', () => {
+test('R-CL-01 setup creates 4 databases, 5 vaults and the daily jobs, and every line passes', () => {
   const g = createGoogle(), report = g.run('setupFreshEnvironment()');
   assert.match(report, /EVERY LINE PASSED/);
   assert.doesNotMatch(report, /FAIL/);
   assert.equal(Object.values(g.files).filter(f => f.sheets).length, 4);
-  assert.equal(Object.values(g.folders).filter(f => /^0\d_/.test(f.name)).length, 19);
+  assert.equal(Object.values(g.folders).filter(f => /^0\d_/.test(f.name)).length, 23);
   assert.deepEqual(g.triggers.map(t => [t.fn, t.hour, t.zone]), [['dailyBackup', 1, 'Asia/Kolkata'], ['dailyDigest', 7, 'Asia/Kolkata']]);
   for (const f of Object.values(g.files)) assert.equal(f.parent.name, 'Databases');
   assert.ok(!Object.values(g.files).some(f => f.sheets.some(s => ['Sheet1', 'Setup_Check'].includes(s.name))));
@@ -94,9 +94,9 @@ test('R-AC-02 the setup code runs out after 24 hours', () => {
   assert.match(g.post({ action: 'firstRun', setupCode, username: 'chief', pin: '482915', operator: 'Test Admin' }).error, /run out/);
 });
 
-test('R-AC-01 exactly 4 seats, managed only by Admin', () => {
+test('R-AC-01, R-PU-01 exactly 5 seats, managed only by Admin', () => {
   const g = readyGoogle();
-  assert.match(g.as('admin', 'saveSeat', { seat: 'finance', username: 'finance', pin: '739264' }).error, /exactly 4 seats/);
+  assert.match(g.as('admin', 'saveSeat', { seat: 'finance', username: 'finance', pin: '739264' }).error, /exactly 5 seats/);
   for (const seat of ['hr', 'gate', 'store']) for (const a of ['seats', 'saveSeat', 'unlockSeat', 'endSeat']) assert.equal(g.as(seat, a, { seat: 'hr', username: 'x.y', pin: '739264' }).code, 'NOT_ALLOWED');
   assert.equal(g.table('Seats').length, 4);
 });
@@ -252,7 +252,7 @@ test('R-LK-01 each seat gets only its own fields', () => {
   const read = seat => { const out = {}; for (const [t, r] of g.as(seat, 'changes').rows) (out[t] ||= []).push(r); return out; };
   const base = ['recordId', 'updatedAt', 'version'];
   assert.deepEqual(Object.keys(read('store').Employees[0]).sort(), ['dept', 'empId', 'name', 'status', ...base].sort());
-  assert.deepEqual(Object.keys(read('gate').Employees[0]).sort(), ['contractorId', 'dept', 'empId', 'name', 'status', ...base].sort(), 'the contractor number lets the Gate warn offline');
+  assert.deepEqual(Object.keys(read('gate').Employees[0]).sort(), ['contractorId', 'dept', 'empId', 'name', 'papersUntil', 'status', ...base].sort(), 'the contractor number and the day of the papers let the Gate warn offline');
   assert.deepEqual(Object.keys(read('gate').Contractors[0]).sort(), ['agency', 'contractorId', 'headcountLimit', 'insuranceExpiry', 'licenceExpiry', 'status', ...base].sort());
   assert.deepEqual(Object.keys(read('gate').Tools[0]).sort(), ['category', 'itemId', 'name', 'qty', 'status', 'uom', ...base].sort());
   assert.deepEqual(Object.keys(read('hr')).filter(t => ['Tools', 'Visitors', 'Loans'].includes(t)), []);

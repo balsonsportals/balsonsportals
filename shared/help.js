@@ -22,7 +22,7 @@
 
   /** The two functions of a screen: open(el, topic) and draw(). */
   function view(seat) {
-    const H = root.BALSONS_HELP, own = H[seat], common = H.common, P = root.BALSONS_PICTURES || { files: {}, version: '' }, card = { hr: 'HR', gate: 'Main_Gate', store: 'Store' };
+    const H = root.BALSONS_HELP, own = H[seat], common = H.common, P = root.BALSONS_PICTURES || { files: {}, version: '' }, card = { hr: 'HR', gate: 'Main_Gate', store: 'Store', purchase: 'Purchase' };
     let find = '', have = 0, want = pictures(seat), manual = false;
     const picture = (s, k, title) => ((P.files[s] || {})[k] || []).map((p, i, all) => '<figure class="bp-pic' + (p.w < 460 ? ' phone' : '') + '" style="max-width:' + Math.min(p.w, 900) + 'px"><a href="help/pictures/' + p.file + '" target="_blank" title="' + esc(WORDS[lang].show) + '"><img loading="lazy" src="help/pictures/' + p.file + '" width="' + p.w + '" height="' + p.h + '" alt="' + esc(title) + '"></a>' + (i === all.length - 1 ? '<figcaption>' + esc(WORDS[lang].pic) + '</figcaption>' : '') + '</figure>').join('');
     const topics = (s, set, open) => {

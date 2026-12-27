@@ -1,4 +1,4 @@
-/* BALSONS v2027: the help that is the same in all four portals, in English and Hindi. Each portal shows it above its own help, and the manual shows it as chapter 1.
+/* BALSONS v2027: the help that is the same in all five portals, in English and Hindi. Each portal shows it above its own help, and the manual shows it as chapter 1.
  * topics: { name: [English title, English steps, Hindi title, Hindi steps] }. The numbers in the pictures are the numbers of the steps. faq: [question, answer, Hindi question, Hindi answer, group]. */
 (function (root) {
   'use strict';

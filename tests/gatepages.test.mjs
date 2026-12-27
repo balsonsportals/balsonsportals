@@ -18,7 +18,7 @@ const inward = more => ['Material_Inward', { date: day(0), party: 'Sample Vendor
 
 async function gate(o = {}) {
   const g = readyGoogle(); save(g, 'store', ['Tools', { itemId: 'HF-001', category: 'Hardware & Fasteners', name: 'Test wrench', uom: 'EA', qty: 10 }]); if (o.prepare) await o.prepare(g);
-  const d = await W.device(browser, g, site.base + 'gate.html' + (o.at || ''), o.device), p = await d.page(); p.setDefaultTimeout(8000);
+  const d = await W.device(browser, g, site.base + 'gate.html' + (o.at || ''), o.device); if (o.before) await d.ctx.addInitScript(o.before); const p = await d.page(); p.setDefaultTimeout(8000);
   await W.signIn(p, g, o.seat || 'gate'); await W.open(p); await W.settled(p);
   if (!o.seat) await W.until(p, async () => (await window.BALSONS.records.numbersLeft('VIS')).length >= 20);
   const a = { g, d, p,
@@ -48,6 +48,11 @@ test('GT-01 to GT-05 dashboard: figures, overdue challans, certificates, things 
   assert.match(await p.innerText('#h-late'), /6 days late[^]*Sample Works[^]*Late gear 3 NOS/); assert.match(await p.innerText('#h-tpi'), /Test chain[^]*HF-001 Test wrench[^]*Due/); const todo = await p.innerText('#h-do'); assert.match(todo, /1 tool pass from Store/); assert.match(todo, /1 not marked out/); assert.match(todo, /1 returnable without a challan/);
   assert.match(await a.whats(() => p.click('#h-late [data-wa]')), /^https:\/\/wa\.me\/\?text=BALSONS Main Gate reminder: challan BHLS-CHL-.*6 days late.*Late gear 3 NOS/); assert.match(await p.innerText('#h-chart'), /Tools\s+1\s+0[^]*Consumables\s+0\s+1/); assert.equal(await p.locator('#h-last li').count(), 8); assert.deepEqual([await p.textContent('#nav [data-badge=challans]'), await p.textContent('#nav [data-badge=newchallan]')], ['1', '1']);
   await p.click('#h-late [data-go]'); assert.match(await p.innerText('#o-head'), /Late gear|6 days late/); await a.end();
+});
+
+test('On a slow connection the dashboard says by itself when the page files have arrived', async () => {
+  const a = await gate({ before: () => { const w = navigator.serviceWorker, first = w.register.bind(w); w.register = (...x) => new Promise(ok => setTimeout(ok, 6000)).then(() => first(...x)); } }), { p } = a, says = re => p.waitForFunction(x => new RegExp(x).test(document.querySelector('#h-offline').innerText), re.source, { timeout: 12000 });
+  await says(/page files are not kept yet/); await says(/^Ready for work without internet/); await a.end();
 });
 
 test('GT-07, GT-08, GT-09, GT-11, GT-12 inward: Store item, weights, photo, unusual vehicle, tag, filters, edit, cancel and CSV', async () => {
@@ -85,11 +90,12 @@ test('GT-10, NEW-29 a challan line and a tool pass are chosen in the entry forms
   await a.go('challans'); assert.match(await p.innerText('#c-passes'), /BHLS-GP-[^]*2 x Test wrench to Sample Works/); await p.click('#c-passes [data-go]'); await p.waitForSelector('#n-form'); assert.equal(await p.inputValue('#n-receiver-name'), 'Sample Works'); assert.equal(await p.inputValue('#f-expectedBack'), day(8)); await p.fill('#f-vehicle', CAR); await p.fill('#n-sender-name', 'Sample Sender'); await a.send('#n-form', /saved/); assert.equal(last(g, 'Tool_Passes').status, 'Out'); await p.waitForSelector('#b-form'); await p.click('[data-all="0"]'); await a.send('#b-form', /saved/); assert.equal(last(g, 'Tool_Passes').status, 'Returned'); await a.end();
 });
 
-test('NEW-27, R-GT-02, R-GT-07 a worker card opens the check-in anywhere, warnings need a reason, and never more than the four fields', async () => {
+test('NEW-27, R-GT-02, R-GT-07 a worker card opens the check-in anywhere, warnings need a reason, and never more than the fields of the Gate', async () => {
   const a = await gate({ prepare: g => contractor(g, { licenceExpiry: day(-2) }) }), { p, g } = a; await a.go('inward'); await a.scan('BALSONS:W:' + ENGINEER); await p.waitForSelector('.gt-worker'); assert.equal(await p.inputValue('#f-description'), '', 'a worker never goes into a material field'); assert.match(await p.innerText('.gt-worker'), new RegExp(ENGINEER + '[^]*Active')); await a.says(() => p.click('#wk-go'), /check in was saved/); assert.deepEqual([last(g, 'Worker_Movements').empId, last(g, 'Worker_Movements').status], [ENGINEER, 'Inside']);
   await a.scan('BALSONS:W:' + ENGINEER); await a.says(() => p.click('#wk-go'), /time out was saved/); assert.equal(last(g, 'Worker_Movements').status, 'Left'); assert.ok(last(g, 'Worker_Movements').timeOut);
   await a.go('workers'); await p.fill('#wk-id', 'Sample Helper'); await p.click('#wk-form [type=submit]'); await p.waitForSelector('#wk-why'); assert.match(await p.innerText('#wk-panel'), /labour licence of Sample Rigging Works has expired/); await p.click('#wk-go'); await p.waitForFunction(() => /who allowed it/.test(document.querySelector('#wk-panel .bp-msg').textContent)); await p.fill('#wk-why', 'Allowed by the test manager'); await a.says(() => p.click('#wk-go'), /check in was saved/); const m = last(g, 'Worker_Movements'); assert.match(m.warning, /expired/); assert.equal(m.note, 'Allowed by the test manager'); assert.ok(g.table('Audit_Log').some(x => x.action === 'LET_IN_WITH_WARNING'));
-  await p.fill('#wk-id', 'Nobody Known'); await a.refuses('#wk-form', /No worker of the HR list/); assert.deepEqual(await p.evaluate(() => Object.keys(window.BALSONS.records.list('Employees')[0]).filter(k => !k.startsWith('_') && !['recordId', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'].includes(k)).sort()), ['contractorId', 'dept', 'empId', 'name', 'status']); assert.match((await a.file(() => p.click('#wk-csv'))).text, /Sample Helper/); await a.end();
+  await p.fill('#wk-id', 'Nobody Known'); await a.refuses('#wk-form', /No worker of the HR list/); assert.deepEqual(await p.evaluate(() => Object.keys(window.BALSONS.records.list('Employees')[0]).filter(k => !k.startsWith('_') && !['recordId', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'].includes(k)).sort()), ['contractorId', 'dept', 'empId', 'name', 'papersUntil', 'status']);
+  await p.fill('#wk-id', 'Sample Fitter'); await p.click('#wk-form [type=submit]'); await p.waitForFunction(() => /Stop[^]*A paper of Sample Fitter is not valid. Ask HR/.test(document.querySelector('#wk-panel').innerText)); assert.doesNotMatch(await p.innerText('#wk-panel'), /medical/i); assert.match((await a.file(() => p.click('#wk-csv'))).text, /Sample Helper/); await a.end();
 });
 
 test('GT-20 visitors: pass with QR and photo, ID proof with 4 characters only, returning visitor, scan out', async () => {

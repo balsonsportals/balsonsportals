@@ -34,7 +34,7 @@ const CODE_LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function cardCode_(recordId) { return hmac_('card|' + recordId, prop_('DEVICE_SECRET')).slice(0, 12).match(/../g).map(function (h) { return CODE_LETTERS[parseInt(h, 16) % 32]; }).join(''); }
 const ON_CARD = ['name', 'trade', 'dept', 'site', 'blood', 'phone', 'emergency'];
 function workerExtras_(c) {
-  serverOnly_(c, ['cardCode', 'regId', 'erasedAt']);
+  serverOnly_(c, ['cardCode', 'regId', 'erasedAt', 'papersUntil']);
   if (c.operation === 'create') { c.data.cardCode = cardCode_(c.code); return; }
   if (!c.rec.cardCode) c.data.cardCode = cardCode_(c.rec.recordId);
   if (c.data.cardReprint === undefined && ON_CARD.some(function (n) { return c.data[n] !== undefined && c.data[n] !== c.rec[n]; })) c.data.cardReprint = true;
@@ -169,7 +169,7 @@ function checkLeave_(c) {
   const count = Y.dates(l.from, l.to).length;
   if (count > 62) refuse_('Enter at most two months in one request.', 'BAD_INPUT');
   if (typeof l.days !== 'number') l.days = c.data.days = count;
-  if (!(l.days > 0) || l.days > count) refuse_('From ' + l.from + ' to ' + l.to + ' are ' + count + ' day(s). Correct the number of days or the dates.', 'BAD_INPUT');
+  if (!(l.days > 0) || l.days > count) refuse_('From ' + l.from + ' to ' + l.to + (count === 1 ? ' is ' : ' are ') + C.many(count, 'day') + '. Correct the number of days or the dates.', 'BAD_INPUT');
   if (c.operation === 'create' || ['empId', 'from', 'to'].some(function (n) { return c.data[n] !== undefined; })) {
     const other = live_('Leaves', 'empId', l.empId).filter(function (o) { return o.recordId !== (c.rec || {}).recordId && o.status !== 'Rejected' && o.from <= l.to && o.to >= l.from; })[0];
     if (other) refuse_('These dates are already in request ' + other.leaveId + ' (' + other.status.toLowerCase() + ').', 'IN_USE');
@@ -347,7 +347,7 @@ function reopenRun_(rec) {
 function checkContractor_(c) {
   if (c.operation === 'cancel' || c.data.status === 'Ended') {
     const n = live_('Employees', 'contractorId', c.rec ? c.rec.contractorId : '').filter(function (e) { return e.status === 'Active' || e.status === 'Hold'; }).length, o = live_('Work_Orders', 'contractorId', c.rec ? c.rec.contractorId : '');
-    if (c.rec && n) refuse_(c.rec.agency + ' still has ' + n + ' active worker(s). Mark them as exited first.');
+    if (c.rec && n) refuse_(c.rec.agency + ' still has ' + C.many(n, 'active worker') + '. Mark ' + (n === 1 ? 'this worker' : 'them') + ' as exited first.');
     if (c.rec && c.operation === 'cancel' && o.length) refuse_(c.rec.agency + ' has work orders. Set the status to Ended instead.');
     if (c.operation === 'cancel') return;
   }
@@ -739,7 +739,7 @@ function clearHr_(b, me) {
   onlyHr_(me);
   if (b.confirm !== 'CLEAR ALL') throw fail_('BAD_INPUT', 'Type CLEAR ALL to confirm.');
   const code = codeOf_(b);
-  withLock_(function () { pinAgain_(b, me); const n = live_('Loans', 'status', 'Open').length; if (n) refuse_('Store still has ' + n + ' tool issue(s) open to workers. Take the tools back first.', 'HOLD_EXIT'); });
+  withLock_(function () { pinAgain_(b, me); const n = live_('Loans', 'status', 'Open').length; if (n) refuse_('Store still has ' + C.many(n, 'tool issue') + ' open to workers. Take the tools back first.', 'HOLD_EXIT'); });
   const backup = dailyBackup();
   return withLock_(function () {
     const kept = keptFor_(rows_), counts = {};
@@ -792,6 +792,7 @@ function hrImport_(b, me) {
       append_(D.HISTORY('hr'), p[1].map(function (r) { return historyLine_(t, r, { status: r.status || 'imported' }, 'create', r.entryCode, me, 'Imported from a file', ''); }));
       n += p[1].length + storeMany_(t, p[2], code, me, 'Imported from a file').length;
     });
+    allPapers_(code + '~papers', me);
     audit_(me, 'HR_IMPORTED', n + ' records', 'File of ' + text_(file.savedAt, 30) + '. Backup made before: ' + backup.files.join(', '), code);
     return { imported: n, backup: backup.files };
   });

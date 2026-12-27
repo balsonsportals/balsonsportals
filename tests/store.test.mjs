@@ -18,6 +18,7 @@ const FITTER = 'BHLS-OR-D-001', ENGINEER = 'BHLS-OR-M-001';
 const qty = (g, id) => row(g, 'Tools', 'itemId', id).qty, item = (g, id) => row(g, 'Tools', 'itemId', id);
 const add = (g, data, seat = 'store') => saved(one(g, seat, 'Tools', 'create', { category: 'Hardware & Fasteners', name: 'Test spanner', uom: 'EA', qty: 5, ...data })).key;
 const loan = (g, id, n = 1, more = {}) => one(g, 'store', 'Loans', 'create', { itemId: id, qty: n, empId: FITTER, site: 'Bay 1', due: day(7), ...more });
+const stock = (g, id, n) => saved(change(g, 'store', 'Tools', item(g, id), { qty: n }));
 const mode = (g, m) => assert.ok(g.as('store', 'changeMode', { mode: m, pin: g.pins.store }).ok);
 /** A catalogue in the form of the older portal, with two blank counts and one item each of rent, certificate and pair. */
 const CATALOGUE = () => ({ tools: [
@@ -140,26 +141,26 @@ test('ST-12 one signature stands for the whole issue and gets the number of the 
   assert.ok(g.as('store', 'upload', { code: code(), folder: 'labels', category: 'Item photo', title: 'Photo', reference: id, file: PNG, at: now() }).ok); assert.match(g.as('store', 'photos', { table: 'Tools', ids: [id] }).photos[id], /^data:image/); assert.equal(g.as('hr', 'photos', { table: 'Tools', ids: [id] }).code, 'NOT_ALLOWED'); assert.equal(g.as('store', 'photos', { ids: [FITTER] }).code, 'NOT_ALLOWED');
 });
 
-test('ST-04, R-ST-04 the catalogue file: blank counts become TBD, a second import changes nothing, and nothing in use is overwritten', () => {
+test('ST-04, R-ST-04 the catalogue file: a blank quantity becomes TBD, the stock starts at 0, a second import changes nothing, and nothing in use is overwritten', () => {
   const g = readyGoogle(), first = bring(g, CATALOGUE()); assert.ok(first.ok, first.error); assert.equal(first.added, 5 + 1 + 1 + 1); assert.deepEqual(first.baseline && [first.baseline.items, first.baseline.units, first.baseline.tbd], [5, 13.5, 2]);
-  assert.deepEqual(['HF-010', 'HF-079'].map(i => qty(g, i)), ['TBD', 'TBD']); const s = item(g, 'LR-001'); assert.deepEqual([s.uom, s.buyOrRent, s.certRequired, C.certState(s)], ['PAIR', 'Rent', true, 'missing']); assert.equal(item(g, 'CH-001').minPar, 10);
+  assert.equal(first.needed, 13.5); assert.deepEqual(['HF-001', 'HF-010', 'HF-079'].map(i => [qty(g, i), item(g, i).needQty]), [[0, 3], [0, 'TBD'], [0, 'TBD']]); const s = item(g, 'LR-001'); assert.deepEqual([s.uom, s.buyOrRent, s.certRequired, C.certState(s)], ['PAIR', 'Rent', true, 'missing']); assert.equal(item(g, 'CH-001').minPar, 10);
   const q = g.table('Quotes')[0]; assert.deepEqual([q.itemId, q.gst, K.lowest(q).rate], ['LR-001', 12, 90]); assert.deepEqual(first.loans.map(l => [l.itemId, l.person]), [['HF-001', 'Somebody']]); assert.deepEqual(g.table('Kits').map(k => [k.name, k.kitItems]), [['Rigging Crew Kit', ['LR-001']]]);
-  saved(change(g, 'store', 'Tools', item(g, 'HF-010'), { qty: 6 })); const again = bring(g, CATALOGUE()); assert.deepEqual([again.added, again.changed, again.cancelled, again.different], [0, 0, 0, 1]); assert.match(again.differences[0], /HF-010: Quantity is 6, in the file TBD/); assert.equal(qty(g, 'HF-010'), 6);
+  saved(change(g, 'store', 'Tools', item(g, 'HF-010'), { qty: 6, needQty: 4 })); const again = bring(g, CATALOGUE()); assert.deepEqual([again.added, again.changed, again.cancelled, again.different], [0, 0, 0, 1]); assert.match(again.differences[0], /HF-010: Quantity Needed is 4, in the file TBD/); assert.equal(qty(g, 'HF-010'), 6);
   assert.equal(add(g), 'HF-080', 'the next code follows the highest one'); assert.equal(g.as('store', 'storeImport', { code: code(), confirm: 'IMPORT', pin: '111222', file: CATALOGUE() }).code, 'BAD_SIGN_IN'); assert.equal(bring(g, CATALOGUE(), { confirm: 'yes' }).code, 'BAD_INPUT'); assert.equal(bring(g, { tables: {} }).code, 'BAD_INPUT'); assert.equal(g.as('hr', 'storeImport', {}).code, 'NOT_ALLOWED');
   const bad = CATALOGUE(); bad.tools[1].uom = 'BUCKET'; bad.tools[1].id = 'HF-200'; const n = g.table('Tools').length; assert.match(bring(g, bad).error, /HF-200: Unit/); assert.equal(g.table('Tools').length, n); const twice = CATALOGUE(); twice.tools.push(twice.tools[0]); assert.match(bring(g, twice).error, /twice/);
 });
 
 test('ST-04 reset goes back to the baseline: open loans end, what is not in the file is cancelled, and the log stays', () => {
-  const g = readyGoogle(); assert.match(g.as('store', 'storeImport', { code: code(), confirm: 'RESET', pin: g.pins.store }).error, /No baseline/); bring(g, CATALOGUE());
+  const g = readyGoogle(); assert.match(g.as('store', 'storeImport', { code: code(), confirm: 'RESET', pin: g.pins.store }).error, /No baseline/); bring(g, CATALOGUE()); stock(g, 'HF-001', 3); stock(g, 'LR-001', 8);
   const extra = add(g), l = saved(loan(g, 'HF-001', 2)); saved(change(g, 'store', 'Tools', item(g, 'HF-010'), { qty: 6 })); saved(cancel(g, 'store', 'Tools', item(g, 'CH-001')));
   const done = saved(one(g, 'gate', 'Material_Inward', 'create', { date: day(0), party: 'Sample', itemCode: 'LR-001', description: 'Test', qty: 1, unit: 'PAIR' })); saved(one(g, 'store', 'Gate_Acceptance', 'create', { gateRef: done.key })); assert.equal(qty(g, 'LR-001'), 9);
-  const files = Object.keys(g.files).length, r = g.as('store', 'storeImport', { code: code(), confirm: 'RESET', pin: g.pins.store }); assert.ok(r.ok, r.error); assert.deepEqual([r.items, r.units, r.tbd], [5, 13.5, 2]); assert.equal(r.backup.length, 4); assert.ok(Object.keys(g.files).length >= files + 4);
-  assert.deepEqual([qty(g, 'HF-001'), qty(g, 'HF-010'), qty(g, 'LR-001'), item(g, 'CH-001').status, item(g, extra).status, row(g, 'Loans', 'loanId', l.key).status, item(g, 'SAMPLE-001').status], [3, 'TBD', 8, 'Active', 'Cancelled', 'Cancelled', 'Cancelled']); assert.equal(g.table('Gate_Acceptance')[0].status, 'Accepted', 'the Gate entry does not come back to the list');
+  const files = Object.keys(g.files).length, r = g.as('store', 'storeImport', { code: code(), confirm: 'RESET', pin: g.pins.store }); assert.ok(r.ok, r.error); assert.deepEqual([r.items, r.units, r.needed, r.tbd, r.open], [5, 0, 13.5, 2, 5]); assert.equal(r.backup.length, 4); assert.ok(Object.keys(g.files).length >= files + 4);
+  assert.deepEqual([qty(g, 'HF-001'), qty(g, 'HF-010'), qty(g, 'LR-001'), item(g, 'CH-001').status, item(g, extra).status, row(g, 'Loans', 'loanId', l.key).status, item(g, 'SAMPLE-001').status], [0, 0, 0, 'Active', 'Cancelled', 'Cancelled', 'Cancelled']); assert.equal(g.table('Gate_Acceptance')[0].status, 'Accepted', 'the Gate entry does not come back to the list');
   assert.equal(g.table('Audit_Log').filter(a => a.action === 'STORE_RESET').length, 1); assert.equal(row(g, 'Loans', 'loanId', l.key).version, 2); assert.ok(g.table('Change_History_STORE').length > 15);
 });
 
 test('ST-04 a Store backup brings back what is missing, together with its loans, and never numbers a second time', () => {
-  const g = readyGoogle(); bring(g, CATALOGUE()); const a = saved(loan(g, 'HF-001', 2)), file = g.as('store', 'storeExport').file; assert.equal(file.kind, 'Store backup'); assert.ok(file.tables.Tools.length >= 5);
+  const g = readyGoogle(); bring(g, CATALOGUE()); stock(g, 'HF-001', 3); stock(g, 'LR-001', 8); const a = saved(loan(g, 'HF-001', 2)), file = g.as('store', 'storeExport').file; assert.equal(file.kind, 'Store backup'); assert.ok(file.tables.Tools.length >= 5);
   saved(change(g, 'store', 'Loans', row(g, 'Loans', 'loanId', a.key), { status: 'Returned' })); saved(cancel(g, 'store', 'Tools', item(g, 'HF-001')));
   const r = bring(g, file); assert.ok(r.ok, r.error); assert.equal(item(g, 'HF-001').status, 'Active'); assert.equal(qty(g, 'HF-001'), 1); assert.equal(row(g, 'Loans', 'loanId', a.key).status, 'Returned', 'a loan in use is not overwritten');
   assert.match(bring(g, { ...file, environment: 'LIVE' }).error, /cannot be imported into TEST/);
@@ -205,16 +206,29 @@ test('what must be bought is needed, less owned, less asked for, and is never gu
 });
 
 test('the list says what is needed: an import fills Needed, TBD stays TBD, and a list without it is filled in one step', () => {
-  const g = readyGoogle(); assert.ok(bring(g, CATALOGUE()).ok); assert.deepEqual(['HF-001', 'HF-010', 'HF-079', 'CH-001'].map(i => [item(g, i).qty, item(g, i).needQty, item(g, i).qtyConfirmedAt]), [[3, 3, ''], ['TBD', 'TBD', ''], ['TBD', 'TBD', ''], [2.5, 2.5, '']]);
+  const g = readyGoogle(); assert.ok(bring(g, CATALOGUE()).ok); assert.deepEqual(['HF-001', 'HF-010', 'HF-079', 'CH-001'].map(i => [item(g, i).qty, item(g, i).needQty, item(g, i).qtyConfirmedAt]), [[0, 3, ''], [0, 'TBD', ''], [0, 'TBD', ''], [0, 2.5, '']]);
   saved(change(g, 'store', 'Tools', item(g, 'HF-001'), { needQty: '' })); saved(change(g, 'store', 'Tools', item(g, 'HF-010'), { needQty: '' })); saved(change(g, 'store', 'Tools', item(g, 'LR-001'), { needQty: 20 })); count(g, 'HF-001', 1);
   const fill = seat => g.as(seat, 'fillNeeded', { code: code() }); for (const s of ['hr', 'gate']) assert.equal(fill(s).code, 'NOT_ALLOWED'); mode(g, 'Storekeeper'); assert.match(fill('store').error, /Full access/); no(change(g, 'store', 'Tools', item(g, 'HF-001'), { needQty: 9 }), /Full access/); mode(g, 'Full access');
-  const r = fill('store'); assert.ok(r.ok, r.error); assert.equal(r.changed, 2); assert.deepEqual(['HF-001', 'HF-010', 'LR-001'].map(i => [item(g, i).qty, item(g, i).needQty]), [[1, 3], ['TBD', 'TBD'], [8, 20]], 'the stock and an entered need stay'); assert.equal(fill('store').changed, 0);
+  const r = fill('store'); assert.ok(r.ok, r.error); assert.equal(r.changed, 2); assert.deepEqual(['HF-001', 'HF-010', 'LR-001'].map(i => [item(g, i).qty, item(g, i).needQty]), [[1, 3], [0, 'TBD'], [0, 20]], 'the stock and an entered need stay'); assert.equal(fill('store').changed, 0);
   no(change(g, 'store', 'Tools', item(g, 'HF-001'), { needQty: 2.5 }), /decimals|whole/); const empty = readyGoogle(); assert.match(empty.as('store', 'fillNeeded', { code: code() }).error, /Import the catalogue/);
+});
+
+test('every item starts with stock 0: it is no shortage before the real stock is entered, 0 can be entered too, and goods that came in meanwhile are kept', () => {
+  const g = readyGoogle(); assert.ok(bring(g, CATALOGUE()).ok); const n = id => { const r = K.requirement(item(g, id), {}, {}); return [r.buy, r.state, r.why, C.lowStock(item(g, id))]; };
+  assert.deepEqual([n('HF-001'), n('CH-001'), n('HF-010')], [[null, 'list', 'count', false], [null, 'list', 'count', false], [null, 'list', 'count', false]], 'neither missing nor at the reorder level');
+  no(want(g, 'HF-001', 1), /no stock entered yet/); no(loan(g, 'HF-001', 1), /not entered yet/);
+  // straight into the list, the 0 as well
+  mode(g, 'Storekeeper'); no(change(g, 'store', 'Tools', item(g, 'HF-001'), { qty: 2 }), /Full access/); mode(g, 'Full access'); stock(g, 'HF-001', 0); assert.equal(item(g, 'HF-001').qtyConfirmedBy, 'Test store'); assert.deepEqual(n('HF-001'), [3, 'none', '', false]); stock(g, 'CH-001', 2); assert.deepEqual(n('CH-001'), [0.5, 'part', '', true]);
+  saved(change(g, 'store', 'Tools', item(g, 'CH-001'), { bin: 'B 2' })); stock(g, 'HF-079', 'TBD'); assert.equal(qty(g, 'HF-079'), 'TBD'); no(change(g, 'store', 'Tools', item(g, 'HF-001'), { qty: 'TBD' }), /reason/);
+  // with a count: the first one is no difference that needs a reason, and what the Gate brought after it is added
+  const c = saved(one(g, 'store', 'Stock_Counts', 'create', { itemId: 'LR-001', counted: 5 })), at = () => row(g, 'Stock_Counts', 'countId', c.key), m = saved(one(g, 'gate', 'Material_Inward', 'create', { date: day(0), party: 'Sample', itemCode: 'LR-001', description: 'Test', qty: 2, unit: 'PAIR' })); assert.equal(at().first, true); saved(one(g, 'store', 'Gate_Acceptance', 'create', { gateRef: m.key })); assert.equal(n('LR-001')[1], 'list', 'goods alone do not say what was there before');
+  saved(change(g, 'store', 'Stock_Counts', at(), { status: 'Approved' })); assert.deepEqual([qty(g, 'LR-001'), !!item(g, 'LR-001').qtyConfirmedAt], [7, true]);
+  const d = saved(one(g, 'store', 'Stock_Counts', 'create', { itemId: 'HF-010', counted: 4 })); stock(g, 'HF-010', 4); no(change(g, 'store', 'Stock_Counts', row(g, 'Stock_Counts', 'countId', d.key), { status: 'Approved' }), /changed since the count/); assert.equal(qty(g, 'HF-010'), 4, 'never added twice');
 });
 
 test('a purchase requirement must fit the stock, and the number, the state and the figures come from the server', () => {
   const g = readyGoogle(), id = add(g, { qty: 4, needQty: 10 }), tbd = add(g, { qty: 'TBD', needQty: 3 }), free = add(g, { qty: 1 });
-  no(want(g, id, 7), /Only 6 EA/); no(want(g, tbd, 3), /TBD.*Count it first/); no(want(g, free, 1), /how many of .* are needed/); no(want(g, id, 0), /./); no(want(g, id, 1.5), /decimals|whole/); no(want(g, id, 2, { status: 'Ordered' }), /./); no(want(g, 'HF-999', 1), /./); no(want(g, free, 2, { reason: 'Job need' }), /which job/);
+  no(want(g, id, 7), /Only 6 EA/); no(want(g, tbd, 3), /TBD.*Enter it first/); no(want(g, free, 1), /how many of .* are needed/); no(want(g, id, 0), /./); no(want(g, id, 1.5), /decimals|whole/); no(want(g, id, 2, { status: 'Ordered' }), /./); no(want(g, 'HF-999', 1), /./); no(want(g, free, 2, { reason: 'Job need' }), /which job/);
   const key = saved(want(g, id, 6)).key, r = prq(g, key); assert.match(key, /^BHLS-PRQ-\d{2}-\d{2}-0001$/); assert.deepEqual([r.status, r.needed, r.inStock, r.uom, r.received], ['Open', 10, 4, 'EA', 0]); no(want(g, id, 1), /open purchase requirement/); assert.deepEqual([qty(g, id), item(g, id).needQty], [4, 10], 'nothing in the stock moves');
   no(change(g, 'store', 'Purchase_Requirements', prq(g, key), { qty: 8 }), /Only 6/); no(change(g, 'store', 'Purchase_Requirements', prq(g, key), { status: 'Received' }), /./); no(change(g, 'store', 'Purchase_Requirements', prq(g, key), { itemId: free }), /./); saved(change(g, 'store', 'Purchase_Requirements', prq(g, key), { qty: 5, neededBy: day(9) }));
   saved(want(g, free, 2, { reason: 'Job need', note: 'Lifting at Bay 4' })); saved(want(g, tbd, 2, { reason: 'Job need', note: 'Lifting at Bay 4' }, 'admin')); saved(cancel(g, 'store', 'Purchase_Requirements', prq(g, key))); saved(want(g, id, 6));
@@ -259,5 +273,5 @@ test('the history of the stock and the goods receipts come from the server, by d
 test('the backup, the import and the reset carry the needed quantities and the requirements', () => {
   const g = readyGoogle(); assert.ok(bring(g, CATALOGUE()).ok); count(g, 'HF-001', 1); const key = saved(want(g, 'HF-001', 2)).key, file = g.as('store', 'storeExport').file; assert.equal(file.tables.Purchase_Requirements.length, 1);
   const h = readyGoogle(); assert.ok(bring(h, file).ok); assert.deepEqual([prq(h, key).qty, prq(h, key).status, item(h, 'HF-001').needQty, qty(h, 'HF-001')], [2, 'Open', 3, 1]);
-  const r = g.as('store', 'storeImport', { code: code(), confirm: 'RESET', pin: g.pins.store }); assert.ok(r.ok, r.error); assert.equal(prq(g, key).status, 'Cancelled'); assert.deepEqual([qty(g, 'HF-001'), item(g, 'HF-001').needQty, item(g, 'HF-010').needQty, item(g, 'HF-001').qtyConfirmedAt], [3, 3, 'TBD', ''], 'after a reset nobody has counted');
+  const r = g.as('store', 'storeImport', { code: code(), confirm: 'RESET', pin: g.pins.store }); assert.ok(r.ok, r.error); assert.equal(prq(g, key).status, 'Cancelled'); assert.deepEqual([qty(g, 'HF-001'), item(g, 'HF-001').needQty, item(g, 'HF-010').needQty, item(g, 'HF-001').qtyConfirmedAt], [0, 3, 'TBD', ''], 'after a reset every stock is 0 and not entered');
 });

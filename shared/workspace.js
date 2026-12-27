@@ -8,6 +8,8 @@
   const localTime = iso => iso ? new Date(Date.parse(iso) + 19800000).toISOString().slice(0, 16) : '';
   const isoTime = local => local ? new Date(local + ':00+05:30').toISOString() : '';
   const nowLocal = () => localTime(new Date(X.now()).toISOString());
+  /** An amount without its sign: whole rupees as they are, any other amount with two digits for the paise. */
+  const money = n => Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
   /** The value as a person reads it. */
   function show(table, name, v) {
     const f = D.field(table, name);
@@ -15,10 +17,12 @@
     if (f.type === 'b') return v ? 'Yes' : 'No';
     if (f.type === 'd') return B.docs.dmy(v);
     if (f.type === 't') return when(v);
-    if (f.type === 'm') return Number(v).toLocaleString('en-IN');
+    if (f.type === 'm') return money(v);
     if (f.type === 'j') return typeof v === 'object' ? Object.values(v).filter(x => typeof x !== 'object').join(', ') : String(v);
     return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
   }
+  /** A text of the log with its days and times as a person reads them: the server writes times in UTC. */
+  const readable = t => String(t).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, x => when(x)).replace(/\b\d{4}-\d\d-\d\d\b/g, x => B.docs.dmy(x));
   /** Where the record is now: nothing when the gateway has it. */
   const state = r => r._refused ? ' ' + tag('bad', 'Not accepted') : r._waiting ? ' ' + tag('send', 'Waiting to send') : '';
 
@@ -59,7 +63,21 @@
     const answers = await R.saveAll(list, patience()), bad = answers.find(a => a.state === 'refused');
     if (!bad) return answers;
     for (const a of answers.filter(a => a.state === 'refused' || (a.state === 'waiting' && answers[0].state === 'refused'))) await R.remove(a.code, true);
-    throw X.fail('BAD_INPUT', bad.error + (answers.some(a => a.state === 'saved') ? ' The entries before it were saved.' : ''));
+    throw X.fail('BAD_INPUT', bad.error + (!answers.some(a => a.state === 'saved') ? '' : await takenBack(list, answers) ? ' Nothing was kept. Correct it and save again.' : ' The entries before it were saved.'));
+  }
+  /** A new record with a refused line is taken back, so that saving again does not make a second one. undo[table]: how, when a plain cancel is not the way. Tells whether nothing is left. */
+  const undo = {};
+  async function takenBack(list, answers) {
+    const why = 'One of its lines was refused while it was made', saved = i => answers[i].state === 'saved' || answers[i].state === 'clash', lines = code => list.map((e, i) => i).filter(i => Object.values(list[i][2] || {}).includes('@' + code));
+    const gone = new Set();
+    for (const [i, [table, step, , more]] of list.entries()) {
+      const code = (more || {}).code; if (step !== 'create' || !code || !saved(i) || lines(code).every(saved)) continue;
+      try {
+        if (undo[table]) await undo[table](code, why); else { const a = (await R.saveAll([[table, 'cancel', {}, { recordId: code, reason: why }]]))[0]; if (a.state === 'refused') { await R.remove(a.code, true); continue; } }
+        gone.add(i); lines(code).forEach(n => gone.add(n));
+      } catch (e) { /* it stays, and the message says so */ }
+    }
+    return list.every((e, i) => !saved(i) || gone.has(i));
   }
   /** Connects a form: checks, saves, empties it and says where the entry is now. o: box, build() returns the entries, what, done(answers), send(entries) when they are not simply sent */
   function form(el, o) {
@@ -77,9 +95,10 @@
   /**
    * o: table, rec, title, groups: [[heading, [names]]], options: { name: settings for input() }, data: fixed values for a new record,
    *    reason(changes): text of the question when a reason is needed, hidden: true shows a button for the private details, done(answer),
-   *    more(link): further entries that belong to a new record; link points to it
+   *    more(link): further entries that belong to a new record; link points to it, warn(data): what looks wrong on a new record; saving once more keeps it
    */
   function record(o) {
+    let warned = '';
     const isNew = !o.rec, hidden = (o.rec || {})._hidden || [], opened = Object.assign({}, o.rec);
     const draw = secret => {
       const names = o.groups.flatMap(g => g[1]).filter(n => isNew || secret || !D.field(o.table, n).private || (hidden.length === 0 && !/\u2022/.test(opened[n] || '')));
@@ -96,6 +115,7 @@
           Object.keys(typed).forEach(n => { if (isNew ? typed[n] !== '' : JSON.stringify(typed[n]) !== JSON.stringify(opened[n] === undefined ? '' : opened[n])) data[n] = typed[n]; });
           if (!Object.keys(data).length) { U.closeWindow(true); U.toast('Nothing was changed.'); return; }
           const ask = o.reason && o.reason(data), reason = $('w-reason').value.trim();
+          const odd = isNew && o.warn ? o.warn(data) : ''; if (odd && odd !== warned) { warned = odd; throw X.fail('BAD_INPUT', odd); }
           if (ask && reason.length < 3) { $('w-reason-box').hidden = false; $('w-reason-box').querySelector('label').textContent = ask; $('w-reason').focus(); throw X.fail('BAD_INPUT', 'Please give the reason.'); }
           try {
             const code = X.uid(), a = await send([[o.table, isNew ? 'create' : 'update', isNew ? Object.assign({}, o.data, data) : data, isNew ? { code: code } : { recordId: o.rec.recordId, reason: reason }]].concat(isNew && o.more ? o.more('@' + code) : []));
@@ -109,7 +129,7 @@
   /** Asks one question before a step that cannot simply be undone. run(reason) */
   function ask(title, text, button, run, o) {
     o = o || {};
-    U.openWindow(title, '<form><p>' + esc(text) + '</p>' + (o.noReason ? '' : U.field('w-why', 'Reason', { max: 300, required: !o.optional })) + '<div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn' + (o.calm ? '' : ' danger') + '" type="submit">' + esc(button) + '</button><button type="button" class="bp-btn soft" id="w-no">Go back</button></div></form>', box => {
+    U.openWindow(title, '<form><p>' + esc(text) + '</p>' + (o.noReason ? '' : U.field('w-why', o.optional ? 'Comment, if you want to write one' : 'Reason', { max: 300, required: !o.optional })) + '<div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn' + (o.calm ? '' : ' danger') + '" type="submit">' + esc(button) + '</button><button type="button" class="bp-btn soft" id="w-no">Go back</button></div></form>', box => {
       $('w-no').onclick = () => U.closeWindow(true);
       U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const m = await run($('w-why') ? U.val('w-why') : ''); U.closeWindow(true); if (m) U.toast(m); });
     });
@@ -132,6 +152,7 @@
   /**
    * o: table, rows, empty, page, cols: [{ name, label, html(rec), edit: true or settings for input(), num, table and value(rec) when the value stands in another table }], actions(rec): [[label, run, kind]], pick: Set of chosen record codes
    * entries(rec, value, reason) of a column returns the entries to save, when the value does not belong to the record of the row itself.
+   * A row with _sum holds totals: it cannot be chosen.
    * A cell with edit is changed in the row: click or press Enter, type, Enter saves, Escape leaves it as it was.
    */
   const MANY = 3;                                                       // more steps than this stand behind the key with three dots
@@ -146,7 +167,7 @@
     const label = c => c.label || D.field(c.table || o.table, c.name).heading;
     const cell = (r, c) => c.html ? c.html(r) : esc(show(c.table || o.table, c.name, c.value ? c.value(r) : r[c.name]));
     el.innerHTML = !o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
-      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick"><input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '></td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
+      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick' + (r._sum ? ' none' : '') + '">' + (r._sum ? '' : '<input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '>') + '</td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
         (o.actions ? '<td class="act">' + steps(o.actions(r)) + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
       (o.rows.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + o.rows.length + ')</button>' : '');
     const left = el.dataset.open ? rows.findIndex(r => r.recordId === el.dataset.open) : -1, dots = left >= 0 && el.querySelector('tr[data-i="' + left + '"] [data-rest]'); if (dots) rest(dots);      // a new drawing leaves the open steps open
@@ -169,6 +190,17 @@
     td.replaceChildren(holder);
     const i = holder.querySelector('input, select, textarea'), msg = holder.querySelector('.bp-bad');
     const leave = () => { over = true; td.innerHTML = before; const x = td.querySelector('button'); if (x) x.focus(); X.emit('records'); };
+    /** The list waits with its new drawing while somebody types in it. The other columns of a row that was just typed show the new state at once. */
+    const again = (tr, own) => { const now = R.list(o.table).find(x => x.recordId === r.recordId); if (now) o.cols.forEach((x, k) => { const cell = tr.children[k + (o.pick ? 1 : 0)]; if (cell && cell !== own && x.html && !x.edit) cell.innerHTML = x.html(now) || '<span class="bp-muted">\u2014</span>'; }); };
+    /** A column with next: Enter sends the value and opens the same column of the next row at once. The answer comes as a message. */
+    const onward = () => {
+      const v = read(holder, table, [c.name])[c.name], tr = td.parentElement; if (v === '' || c.reason && c.reason(r, v)) { save(); return; }
+      let list; try { list = c.entries ? c.entries(r, v, '') : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId }]]; } catch (e) { msg.textContent = e.message; return; }
+      over = true; td.innerHTML = '<b>' + esc(v) + '</b>'; let n = tr.nextElementSibling; while (n && !n.querySelector('[data-k="' + b.dataset.k + '"]')) n = n.nextElementSibling;
+      if (n) n.querySelector('[data-k="' + b.dataset.k + '"]').click(); else { U.clean(); X.emit('records'); }
+      send(list).then(a => { U.toast(r.itemId ? r.itemId + ': ' + v + (a[0].state === 'saved' ? ' is saved.' : a[0].state === 'clash' ? ' was changed in two places. Open Links to choose.' : ' is safe on this device and will be sent.') : U.outcome(a[0], c.label + ' ' + v)); again(tr, td); },
+        e => { td.innerHTML = before + '<div class="bp-bad">' + esc(v) + ' was not saved. ' + esc(e.message) + '</div>'; U.toast((r.itemId || c.label) + ': ' + v + ' was not saved. ' + e.message); }).then(() => X.emit('records'));
+    };
     const save = async () => {
       if (over) return;
       const v = read(holder, table, [c.name])[c.name];
@@ -181,14 +213,14 @@
         await go('');
       } catch (e) { over = false; i.disabled = false; holder.querySelector('.bp-muted:last-child').remove(); msg.textContent = e.message; i.focus(); }
     };
-    i.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } else if (e.key === 'Enter' && i.tagName !== 'TEXTAREA') { e.preventDefault(); save(); } };
+    i.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } else if (e.key === 'Enter' && i.tagName !== 'TEXTAREA') { e.preventDefault(); if (c.next) onward(); else save(); } };
     i.onblur = () => { if (!i.disabled) save(); };
     i.focus(); if (i.select) i.select();
   }
   /** Exports exactly the rows of a list. A private field is never in it. */
   function csv(name, cols, rows) {
     B.paper.download('BALSONS_' + name + '_' + C.todayIndia() + '.csv', B.paper.csv(cols.map(c => c[0]), rows.map(r => cols.map(c => c[1](r)))));
-    X.note({ action: 'EXPORT', record: name, detail: rows.length + ' rows' }); U.toast(rows.length + ' rows exported.');
+    X.note({ action: 'EXPORT', record: name, detail: rows.length + ' rows' }); U.toast(C.many(rows.length, 'row') + ' exported.');
   }
   const csvCols = (table, names) => names.map(n => [D.field(table, n).heading, r => r[n]]);
   const matches = (text, ...values) => { const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean), all = values.join(' ').toLowerCase(); return words.every(w => all.includes(w)); };
@@ -204,5 +236,5 @@
     });
   }
 
-  B.work = { loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime };
+  B.work = { money: money, readable: readable, loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime, undo: undo };
 })(self);
