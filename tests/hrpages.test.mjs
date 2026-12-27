@@ -145,6 +145,13 @@ test('PUB-01 to PUB-07, HR-07 to HR-09, R-HR-03 and R-HR-04 registration on a sm
   await q.selectOption('#r-state', 'Rejected'); await q.locator('.hr-card', { hasText: 'Second' }).locator('button').click(); await q.click('#rv-erase'); await q.fill('#w-why', 'Sent as a trial'); await q.click('.bp-win [type=submit]'); await q.waitForFunction(() => /Details erased/.test(document.querySelector('#r-list').innerText)); assert.doesNotMatch(await q.innerText('#r-list'), /Second|undefined|null/); assert.equal(await q.locator('#r-list .hr-card button').count(), 0); assert.deepEqual(last(g, 'Registrations').personal, {}); assert.deepEqual(a.e.errors, []); await a.e.ctx.close();
 });
 
+test('The registration form offers only the languages that the site names', async () => {
+  const g = readyGoogle(), few = d => d.ctx.route('**/config.js', async r => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace(/}\s*;?\s*$/, ',"languages":["en","hi"]};') }); });
+  const d = await W.device(browser, g, site.base + 'hr-register.html?lang=or'); await few(d); const p = await d.page(); await p.waitForSelector('[data-lang]'); assert.deepEqual(await p.$$eval('[data-lang]', x => x.map(b => b.dataset.lang)), ['en', 'hi']); assert.equal(await p.evaluate(() => document.documentElement.lang), 'en');
+  await p.click('[data-lang=hi]'); assert.equal(await p.evaluate(() => document.documentElement.lang), 'hi'); assert.deepEqual(d.errors, []); await d.ctx.close();
+  const e = await W.device(browser, g, site.base + 'hr.html'); await few(e); const q = await e.page(); await signIn(q, g, 'hr'); await open(q); await q.waitForSelector('#h-lang'); assert.deepEqual(await q.$$eval('#h-lang option', x => x.map(o => o.value)), ['en', 'hi']); assert.deepEqual(e.errors, []); await e.ctx.close();
+});
+
 test('PUB-08, R-HO-06 the public card check shows four facts, and only with the code of the card', async () => {
   const g = readyGoogle(), e = g.table('Employees').find(x => x.empId === FITTER), see = async c => { const d = await W.device(browser, g, site.base + 'hr-verify.html?c=' + c), p = await d.page(); await p.waitForSelector('.note'); const t = await p.innerText('main'); assert.deepEqual(d.errors, []); await d.ctx.close(); return t; };
   const ok = await see(e.empId + '.' + e.cardCode); assert.match(ok, /Valid card[^]*Sample Fitter[^]*BHLS-OR-D-001/); assert.doesNotMatch(ok, /Mobile|Aadhaar|Trade/); assert.match(await see(e.empId + '.AAAAAA'), /Not a valid card/); assert.match(await see(e.empId), /not a card code/);

@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** the Purchase Portal, the fifth one, is on TEST (gateway 2027.22). LIVE is not open yet.
+**State:** all five portals. LIVE is open since 27 December 2026 (2027.22). TEST carries gateway 2027.23, in which the GST of hire, repair and services follows the registration in Maharashtra.
 
 | Path | Contents |
 |---|---|

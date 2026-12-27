@@ -167,7 +167,13 @@ test('Fewer than three quotes and a dearer vendor need a reason, and Admin sees 
   const g = open(), v = vendor(g), id = tool(g), o = draft(g, v, [{ itemId: id, qty: 10, rate: 100 }]); no(step(g, o, 'submit'), /fewer than 3 quotes/); quotes(g, id, [100, 90]); saved(change(g, 'purchase', 'Purchase_Orders', order(g, o), { quoteReason: 'Third vendor did not answer' })); no(step(g, o, 'submit'), /Rs 100 more than the lowest/);
   saved(change(g, 'purchase', 'Purchase_Orders', order(g, o), { vendorReason: 'Delivers tomorrow' })); fine(step(g, o, 'submit')); assert.equal(order(g, o).aboveLowest, 100); assert.deepEqual(lines(g, o)[0].offers.map(x => x[1]), [100, 90]); assert.deepEqual([order(g, o).value, order(g, o).tax, order(g, o).total], [1000, 180, 1180]);
   const e = draft(g, v, []); no(step(g, e, 'submit'), /at least one item/); const f = draft(g, v, [{ itemId: id, qty: 1 }]); no(step(g, f, 'submit'), /rate of/); const n = draft(g, v, [{ itemId: id, qty: 1, rate: 90 }], { requiredBy: '' }); no(step(g, n, 'submit'), /delivery date/);
-  const p = draft(g, v, [{ itemId: id, qty: 1, rate: 90 }], { taxKind: 'IGST', quoteReason: 'Same' }); no(step(g, p, 'submit'), /GST is CGST and SGST/); assert.deepEqual([{ gstin: ODISHA }, { gstin: PUNE }, {}].map(Q.suggestTax), ['CGST and SGST', 'IGST', 'No GST']);
+  const p = draft(g, v, [{ itemId: id, qty: 1, rate: 90 }], { taxKind: 'IGST', quoteReason: 'Same' }); no(step(g, p, 'submit'), /GST is CGST and SGST/); assert.deepEqual([{ gstin: ODISHA }, { gstin: PUNE }, {}].map(v => Q.suggestTax(v)), ['CGST and SGST', 'IGST', 'No GST']);
+});
+
+test('GST of hire, repair and services follows the registration in Maharashtra, GST of goods follows the site in Odisha', () => {
+  for (const kind of ['Hire', 'Repair or testing', 'Service']) assert.deepEqual([{ gstin: ODISHA }, { gstin: PUNE }, {}].map(v => Q.suggestTax(v, kind)), ['IGST', 'CGST and SGST', 'No GST'], kind);
+  const g = open(), v = vendor(g), id = tool(g), made = more => order(g, draft(g, v, [{ itemId: id, qty: 1, rate: 90, times: 1 }], more)); assert.equal(made({}).taxKind, 'CGST and SGST'); assert.equal(made({ kind: 'Hire', hireUnit: 'Day' }).taxKind, 'IGST', 'the gateway fills it in by the kind');
+  const h = made({ kind: 'Hire', hireUnit: 'Day', taxKind: 'CGST and SGST', quoteReason: 'Only one' }); no(step(g, h.orderId, 'submit'), /For this order the GST is IGST/);
 });
 
 test('What does not come: a closed order gives the missing part back to Store, a cancelled one goes to another vendor or back', () => {
