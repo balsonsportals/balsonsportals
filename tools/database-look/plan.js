@@ -25,6 +25,7 @@ const PLAN = (function (D) {
   const tones = (table, words) => { const o = {}; for (const w of words) { const t = w === 'Returned' ? (BACK_IS_TODO.includes(table) ? 'todo' : 'ok') : Object.keys(WORDS).find(k => WORDS[k].includes(w)); if (!t) throw new Error(`No colour for ${table}: ${w}`); (o[t] = o[t] || []).push(w); } return o; };
   const TECH = ['recordId', 'version', 'rev', 'entryCode', 'createdAt', 'updatedAt', 'seat', 'operator'], HASH = ['pinHash', 'salt', 'sessionHash', 'previousHash', 'hash', 'cardCode', 'fileId'];
   const WIDE = { name: 210, description: 260, agency: 210, title: 220, spec: 240, address: 260, value: 220, action: 200, record: 170, email: 210, company: 190, host: 160, fileName: 220, gapItem: 230, summary: 260, series: 170, party: 200, vendorId: 120, detail: 340, changes: 300, data: 300 };
+  const ALSO = { Rate_Table: { name: 390, source: 430, confirmedBy: 230 }, Settings: { name: 230, value: 300 }, Tools: { name: 290 }, Jobs: { detail: 520 }, Purchase_Order_Lines: { description: 290 }, Audit_Log: { action: 220, detail: 420 } };   // wider in this table
   const TYPE = { s: [130, 'left'], l: [240, 'left'], d: [108, 'center'], t: [190, 'left'], n: [100, 'right'], m: [115, 'right'], q: [105, 'right'], b: [105, 'center'], j: [200, 'left'] };
   const tables = {};
   for (const name of Object.keys(D.TABLES)) {
@@ -34,7 +35,7 @@ const PLAN = (function (D) {
     tables[name] = { db: t.db, part, seat: isLog ? t.db : part, about, freeze: t.plain ? 0 : 1, cols: D.columns(name).map((c, i) => {
       const tech = !t.plain && TECH.includes(c.name) && !t.fields.some(x => x.name === c.name) || HASH.includes(c.name), key = c.name === t.key;
       const words = (EXTRA[name] || {})[c.name] || (c.name === 'status' && c.one) || (name.startsWith('Clashing') && c.name === 'status' ? ['Open', 'Settled'] : null) || (name === 'Compliance' && c.name === 'result' ? c.one : null);
-      const longest = Math.max(...c.heading.split(/[\s]+/).map(w => w.length)), width = Math.max(tech ? 120 : key ? 170 : !['n', 'm', 'q', 'd', 'b'].includes(c.type) && (WIDE[c.name]) || TYPE[c.type][0], longest * 9 + 18);
+      const longest = Math.max(...c.heading.split(/[\s]+/).map(w => w.length)), width = Math.max(tech ? 120 : key ? 170 : !['n', 'm', 'q', 'd', 'b'].includes(c.type) && ((ALSO[name] || {})[c.name] || WIDE[c.name]) || TYPE[c.type][0], longest * 9 + 18);
       return [c.heading, tech && TYPE[c.type][0] === 190 ? 180 : width, words ? 'center' : TYPE[c.type][1], tech ? 'tech' : key ? 'key' : c.type === 'q' ? 'tbd' : ''].concat(words ? [tones(name, words)] : []);
     }) };
   }

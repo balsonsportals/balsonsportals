@@ -8,29 +8,35 @@
  * It prints the names of tables and counts only, never a record.
  *
  * Run by hand in Apps Script: lookTEST gives the look, offTEST takes it away again, checkTEST only takes the fingerprints. The same three exist for LIVE.
- * Run the look again after a version that brings a new table or column. It can be run as often as wanted.
+ * Run the look again after a version that brings a new table or column. It can be run as often as wanted, and leaves a database alone that has this look already.
  */
 function lookTEST() { return run_('TEST', dress_); }
 function offTEST() { return run_('TEST', plain_); }
-function checkTEST() { return run_('TEST', function () {}); }
+function checkTEST() { return run_('TEST', check_); }
 function lookLIVE() { return run_('LIVE', dress_); }
 function offLIVE() { return run_('LIVE', plain_); }
-function checkLIVE() { return run_('LIVE', function () {}); }
+function checkLIVE() { return run_('LIVE', check_); }
 
 const COVER = 'BALSONS';
 const FONT = 'Inter', INK = '#22313A', SOFT = '#6B7880', RED = '#E03C3C', LINE = '#E3E8EB';
 const TONE = { ok: ['#DDF3E4', '#17663A'], todo: ['#FDEFCF', '#8A5A00'], bad: ['#FBDDDD', '#A61C1C'], info: ['#DCE9FA', '#1A4C93'], off: ['#E9ECEE', '#66727A'] };
+const LOOK = '2';      // raise it after a change of the look, so that every database gets it again
 const REMIND = 'BALSONS: only look here. Make every change in the portals.';
 
 function run_(env, work) {
   if (!BOOKS[env]) throw new Error('The addresses of the ' + env + ' sheets are not in this copy of the script.');
-  const out = ['BALSONS DATABASE LOOK, ' + env], t0 = Date.now();
+  const out = ['BALSONS DATABASE LOOK, ' + env], t0 = Date.now(), stamp = BALSONS_DICTIONARY.VERSION + ' look ' + LOOK;
   Object.keys(BOOKS[env]).forEach(function (db) {
     const book = SpreadsheetApp.openById(BOOKS[env][db]), name = PLAN.books[db].title + (env === 'TEST' ? ' (TEST)' : '');
     if (book.getName() !== name) throw new Error('STOPPED. This is not ' + name + '. Nothing was changed in it.');
+    const noted = book.createDeveloperMetadataFinder().withKey('BALSONS_LOOK').find();
+    if (work === dress_ && noted.some(function (n) { return n.getValue() === stamp; })) { out.push('ALREADY DONE | ' + name); return; }
+    if (work !== check_ && Date.now() - t0 > 180000) { out.push('NOT YET | ' + name + ' | run the same function once more, Google ends every run after 6 minutes'); return; }
     const tables = book.getSheets().filter(function (s) { return PLAN.tables[s.getName()] && PLAN.tables[s.getName()].db === db; });
     const before = tables.map(print_);
     work(book, db, env, tables, out);
+    if (work !== check_) noted.forEach(function (n) { n.remove(); });
+    if (work === dress_) book.addDeveloperMetadata('BALSONS_LOOK', stamp);
     SpreadsheetApp.flush();
     const after = book.getSheets().filter(function (s) { return PLAN.tables[s.getName()]; }).map(print_);
     const changed = before.filter(function (b, i) { return !after[i] || b.mark !== after[i].mark; });
@@ -40,6 +46,7 @@ function run_(env, work) {
   console.log(out.join('\n'));
   return out.join('\n');
 }
+function check_() {}
 /** The fingerprint of a table: its size, every value and every number format. */
 function print_(sh) {
   const r = sh.getLastRow(), c = sh.getLastColumn(), body = r && c ? sh.getRange(1, 1, r, c) : null;
@@ -59,6 +66,7 @@ function letter_(n) { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s 
 
 function table_(sh, p) {
   undress_(sh);
+  sh.protect().setDescription(REMIND).setWarningOnly(true);
   const c = PLAN.colours[p.seat], most = sh.getMaxColumns(), rows = sh.getMaxRows(), last = letter_(most), at = function (i) { return p.cols[i] || ['', 140, 'left', '']; };
   sh.setTabColor(c.dark).setHiddenGridlines(true);
   // Whole columns, so that rows which the portals add later look the same.
@@ -94,20 +102,21 @@ function table_(sh, p) {
   });
   rule(sh.getRange('A:' + last), '=AND(ROW()>1,ISODD(ROW()),$A1<>"")', c.light);
   sh.setConditionalFormatRules(rules);
-  sh.protect().setDescription(REMIND).setWarningOnly(true);
 }
 /** Neighbouring columns with the same value, so that few calls are needed. Counts from 1. */
 function groups_(n, value) { const out = []; for (let i = 0; i < n; i++) { const v = value(i), g = out[out.length - 1]; if (g && g.v === v) g.to = i + 1; else out.push({ v: v, from: i + 1, to: i + 1 }); } return out; }
 
 /** Takes away what table_ gives. Number formats stay, so clearFormat is never used. */
 function undress_(sh) {
-  sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (x) { if (x.getDescription() === REMIND) x.remove(); });
+  const mine = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).filter(function (x) { return x.getDescription() === REMIND; });
+  if (!mine.length) return;                                      // it has no look yet
   sh.clearConditionalFormatRules();
   const most = sh.getMaxColumns();
-  for (let i = 1; i <= most; i++) for (let d = sh.getColumnGroupDepth(i); d > 0; d--) sh.getRange(1, i).shiftColumnGroupDepth(-1);
-  sh.showColumns(1, most);
+  sh.expandAllColumnGroups();
+  for (let i = 1; i <= most; i++) if (sh.getColumnGroupDepth(i) > 0) sh.getRange(1, i).shiftColumnGroupDepth(-1);
   sh.setFrozenColumns(0);
   sh.getRange('A:' + letter_(most)).setFontFamily(null).setFontSize(10).setFontColor(null).setFontWeight(null).setBackground(null).setHorizontalAlignment(null).setVerticalAlignment(null).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW).setBorder(false, false, false, false, false, false);
+  mine.forEach(function (x) { x.remove(); });
 }
 function plain_(book, db, env, tables) {
   tables.forEach(function (sh) {
@@ -132,30 +141,31 @@ function cover_(book, db, env, tables) {
   if (sh.getMaxColumns() > 5) sh.deleteColumns(6, sh.getMaxColumns() - 5);
   if (sh.getMaxRows() > all) sh.deleteRows(all + 1, sh.getMaxRows() - all);
   sh.setHiddenGridlines(true).setTabColor(RED);
-  [28, 230, 520, 200, 28].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  [28, 230, 500, 170, 28].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
   sh.getRange(1, 1, all, 5).setFontFamily(FONT).setFontSize(10).setFontColor(INK).setVerticalAlignment('middle').setBackground('#FFFFFF');
-  sh.setRowHeight(1, 14).setRowHeight(2, 46).setRowHeight(3, 34).setRowHeight(4, 14).setRowHeight(5, 40).setRowHeight(6, 58).setRowHeight(7, 16).setRowHeight(8, 34);
+  sh.setRowHeight(1, 14).setRowHeight(2, 46).setRowHeight(3, 34).setRowHeight(4, 14).setRowHeight(5, 40).setRowHeight(6, 50).setRowHeight(7, 16).setRowHeight(8, 34);
   sh.getRange('C2').setValue(PLAN.company).setFontSize(17).setFontWeight('bold').setVerticalAlignment('bottom');
   sh.getRange('C3').setValue(PLAN.tagline).setFontColor(SOFT).setVerticalAlignment('top');
   sh.getRange('D2').setValue(env).setFontSize(13).setFontWeight('bold').setHorizontalAlignment('center').setFontColor(env === 'LIVE' ? TONE.ok[1] : TONE.todo[1]).setBackground(env === 'LIVE' ? TONE.ok[0] : TONE.todo[0]);
   sh.getRange('D3').setValue(env === 'LIVE' ? 'Real records' : 'Only for trying').setHorizontalAlignment('center').setVerticalAlignment('top').setFontColor(SOFT);
   sh.getRange('B5:D5').setBackground(c.dark).setFontColor('#FFFFFF').setBorder(null, null, true, null, null, null, RED, SpreadsheetApp.BorderStyle.SOLID_THICK);
-  sh.getRange('B5').setValue('  ' + b.name).setFontSize(14).setFontWeight('bold');
+  sh.getRange('B5').setValue(' ' + b.name).setFontSize(14).setFontWeight('bold');
   sh.getRange('C5').setValue(b.about);
-  sh.getRange('B6').setValue('  Only look here').setFontWeight('bold').setFontColor(TONE.todo[1]);
+  sh.getRange('B6').setValue(' Only look here').setFontWeight('bold').setFontColor(TONE.todo[1]);
   sh.getRange('C6').setValue('Make every change in the portals. The portals find each record by its row and column, so typing, sorting or deleting here can damage the records.' + (b.secret ? ' Do not share this file: it holds ' + b.secret + '.' : ' Do not share this file.')).setWrap(true);
+  sh.getRange('C6:D6').merge();
   sh.getRange('B6:D6').setBackground(TONE.todo[0]);
-  sh.getRange('B8:D8').setValues([['  Table', 'What it holds', 'Written in']]).setFontWeight('bold').setFontColor(SOFT).setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  sh.getRange('B8:D8').setValues([[' Table', 'What it holds', 'Written in']]).setFontWeight('bold').setFontColor(SOFT).setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
   list.forEach(function (l, i) {
     const row = first + i, k = PLAN.colours[l[3]];
     if (typeof l[0] === 'string') {
       sh.setRowHeight(row, 32);
-      sh.getRange(row, 2, 1, 3).setValues([['  ' + l[0], '', l[2]]]).setBackground(k.light).setFontColor(k.dark).setFontWeight('bold');
+      sh.getRange(row, 2, 1, 3).setValues([[' ' + l[0], '', l[2]]]).setBackground(k.light).setFontColor(k.dark).setFontWeight('bold');
       return;
     }
     const name = l[0].getName();
     sh.setRowHeight(row, 27);
-    sh.getRange(row, 2).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('   ' + name.replace(/_/g, ' ')).setLinkUrl('#gid=' + l[0].getSheetId()).setTextStyle(SpreadsheetApp.newTextStyle().setForegroundColor(k.dark).setUnderline(false).setBold(true).build()).build());
+    sh.getRange(row, 2).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(' ' + name.replace(/_/g, ' ')).setLinkUrl('#gid=' + l[0].getSheetId()).setTextStyle(SpreadsheetApp.newTextStyle().setForegroundColor(k.dark).setUnderline(false).setBold(true).build()).build());
     sh.getRange(row, 3).setValue(l[1]);
     sh.getRange(row, 2, 1, 3).setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID);
   });
