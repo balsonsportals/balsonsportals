@@ -62,10 +62,18 @@
     let img; try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { throw X.fail('BAD_INPUT', file.name + ' cannot be opened here. Use JPG, PNG or PDF.'); }
     return [pageOf(img)];
   }
+  /** Asks Google for the text of a page, and once more by itself when Google is busy or did not answer. */
+  async function textOf(url) {
+    for (let n = 0; ; n++) {
+      try { return (await X.call('readPaper', { file: url }, 150000)).text; } catch (e) {
+        if (n || !['BUSY', 'SERVER', 'OFFLINE', 'NO_READING'].includes(e.code) || /not switched on/.test(e.message)) throw e.code === 'BUSY' ? X.fail('BUSY', 'Google is busy. Press "Read again" in a minute.') : e; await new Promise(r => setTimeout(r, 2500));
+      }
+    }
+  }
   async function readPage(p) {
     p.failed = ''; p.codes = await codesOf(p.url); if (p.text !== null) return;
     if (off) { p.failed = off; return; }
-    try { p.text = (await X.call('readPaper', { file: p.url }, 150000)).text; if (p.text.replace(/\W/g, '').length < 40) p.failed = 'Hardly any text was found. Is the page upright and sharp?'; }
+    try { p.text = await textOf(p.url); if (p.text.replace(/\W/g, '').length < 40) p.failed = 'Hardly any text was found. Is the page upright and sharp?'; }
     catch (e) { p.failed = S.problem(e, 'The reading'); if (/not switched on/.test(e.message)) off = p.failed; }
   }
   async function readAll(pages, say) { let next = 0, done = 0; const one = async () => { while (next < pages.length) { await readPage(pages[next++]); done++; say(done); } }; await Promise.all([one(), one()]); }
@@ -149,7 +157,7 @@
   const at = p => Math.min(p.at || 0, p.pages.length - 1);
   function picture(p) {
     if (!p.pages.length) return ''; const i = at(p), x = p.pages[i];
-    return '<div class="rd-pic"><div class="bp-row">' + (p.pages.length > 1 ? p.pages.map((y, k) => '<button type="button" class="bp-btn soft rd-tab" data-page="' + k + '" aria-pressed="' + (k === i) + '">' + (k + 1) + '</button>').join('') : '') + '<button type="button" class="bp-btn soft" id="rd-big">' + (p.big ? 'Smaller' : 'Larger') + '</button></div><div class="rd-see' + (p.big ? ' big' : '') + '" tabindex="0" aria-label="Picture of the paper"><img src="' + x.url + '" alt="Page ' + (i + 1) + ' of the paper"></div><div class="bp-row">' + button('rd-turn', 'Turn and read again') + chooser('rd-more', 'Add a page', ' soft') + (p.pages.length > 1 ? button('rd-cut', 'Page is of another bill') : '') + '</div></div>';
+    return '<div class="rd-pic"><div class="bp-row">' + (p.pages.length > 1 ? p.pages.map((y, k) => '<button type="button" class="bp-btn soft rd-tab" data-page="' + k + '" aria-pressed="' + (k === i) + '">' + (k + 1) + '</button>').join('') : '') + '<button type="button" class="bp-btn soft" id="rd-big">' + (p.big ? 'Smaller' : 'Larger') + '</button></div><div class="rd-see' + (p.big ? ' big' : '') + '" tabindex="0" aria-label="Picture of the paper"><img src="' + x.url + '" alt="Page ' + (i + 1) + ' of the paper"></div><div class="bp-row">' + (x.failed && x.text === null ? button('rd-again', 'Read again') : '') + button('rd-turn', 'Turn and read again') + chooser('rd-more', 'Add a page', ' soft') + (p.pages.length > 1 ? button('rd-cut', 'Page is of another bill') : '') + '</div></div>';
   }
   const input = (i, k, l, label, more) => '<label class="rd-' + k + '"><span>' + label + '</span><input data-i="' + i + '" data-l="' + k + '" autocomplete="off"' + (more || ' inputmode="decimal"') + ' value="' + esc(l[k]) + '"' + (l[k] === '' && k !== 'hsn' ? ' class="rd-gap"' : '') + '></label>';
   function lineHtml(l, i) {
@@ -186,6 +194,7 @@
         const on = (i, fn) => { if ($(i)) $(i).onclick = fn; }, f = $('rd-f');
         el.querySelectorAll('[data-page]').forEach(b => { b.onclick = () => { p.at = Number(b.dataset.page); again(); }; }); on('rd-big', () => { p.big = !p.big; again(); });
         on('rd-turn', () => reread(async () => { const i = at(p), old = p.pages[i], x = pageOf(await createImageBitmap(blobOf(old.url)), 90); await readPage(x); p.pages[i] = x; understand(p); }));
+        on('rd-again', () => reread(async () => { off = ''; await readPage(p.pages[at(p)]); understand(p); }));
         on('rd-cut', () => { const x = p.pages.splice(at(p), 1); papers.push(made(x)); understand(p); U.toast('The page stands as a paper of its own in the list.'); again(); });
         if ($('rd-more')) $('rd-more').onchange = e => { const l = Array.from(e.target.files); add(l, p); };
         on('rd-vendor', () => { const c = I.contact(p.r, [P.letterhead().phones, P.letterhead().email].join(' ')); T.editVendor(null, a => { if (a.key) p.v.vendorId = a.key; setTimeout(() => { if (S.arg() === id) again(); }, 60); }, { name: p.r.seller.v || '', gstin: vendorOf(p.r.gstin.v) ? '' : p.r.gstin.v, phone: c.phone, email: c.email }); });
