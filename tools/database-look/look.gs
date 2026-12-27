@@ -81,12 +81,13 @@ function table_(sh, p) {
   const head = sh.getRange(1, 1, 1, most);
   head.setBackground(c.dark).setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(10).setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP).setBorder(null, null, true, null, null, null, RED, SpreadsheetApp.BorderStyle.SOLID_THICK);
   sh.setRowHeight(1, 46);
+  sh.setColumnGroupControlPosition(SpreadsheetApp.GroupControlTogglePosition[at(0)[3] === 'tech' ? 'AFTER' : 'BEFORE']);      // Google refuses the button on the left of column A
   groups_(most, function (i) { return at(i)[3] === 'tech'; }).forEach(function (g) {
     if (!g.v) return;
     sh.getRange(1, g.from, 1, g.to - g.from + 1).setBackground('#66737B');
     sh.getRange(letter_(g.from) + ':' + letter_(g.to)).shiftColumnGroupDepth(1);
   });
-  if (p.cols.some(function (x) { return x[3] === 'tech'; })) { sh.setColumnGroupControlPosition(SpreadsheetApp.GroupControlTogglePosition.BEFORE); sh.collapseAllColumnGroups(); }
+  if (p.cols.some(function (x) { return x[3] === 'tech'; })) sh.collapseAllColumnGroups();
   sh.setFrozenRows(1);
   sh.setFrozenColumns(p.freeze);
   const rules = [], rule = function (range, formula, back, ink, bold) {
