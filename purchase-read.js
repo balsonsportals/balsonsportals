@@ -102,7 +102,7 @@
   // ---------------------------------------------------------------- The list of papers
   const chooser = (id, text, kind) => '<label class="bp-btn' + (kind || '') + ' rd-file" for="' + id + '">' + esc(text) + '</label><input type="file" id="' + id + '" class="bp-hide" accept="' + FILES + '" multiple>';
   function stateOf(p) {
-    if (p.saved) return ['ok', 'Saved, with Admin']; const v = p.v, twin = sameBill(v.vendorId, v.billNo, v.billDate); if (twin) return ['bad', 'In the list already'];
+    if (p.saved) return ['ok', 'Saved, with Admin']; if (p.pages.length && p.pages.every(x => x.failed && !x.codes.length)) return ['bad', 'Could not be read']; const v = p.v, twin = sameBill(v.vendorId, v.billNo, v.billDate); if (twin) return ['bad', 'In the list already'];
     const x = sums(p); return !v.vendorId ? ['warn', 'Vendor is new'] : x.fits ? ['run', 'Ready to check'] : ['warn', 'Something is missing'];
   }
   function drawList() {

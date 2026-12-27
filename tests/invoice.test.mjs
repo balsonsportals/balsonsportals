@@ -41,7 +41,7 @@ test('Several pages: the totals stand on the last one, pages in the wrong order 
   const one = TOP('M/9', '05-Oct-2026') + ROWS + 'Page 1 of 2\n', two = TOP('M/9', '05-Oct-2026') + 'SN\nDescription of Goods\nHSN\nQty\nRate\nAmount\n3\nSample File 10 IN\n82031000\n5 NOS\n90.00\n450.00\nTaxable Value\n905.00\nCGST 9 %\n81.45\nSGST 9 %\n81.45\nRound Off\n0.10\nGrand Total\n1,068.00\nPage 2 of 2\n', other = TOP('Z/1', '06-Oct-2026') + ROWS + END;
   for (const l of [[one, two], [two, one]]) { const r = read(l); assert.equal(r.whole, true); assert.deepEqual(r.items.map(x => [x.name, x.amount]), [['Sample Hammer 450 G', 200], ['Sample Rope 12 MM', 255], ['Sample File 10 IN', 450]]); assert.equal(r.total.v, 1068); assert.deepEqual(r.pages.missing, []); }
   assert.deepEqual(read([one]).pages.missing, [2]); assert.deepEqual(read([one, two, two]).pages.twice, [2]); assert.deepEqual(read([one, two, other]).pages.strange, [{ at: 2, no: 'Z/1' }]); assert.equal(read([one, two, other]).items.length, 3);
-  assert.deepEqual(I.group([two, other, one].map(text => ({ text }))), [[0, 2], [1]]); assert.deepEqual(I.group([]), []);
+  assert.deepEqual(I.group([two, other, one].map(text => ({ text }))), [[0, 2], [1]]); assert.deepEqual(I.group([]), []); assert.deepEqual(I.group([one, '', two, ''].map(text => ({ text }))), [[0, 2], [1], [3]], 'a page of which nothing was read stands alone');
 });
 test('A quotation, a bill without GST and a paper that is made out to somebody else', () => {
   assert.equal(read(TOP('Q-1', '05-Oct-2026', ALPHA, 'QUOTATION') + ROWS + END).paper, 'Quotation'); assert.equal(read(TOP('Q-1', '05-Oct-2026', BETA) + ROWS + END).gstin.v, BETA);

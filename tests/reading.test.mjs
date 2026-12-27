@@ -14,15 +14,14 @@ const after = (g, data, c = code(), seat = 'purchase') => g.as(seat, 'boughtBefo
 const pay = (g, data) => g.as('purchase', 'save', { entries: [entry('Vendor_Payments', 'create', { kind: 'Bill', date: day(0), method: 'UPI', ...data })] }).results[0];
 
 test('A photo is read by Google, the document is deleted at once, and its text never stands in a log', () => {
-  const g = open(), secret = 'Sample Traders 27 lines of a bill';
-  for (const how of ['blob', 'text', 'answer']) { g.readingOn(() => secret, how); const before = Object.keys(g.files).length; assert.equal(fine(g.as('purchase', 'readPaper', { file: JPEG })).text, secret, how); assert.equal(Object.keys(g.files).length, before, 'the document is gone'); }
-  g.readingOn(() => null); const before = Object.keys(g.files).length; assert.equal(no(g.as('purchase', 'readPaper', { file: JPEG }), /could not read this photo/).code, 'NO_READING'); assert.equal(Object.keys(g.files).length, before);
+  const g = open(), secret = 'Sample Traders 27 lines of a bill, ₹ 1,250.00 – ' + 'one more line '.repeat(400) + 'THE END', before = Object.keys(g.files).length; g.readingOn(() => secret); assert.equal(fine(g.as('purchase', 'readPaper', { file: JPEG })).text, secret, 'the whole text, not only the first 1,000 letters'); assert.equal(Object.keys(g.files).length, before, 'the document is gone');
+  for (const [text, how] of [[null, ''], [secret, 'no permission']]) { g.readingOn(() => text, how); assert.equal(no(g.as('purchase', 'readPaper', { file: JPEG }), /could not read this photo/).code, 'NO_READING'); assert.equal(Object.keys(g.files).length, before); }
   assert.doesNotMatch(g.logs.join('\n') + JSON.stringify(g.table('Audit_Log')), /Sample Traders|text of the paper/);
   for (const s of ['hr', 'gate', 'store']) assert.equal(g.as(s, 'readPaper', { file: JPEG }).code, 'NOT_ALLOWED', s); assert.equal(g.locked, false);
   for (const file of ['', 'data:image/png;base64,iVBORw0KGgo=', 'data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,' + 'A'.repeat(4e6)]) no(g.as('purchase', 'readPaper', { file }), /JPG of at most 2 MB/);
 });
 test('Without the Google service the portal says so, and the bill can be typed', () => {
-  const g = open(); assert.equal(no(g.as('purchase', 'readPaper', { file: JPEG }), /not switched on/).code, 'NO_READING'); assert.match(g.run('tryReading()'), /does not work yet/); g.readingOn(() => ''); assert.match(g.run('tryReading()'), /works/);
+  const g = open(); assert.equal(no(g.as('purchase', 'readPaper', { file: JPEG }), /not switched on/).code, 'NO_READING'); assert.match(g.run('tryReading()'), /does not work yet/); g.readingOn(() => 'BALSONS 2027', 'no permission'); assert.match(g.run('tryReading()'), /does not work yet/); g.readingOn(() => ''); assert.match(g.run('tryReading()'), /gave back no words/); g.readingOn(() => 'BALSONS 2027'); assert.match(g.run('tryReading()'), /works/);
   no(readyGoogle().as('admin', 'readPaper', { file: JPEG }), /not open yet/);
 });
 

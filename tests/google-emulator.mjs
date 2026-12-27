@@ -109,7 +109,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
       getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },
       getStorageUsed: () => 1e9, getStorageLimit: () => 15e9 },
     SpreadsheetApp: { create: n => book(makeFile(n, rootFolder, { sheets: [new Sheet('Sheet1')] })), openById: id => { const f = g.files[id]; if (!f || !f.sheets) throw new Error('Document not found'); return guarded(book(f)); }, flush() { if (g.failFlush) { g.failFlush = false; throw new Error('Service Spreadsheets failed'); } } },
-    ScriptApp: { getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn })), newTrigger: fn => { const t = { fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
+    ScriptApp: { getOAuthToken: () => 'token-of-the-script', getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn })), newTrigger: fn => { const t = { fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
     MailApp: { sendEmail: (to, subject, body) => g.mails.push({ to, subject, body }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
@@ -120,11 +120,15 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };
   g.sheet = (db, table) => g.files[g.props['DB_' + db]].sheets.find(s => s.name === table);
   g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
-  /** Switches the service "Drive API" on. textOf: gives the text that Google reads from the bytes of a photo. */
-  g.readingOn = (textOf, how = 'blob') => { g.context.Drive = { Files: {
+  /** Switches the service "Drive API" on. textOf: gives the text that Google reads from the bytes of a photo. how: 'no permission' when the script may not fetch the text.
+   * As in real Google the service itself gives only the first 1,000 letters of an export, inside an error message, and the whole text comes from its address. */
+  g.readingOn = (textOf, how = '') => { g.context.Drive = { Files: {
     create(meta, blob, o) { if (o.ocrLanguage !== 'en' || meta.mimeType !== 'application/vnd.google-apps.document') throw new Error('Wrong request'); const f = makeFile(meta.name, g.folders[meta.parents[0]], { text: textOf(Buffer.from(blob.bytes.map(x => x & 255))), type: meta.mimeType }); return { id: f.id }; },
-    export(id, type, o) { const t = g.files[id].text; if (type !== 'text/plain' || o.alt !== 'media' || t === null) throw new Error('The text of the paper stands in this message: ' + t); return how === 'text' ? t : how === 'answer' ? { getContentText: () => t } : { getDataAsString: () => '\ufeff' + t }; },
-    remove(id) { if (!g.files[id]) throw new Error('File not found'); delete g.files[id]; } } }; };
+    export(id) { throw new Error('Response Code: 200. Message: ' + String(g.files[id].text).slice(0, 1000)); },
+    remove(id) { if (!g.files[id]) throw new Error('File not found'); delete g.files[id]; } } };
+    g.context.UrlFetchApp = { fetch(url, o) {
+      if (how === 'no permission') throw new Error('You do not have permission to call UrlFetchApp.fetch'); const m = url.match(/^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^/?]+)\/export\?mimeType=text%2Fplain$/), t = m && g.files[m[1]] ? g.files[m[1]].text : null, ok = t !== null && o.headers.Authorization === 'Bearer token-of-the-script';
+      if (!ok && !o.muteHttpExceptions) throw new Error('Request failed: ' + t); return { getResponseCode: () => ok ? 200 : 403, getContentText: () => ok ? '\ufeff' + t : 'The text of the paper stands in this answer: ' + t }; } }; };
   /** A file that is already in the Drive of the owner account. */
   g.driveFile = (name, type, bytes = [1], sharing = 'PRIVATE') => Object.assign(makeFile(name, rootFolder, { bytes, type }), { sharing }).getUrl();
   g.setupCode = () => (g.logs.join('\n').match(/SETUP CODE: (\S+)/g) || []).pop()?.split(' ').pop();
