@@ -7,7 +7,7 @@ Object.assign(RULES, {
   Vendors: { check: checkVendor_ }, Buy_Items: { check: checkBuyItem_ }, Site_Requests: { check: checkRequest_ }, Purchase_Orders: { check: checkOrder_ }, Purchase_Order_Lines: { check: checkOrderLine_, after: afterOrderLine_ },
   Vendor_Bills: { check: checkVendorBill_ }, Vendor_Payments: { check: checkVendorPayment_, after: afterVendorPayment_ }
 });
-const ORDER_BY_SERVER = ['revision', 'value', 'tax', 'total', 'aboveLowest', 'vendorCopy', 'comment', 'approvedBy', 'approvedAt', 'sentAt', 'sentHow', 'sentCopies', 'endReason', 'status'];
+const ORDER_BY_SERVER = ['after', 'revision', 'value', 'tax', 'total', 'aboveLowest', 'vendorCopy', 'comment', 'approvedBy', 'approvedAt', 'sentAt', 'sentHow', 'sentCopies', 'endReason', 'status'];
 /* A change of one of these needs a new approval, like every change of a line. */
 const ORDER_TERMS = ['vendorId', 'taxKind', 'charges', 'paymentDays', 'terms', 'hireUnit'];
 const BILL_BY_SERVER = ['vendorId', 'amount', 'tax', 'total', 'passedLines', 'passed', 'advance', 'paid', 'dueDate', 'reason', 'passedBy', 'passedAt', 'status'];
@@ -110,25 +110,29 @@ function checkRequest_(c) {
 }
 
 // ---- Orders and their lines
+function charges_(list) {
+  if (!Array.isArray(list) || list.length > Q.MOST_CHARGES) refuse_('An order has at most ' + Q.MOST_CHARGES + ' other charges.', 'BAD_INPUT');
+  return list.map(function (x) {
+    const l = Array.isArray(x) ? x : [], text = text_(l[0], 80), amount = C.clean({ type: 'm' }, l[1]), gst = C.clean({ type: 'n' }, l[2]);
+    const bad = !text ? 'Write what the other charge is for.' : C.problem({ type: 'm', heading: 'The amount of ' + text, req: true, check: 'moreThan0' }, amount) || C.problem({ type: 'n', heading: 'The GST of ' + text, req: true, check: 'percent' }, gst);
+    if (bad) refuse_(bad, 'BAD_INPUT');
+    return [text, amount, gst];
+  });
+}
 function checkOrder_(c) {
   if (c.operation === 'cancel') refuse_('Use the button Cancel the order and say what happens with the requirement.');
   serverOnly_(c, ORDER_BY_SERVER);
   const o = c.rec, d = next_(c);
   if (o && Q.FINAL.indexOf(o.status) !== -1) refuse_(o.orderId + ' is ' + o.status.toLowerCase() + ' and cannot be changed.');
   fixed_(c, ['kind'], 'The kind of an order cannot be changed. Cancel this order and make a new one.');
+  if (o && o.after) fixed_(c, ['vendorId'], 'The bill belongs to this vendor. Cancel the order and enter the bill again.');
   const vendor = !o || (c.data.vendorId !== undefined && c.data.vendorId !== o.vendorId) ? known_('Vendors', d.vendorId, 'Vendor') : null;
   if (vendor) {
     if (vendor.status !== 'Active') refuse_(vendor.name + ' is blocked and gets no new order.');
     if (o) { const lines = linesOf_(o.orderId); gateFree_(o, lines); if (lines.some(function (l) { return l.accepted > 0; }) || moneyFor_(o.orderId)) refuse_('Goods or money of ' + o.orderId + ' belong to this vendor already. Close the order and make a new one for the other vendor.'); }
   }
   if (c.data.charges !== undefined && c.data.charges !== '') {
-    if (!Array.isArray(c.data.charges) || c.data.charges.length > Q.MOST_CHARGES) refuse_('An order has at most ' + Q.MOST_CHARGES + ' other charges.', 'BAD_INPUT');
-    c.data.charges = c.data.charges.map(function (x) {
-      const l = Array.isArray(x) ? x : [], text = text_(l[0], 80), amount = C.clean({ type: 'm' }, l[1]), gst = C.clean({ type: 'n' }, l[2]);
-      const bad = !text ? 'Write what the other charge is for.' : C.problem({ type: 'm', heading: 'The amount of ' + text, req: true, check: 'moreThan0' }, amount) || C.problem({ type: 'n', heading: 'The GST of ' + text, req: true, check: 'percent' }, gst);
-      if (bad) refuse_(bad, 'BAD_INPUT');
-      return [text, amount, gst];
-    });
+    c.data.charges = charges_(c.data.charges);
   }
   if (!o) {
     if (!c.data.date) c.data.date = C.todayIndia();
@@ -151,10 +155,11 @@ function checkOrderLine_(c) {
     if (came) refuse_(came + ' ' + l.unit + ' of ' + l.description + ' have come already. Change the quantity to what has come instead.');
     return;
   }
-  const others = linesOf_(o.orderId).filter(function (x) { return x.recordId !== (l || {}).recordId; }), work = o.kind === 'Repair or testing', service = o.kind === 'Service';
-  if (!l && others.length >= Q.MOST_LINES) refuse_('An order has at most ' + Q.MOST_LINES + ' items. Use a second order for more.');
+  const others = linesOf_(o.orderId).filter(function (x) { return x.recordId !== (l || {}).recordId; }), work = o.kind === 'Repair or testing', service = o.kind === 'Service', most = o.after ? Q.MOST_AFTER : Q.MOST_LINES;
+  if (!l && others.length >= most) refuse_('An order has at most ' + most + ' items. Use a second order for more.');
   if (came && (d.itemId !== l.itemId || d.qty < came)) refuse_(came + ' ' + l.unit + ' of ' + l.description + ' have come already.', 'BAD_INPUT');
-  if (d.itemId || !work) {
+  if (o.after) { if (d.itemId && (!l || d.itemId !== l.itemId)) bought_(d.itemId); }        // the words and the unit stay as they stand on the bill
+  else if (d.itemId || !work) {
     const tool = bought_(d.itemId), is = !l || d.itemId !== l.itemId;
     if (is && tool.status !== 'Active') refuse_(tool.itemId + ' is not in use.');
     if (is && !work && service !== Q.isService(tool.category)) refuse_(service ? tool.name + ' is not a service. Make an order for goods.' : tool.name + ' is a service. Make an order of the kind Service.', 'BAD_INPUT');
@@ -208,6 +213,7 @@ function orderStep_(b, me) {
 const WITH_SUBMIT = ['quoteReason', 'vendorReason', 'taxKind', 'taxReason', 'note'];
 function submitOrder_(was, lines, x) {
   onlyFrom_(was, ['Draft', 'Returned']);
+  if (was.after) return resubmit_(was, lines, x);
   const typed = {}, sent = x.b.data || {};
   WITH_SUBMIT.forEach(function (n) { if (sent[n] !== undefined) typed[n] = C.clean(D.field('Purchase_Orders', n), sent[n]); });
   const o = Object.assign({}, was, typed); refuseBad_(C.validate('Purchase_Orders', o, Object.keys(typed)));
@@ -232,8 +238,10 @@ function submitOrder_(was, lines, x) {
   if (few && text_(o.quoteReason, 500).length < 3) refuse_('Write why ' + C.many(few, 'item has', 'items have') + ' fewer than ' + Q.QUOTES + ' quotes.', 'FEW_QUOTES');
   if (above && text_(o.vendorReason, 500).length < 3) refuse_('This order costs Rs ' + above + ' more than the lowest quotes. Write why this vendor was chosen.', 'NOT_LOWEST');
   const sum = Q.orderSum(lines, o.charges, o.taxKind);
-  return Object.assign(typed, { status: 'With Admin', value: sum.value, tax: sum.tax, total: sum.total, aboveLowest: above || '', comment: '', vendorCopy: { name: vendor.name, contact: vendor.contact, phone: vendor.phone, email: vendor.email, address: vendor.address, gstin: vendor.gstin } });
+  return Object.assign(typed, { status: 'With Admin', value: sum.value, tax: sum.tax, total: sum.total, aboveLowest: above || '', comment: '', vendorCopy: vendorCopy_(vendor) });
 }
+/** The vendor as it stands on the order. Later changes of the vendor do not change it. */
+function vendorCopy_(v) { return { name: v.name, contact: v.contact, phone: v.phone, email: v.email, address: v.address, gstin: v.gstin }; }
 function sentOrder_(o, lines, x) {
   onlyFrom_(o, ['Approved']);
   const how = text_(x.b.how, 40);
@@ -277,8 +285,9 @@ function closeOrder_(o, lines, x) {
   return { status: 'Closed', endReason: x.why };
 }
 function cancelOrder_(o, lines, x) {
-  if (Q.FINAL.indexOf(o.status) !== -1) refuse_(o.orderId + ' is ' + o.status.toLowerCase() + '.');
+  if (Q.FINAL.indexOf(o.status) !== -1 && !(o.after && o.status === 'Received')) refuse_(o.orderId + ' is ' + o.status.toLowerCase() + '.');
   if (x.why.length < 3) refuse_('Give a reason for cancelling this order.', 'BAD_INPUT');
+  if (o.after) return cancelAfter_(o, x);
   if (lines.some(function (l) { return l.accepted > 0; })) refuse_('A part of ' + o.orderId + ' has come. Close the order instead.');
   gateFree_(o, lines);
   if (moneyFor_(o.orderId)) refuse_('An advance was noted for ' + o.orderId + '. Note its return first by cancelling that payment.');
@@ -349,6 +358,7 @@ function workDone_(b, me) {
   if (l.entryCode !== code) {
     if (me.mode !== D.MODES[me.seat][0] && me.mode !== 'Storekeeper') refuse_('This is not available in ' + me.mode + ' mode.');
     if (!Q.isWork(o)) refuse_('Goods are accepted from the Gate entry.');
+    if (o.after) refuse_(o.orderId + ' was made after the purchase. There is nothing to confirm.');
     if (Q.ON_THE_WAY.concat('Received').indexOf(o.status) === -1) refuse_(o.orderId + ' is ' + o.status + '. The work can be confirmed when the order was sent.');
     if (typeof qty !== 'number' || qty < 0 || qty > l.qty) refuse_('Enter 0 to ' + l.qty + '.', 'BAD_INPUT');
     fullUnits_({ uom: l.unit }, qty);
@@ -364,25 +374,31 @@ function workDone_(b, me) {
 }
 
 // ---- Bills of vendors
+/** The same bill of a vendor is entered once in a financial year. */
+function billOnce_(vendorId, billNo, billDate, but) {
+  const no = sameText_(billNo), year = C.financialYear(billDate);
+  if (!no) refuse_('Enter the bill number of the vendor.', 'BAD_INPUT');
+  const twin = whereIs_('Vendor_Bills', 'vendorId', vendorId).filter(function (x) { return x.recordId !== but && sameText_(x.billNo) === no && C.financialYear(x.billDate) === year; })[0];
+  if (twin) refuse_('Bill ' + twin.billNo + ' of this vendor is in the list already as ' + twin.billId + '.', 'IN_USE');
+}
 function checkVendorBill_(c) {
   const b = c.rec;
+  const after = (findRow_('Purchase_Orders', 'orderId', b ? b.orderId : c.data.orderId) || {}).after;
+  if (after && (!b || c.operation === 'cancel')) refuse_(b ? 'This bill and its order belong together. Cancel the order ' + b.orderId + ', and both are taken back.' : c.data.orderId + ' was made from one bill and takes no other.');
   if (c.operation === 'cancel') { if (b.paid > 0) refuse_('Something was paid on ' + b.billId + '. Cancel that payment first.'); return; }
   serverOnly_(c, BILL_BY_SERVER);
   fixed_(c, ['orderId']);
-  if (b && b.status !== 'To check' && b.status !== 'On hold') { if (Object.keys(c.data).some(function (k) { return k !== 'note' && k !== 'file'; })) refuse_(b.billId + ' is ' + b.status.toLowerCase() + '. Cancel it with a reason and enter it again.'); return; }
+  if (b && (after || (b.status !== 'To check' && b.status !== 'On hold'))) { if (Object.keys(c.data).some(function (k) { return ['note', 'file', 'paper', 'paidBefore'].indexOf(k) === -1 && JSON.stringify(c.data[k]) !== JSON.stringify(b[k]); })) refuse_(after ? 'The figures of this bill are corrected on its order, ' + b.orderId + '.' : b.billId + ' is ' + b.status.toLowerCase() + '. Cancel it with a reason and enter it again.'); return; }
   const d = next_(c), o = known_('Purchase_Orders', d.orderId, 'Order');
-  if (!o.sentAt) refuse_(o.orderId + ' was not sent to the vendor yet.');
+  if (!o.sentAt && !o.after) refuse_(o.orderId + ' was not sent to the vendor yet.');
   c.data.vendorId = o.vendorId;
   if (d.file && !/^[\w-]{16,60}$/.test(d.file)) refuse_('The file of the bill could not be read.', 'BAD_INPUT');
   if (!b || c.data.billNo !== undefined || c.data.billDate !== undefined) {
-    const no = sameText_(d.billNo), year = C.financialYear(d.billDate);
-    if (!no) refuse_('Enter the bill number of the vendor.', 'BAD_INPUT');
-    const twin = whereIs_('Vendor_Bills', 'vendorId', o.vendorId).filter(function (x) { return x.recordId !== (b || {}).recordId && sameText_(x.billNo) === no && C.financialYear(x.billDate) === year; })[0];
-    if (twin) refuse_('Bill ' + twin.billNo + ' of this vendor is in the list already as ' + twin.billId + '.', 'IN_USE');
+    billOnce_(o.vendorId, d.billNo, d.billDate, (b || {}).recordId);
   }
-  if (b && c.data.lines === undefined) return;
+  if (b && c.data.lines === undefined && c.data.round === undefined) return;
   const lines = linesOf_(o.orderId), seen = {};
-  if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > Q.MOST_LINES + Q.MOST_CHARGES) refuse_('Enter what stands on the bill.', 'BAD_INPUT');
+  if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > (o.after ? Q.MOST_AFTER : Q.MOST_LINES) + Q.MOST_CHARGES) refuse_('Enter what stands on the bill.', 'BAD_INPUT');
   c.data.lines = d.lines.map(function (x) {
     const l = Array.isArray(x) ? x : [], ref = String(l[0]), m = /^charge-(\d+)$/.exec(ref), name = m ? ((o.charges || [])[m[1]] || [])[0] : (lines.filter(function (y) { return y.lineId === ref; })[0] || {}).description;
     if (!name || seen[ref]) refuse_('A line of the bill is not on ' + o.orderId + ', or stands there twice.', 'BAD_INPUT');
@@ -392,7 +408,9 @@ function checkVendorBill_(c) {
     if (bad) refuse_(bad, 'BAD_INPUT');
     return [ref, qty, rate, gst];
   });
-  const x = Q.billCheck(o, lines, { lines: c.data.lines }, []).billed;
+  const most = Q.roundMost(c.data.lines.map(function (l) { return { qty: l[1], gst: l[3] }; }));
+  if (Math.abs(whole0_(d.round)) > most) refuse_('The total on the paper is Rs ' + Math.abs(d.round) + ' away from its lines. Only Rs ' + most + ' can be rounding. Correct the lines or the total.', 'BAD_INPUT');
+  const x = Q.billCheck(o, lines, { lines: c.data.lines, round: d.round }, []).billed;
   Object.assign(c.data, { amount: x.amount, tax: x.tax, total: x.total }, b ? {} : { status: 'To check', paid: 0 });
 }
 /** The days on which Store accepted goods of a line, in the order of time. */
@@ -416,16 +434,22 @@ function billStep_(b, me) {
     audit_(me, 'VENDOR_BILL_HELD', bill.billId, why, code);
     return answer();
   }
+  passBill_(bill, code, me, why, b.at);
+  return answer();
+}
+/** Passes what is allowed. all: only a bill that matches to the paisa, and otherwise nothing happens. */
+function passBill_(bill, code, me, why, at, all) {
   const o = findRow_('Purchase_Orders', 'orderId', bill.orderId), lines = linesOf_(o.orderId), others = whereIs_('Vendor_Bills', 'orderId', o.orderId).filter(function (x) { return x.recordId !== bill.recordId; });
+  if (o.after && !all && Q.WITH_GOODS.indexOf(o.status) === -1) refuse_('Admin has not approved ' + o.orderId + ' yet.');
   const x = Q.billCheck(o, lines, bill, others), vendor = findRow_('Vendors', 'vendorId', o.vendorId), today = C.todayIndia();
+  if (all && x.lines.some(function (l) { return l.bad.length; })) return;
   if (!(x.pass.total > 0)) refuse_('Nothing of this bill can be passed yet. ' + x.lines.map(function (l) { return l.name + ': ' + (l.bad.join(', ') || 'nothing'); }).join('. ').slice(0, 300) + '.');
   const days = x.lines.map(function (l) { const line = lines.filter(function (y) { return y.lineId === l.ref; })[0]; return line && l.passQty ? Q.firstDay(gotDays_(o, line), l.before / (line.times || 1)) : ''; }).filter(String).sort();
-  const from = o.kind === 'Hire' ? [days[0] || today, bill.billDate].sort()[1] : days[0] || today;                      // hire is paid for the time that has passed, so its bill counts
+  const from = o.after ? bill.billDate : o.kind === 'Hire' ? [days[0] || today, bill.billDate].sort()[1] : days[0] || today;                      // hire is paid for the time that has passed, so its bill counts
   const advance = Math.min(Math.max(0, Q.openAdvance(o.orderId, whereIs_('Vendor_Payments', 'orderId', o.orderId), others)), x.pass.total);
   applyChange_('Vendor_Bills', bill, { status: advance >= x.pass.total ? 'Paid' : 'Passed', reason: '', passed: x.pass.total, advance: advance || '', paid: 0, dueDate: Q.addDays(from, Q.payDays(vendor, o)), passedBy: me.operator, passedAt: now_(),
-    passedLines: x.lines.filter(function (l) { return l.passQty > 0 && l.passAmount > 0; }).map(function (l) { return [l.ref, l.passQty, l.passRate, l.passAmount, l.passTax]; }) }, code, me, why, b.at);
+    passedLines: x.lines.filter(function (l) { return l.passQty > 0 && l.passAmount > 0; }).map(function (l) { return [l.ref, l.passQty, l.passRate, l.passAmount, l.passTax]; }) }, code, me, why, at);
   audit_(me, 'VENDOR_BILL_PASSED', bill.billId, 'Rs ' + x.pass.total + ' of Rs ' + x.billed.total + (advance ? ', advance Rs ' + advance + ' taken off' : ''), code);
-  return answer();
 }
 
 // ---- Payments and advances. The portal notes them and moves no money.
@@ -435,7 +459,7 @@ function checkVendorPayment_(c) {
     if (p.kind === 'Advance' && Q.openAdvance(p.orderId, whereIs_('Vendor_Payments', 'orderId', p.orderId), whereIs_('Vendor_Bills', 'orderId', p.orderId)) < Q.paid(p)) refuse_('A bill has used this advance already. Cancel that bill first.');
     return;
   }
-  if (p) { fixed_(c, ['kind', 'orderId', 'billId', 'vendorId', 'date', 'amount', 'tds', 'method'], 'A payment is not edited. Cancel it with a reason and enter it again.'); return; }
+  if (p) { fixed_(c, ['kind', 'orderId', 'billId', 'vendorId', 'amount', 'tds'], 'The amount of a payment is not edited. Cancel it with a reason and enter it again.'); return; }
   const d = c.data, sum = Q.paid(d);
   if (!(d.amount > 0)) refuse_('Enter the amount that was paid.', 'BAD_INPUT');
   if (d.kind === 'Bill') {

@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** all five portals. LIVE is open since 27 December 2026 (2027.22). TEST carries gateway 2027.23, in which the GST of hire, repair and services follows the registration in Maharashtra.
+**State:** all five portals. LIVE is open since 27 December 2026 and runs 2027.23. 2027.24 is new: the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before. It goes to TEST first. A script without the service "Drive API" works as before, and the page then asks for the figures to be typed.
 
 | Path | Contents |
 |---|---|
@@ -15,18 +15,18 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `gate.html`, `gate.css`, `gate.js`, `gate-main.js` | The Main Gate Portal: dashboard, reports, backup and reserved numbers |
 | `gate-material.js`, `gate-challan.js`, `gate-people.js`, `gate-papers.js`, `gate-help.js` | Inward and outward; Challan v4 with returns in parts; workers, visitors, vehicles, contractors and who is inside; the printed papers; the help in English and Hindi |
 | `purchase.html`, `purchase.css`, `purchase.js`, `purchase-main.js` | The Purchase Portal: dashboard, requirements and the parts that its screens share |
-| `purchase-buy.js`, `purchase-orders.js`, `purchase-pay.js`, `purchase-other.js`, `purchase-records.js`, `purchase-help.js` | Enquiries and the comparison of quotes; orders with approval, changes and papers; deliveries, bills of vendors and payments; goods and services that are not tools, and what the site asks for; vendors, spending, report R04, log and backup; the help in English and Hindi |
+| `purchase-buy.js`, `purchase-orders.js`, `purchase-pay.js`, `purchase-read.js`, `purchase-other.js`, `purchase-records.js`, `purchase-help.js` | Enquiries and the comparison of quotes; orders with approval, changes and papers; deliveries, bills of vendors and payments; bills from photos and PDFs; goods and services that are not tools, and what the site asks for; vendors, spending, report R04, log and backup; the help in English and Hindi |
 | `admin-purchase.js`, `store-orders.js` | The orders in the Admin Portal (approval and quick screen), and the goods of an order in the Store Portal |
 | `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, tools (scan, camera, sign, vault, links), windows and design used by every portal |
-| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `purchase.js` (all sums of orders, bills and due dates, used by both too), `orders.js` (the papers and states of an order), `reports.js` (the five tool reports), `frame.js` (side menu, top line and phone keys, the same in all portals), `shell.js` (screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
+| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `purchase.js` (all sums of orders, bills and due dates, used by both too), `invoice.js` (from the text and the QR code of a bill to its figures), `orders.js` (the papers and states of an order), `reports.js` (the five tool reports), `frame.js` (side menu, top line and phone keys, the same in all portals), `shell.js` (screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
 | `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js`, `purchase-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
 | `store-photos.js`, `photos/` | The typical pictures of the tools, with the maker and the licence of each one in `photos/photos.js`. `tools/photos.mjs` writes that file from a private link file. Item names never go into it |
 | `help/` | The pictures of the help, the two manual PDFs and the four quick-cards. The offline manual is made from them when the site is built |
-| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs`, `7_tools.gs`, `8_gate.gs` and `8_purchase.gs` hold the rules of each table. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into six files |
+| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs`, `7_tools.gs`, `8_gate.gs` and `8_purchase.gs` hold the rules of each table. `8_reading.gs` lets Google read a photo and saves goods that were bought before. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into six files |
 | `config/` | The published gateway address for TEST and for LIVE |
-| `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site |
+| `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site. `libs/reading/` reads QR codes and PDFs and is loaded only when a bill is scanned |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |
 
 ## Work on it

@@ -346,8 +346,13 @@ function auditMany_(events) {
   append_('Audit_Log', rows);
   setJson_('AUDIT_HEAD', head);
 }
-/** Checks up to 20,000 rows in one call. The page calls again with "next" until it is null. */
+/** Checks up to 20,000 rows in one call. The page calls again with "next" until it is null.
+ * A row that is written during the first look makes the log seem broken. So a bad result is looked at once more while nobody can write. Nobody who holds the lock may call this. */
 function checkAudit_(b) {
+  const r = auditLook_(b);
+  return r.intact ? r : withLock_(function () { return auditLook_(b); });
+}
+function auditLook_(b) {
   const cols = D.columns('Audit_Log'), sh = sheet_('Audit_Log'), total = Math.max(0, sh.getLastRow() - 1), head = json_('AUDIT_HEAD', { seq: 0, hash: 'START' });
   const from = Math.max(1, Math.floor(Number(b.from)) || 1), size = Math.min(20000, total - from + 1);
   let prev = 'START';

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import * as W from '../../tests/browser.mjs';
 import { HOME } from '../assemble.mjs';
-import { AADHAAR, CAR, CRANE, FACE, FITTER, ENGINEER, MOBILE, MONTH, day, site } from './data.mjs';
+import { AADHAAR, CAR, CRANE, FACE, FITTER, ENGINEER, MOBILE, MONTH, boughtBefore, day, papers, site } from './data.mjs';
 
 const OUT = join(HOME, 'help', 'pictures'), LIST = join(HOME, 'help', 'pictures.js'), require = createRequire(import.meta.url), D = require('../../shared/dictionary.js');
 const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' };
@@ -26,7 +26,10 @@ const FIRST = ['7', '3', '9', '2', '6', '4'].join('');                      // a
 /** The page of one order or bill of the invented site, by its state. See buying() in data.mjs. */
 const order = state => g => 'order:' + g.table('Purchase_Orders').find(o => o.orderId === g.orders[state]).recordId, wrongBill = g => 'bill:' + g.table('Vendor_Bills').find(b => b.billId === g.orders.bill).recordId;
 
-/* seat: { topic: [picture, ...] }. picture: { at: screen, or a function that finds it, do: steps before the picture, mark: [[number of the step, place, ...more places]], box: cut to this place, phone, bar: a window of usual height, for what stays in view at its edge, side: { step: 'left', 'right' or 'under' } moves a number that would cover a word, from: the cut starts at this place }. */
+/** Gives the three invented papers to the page and waits until they are read. */
+const scan = async (p, g) => { await p.setInputFiles('#rd-add', await papers(p.context().browser(), g)); await p.waitForFunction(() => document.querySelectorAll('#rd-list tr[data-i]').length === 3 && document.querySelector('#rd-busy').hidden); };
+
+/* seat: { topic: [picture, ...] }. picture: { own: more data for this picture alone, at: screen, or a function that finds it, do: steps before the picture, mark: [[number of the step, place, ...more places]], box: cut to this place, phone, bar: a window of usual height, for what stays in view at its edge, side: { step: 'left', 'right' or 'under' } moves a number that would cover a word, from: the cut starts at this place }. */
 export const SHOTS = {
   common: {
     signin: [{ seat: 'store', out: true, do: async p => { await p.fill('#in-user', 'store.desk'); await p.fill('#in-name', 'Kavita Example'); for (const k of ['1', '3', '5', '7']) await p.click(`[data-key="${k}"]`); }, mark: [[1, ...F('in-user')], [2, ...F('in-name')], [3, '.bp-dots', '.bp-keys'], [4, '#bp-gate [type=submit]']], box: '#bp-gate form' }],
@@ -137,6 +140,8 @@ export const SHOTS = {
     work: [{ at: 'orders', do: all(click('#o-new'), p => p.selectOption('#no-kind', 'Service')), mark: [[1, ...F('no-kind')]], box: WIN }, { at: order('work'), mark: [[5, '.or-way'], [4, '#ol-list tr[data-i]']] }],
     deliveries: [{ at: 'deliveries', mark: [[3, '[data-for=dl-show] [data-value=gate]'], [4, '[data-for=dl-show] [data-value=none]'], [1, '#dl-list tr[data-i] >> nth=0'], [2, '#dl-list button:has-text("Remind") >> nth=0']], side: { 2: 'left', 3: 'under', 4: 'under' } }, { at: 'deliveries', do: click('#dl-list button:has-text("Remind")'), mark: [[2, '#ms-text', '#ms-wa', '#ms-mail']], box: WIN }],
     bills: [{ at: order('short'), do: async p => { await p.click('#or-bill'); await p.fill('#nb-no', 'STC/2260'); await p.fill('#nb-q0', '5'); }, mark: [[2, ...F('nb-no', 'nb-date'), '.bp-win .bu-rates'], [2, ...F('nb-file')]], box: WIN }, { at: wrongBill, mark: [[3, '.bu-check tr.bad'], [4, '#bi-pass', '#bi-note'], [5, '#bi-hold']], side: { 5: 'under' } }],
+    readbills: [{ at: 'readbills', do: scan, mark: [[1, '[for=rd-add]'], [2, '#rd-next']], low: 330 }, { at: 'readbills', do: all(scan, click('#rd-next')), mark: [[3, '.rd-see'], [3, '#rd-form .bp-two >> nth=0'], [4, '.bp-field:has(#rd-order)'], [4, '.bp-field:has(#rd-paid)'], [4, '.rd-came'], [5, '#rd-f [type=submit]']], side: { 5: 'under' } }],
+    after: [{ own: boughtBefore, at: 'pay', mark: [[3, '#py-old tr[data-i] >> nth=0'], [4, '[data-for=py-which] [data-value=ref]']], side: { 4: 'under' } }, { own: boughtBefore, at: g => 'order:' + g.table('Purchase_Orders').at(-1).recordId, mark: [[1, '#or-top']] }],
     pay: [{ at: 'pay', mark: [[1, '#py-list tr[data-i] >> nth=0'], [2, '#py-list button:has-text("Note a payment")']], side: { 2: 'left' } }, { at: 'pay', do: async p => { await p.click('#py-list button:has-text("Note a payment")'); await p.fill('#py-ref', 'UTR-SAMPLE-7'); }, mark: [[2, ...F('py-date', 'py-amount')], [3, ...F('py-tds')], [2, ...F('py-ref')]], box: WIN }, { at: order('approved'), mark: [[4, '#or-advance']], side: { 4: 'under' }, low: 20 }],
     vendors: [{ at: 'vendors', do: click('#v-list tr:has-text("Tools Centre") [data-rest]'), mark: [[1, '#v-new'], [3, '#v-list [data-go^="vendor:"] >> nth=0'], [4, '#v-list tr:has-text("Tools Centre") button:text-is("Block")']], side: { 4: 'left' } }, { at: 'vendors', do: click('#v-list tr:has-text("Tools Centre") button:has-text("Edit")'), mark: [[1, '.bp-win .bp-field:has([name=gstin])'], [2, '.bp-win .bp-field:has([name=size])']], box: WIN }],
     spending: [{ at: 'spending', mark: [[1, ...F('sp-month', 'sp-vendor')], [2, '#sp-tiles'], [4, '#sp-csv'], [4, '#sp-vendors'], [3, '#sp-what']] }],
@@ -233,7 +238,7 @@ if (process.argv[1] && process.argv[1].endsWith('shots.mjs')) {
   // Several workers, each with a site of its own, because one seat can be open on one device only.
   await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
     const canvas = await (await (await browser.newContext()).newPage()).evaluateHandle(() => document.body), world = { browser, base: s.base, canvas, problems };
-    for (let job; (job = jobs.shift());) { world.g = site(); const r = await take(world, ...job); if (r) files[job[0]][job[1]][job[2]] = r; }
+    for (let job; (job = jobs.shift());) { world.g = site(); if (job[3].own) job[3].own(world.g); const r = await take(world, ...job); if (r) files[job[0]][job[1]][job[2]] = r; }
   }));
   await browser.close(); s.server.close();
   for (const set of Object.values(files)) for (const k of Object.keys(set)) set[k] = set[k].filter(Boolean);

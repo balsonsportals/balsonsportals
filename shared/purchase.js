@@ -7,7 +7,7 @@
   const paiseSum = function () { return paise(Array.prototype.reduce.call(arguments, function (n, x) { return n + x; }, 0)); };
   const SITE_STATE = '21',                                              // Odisha. The goods move to the site, so the place of supply is there (IGST Act, section 10)
     HOME_STATE = '27',                                                  // Maharashtra, the only GST registration of BALSONS. For services and hire the state of the registered buyer counts (section 12)
-    QUOTES = 3, PAY_DAYS = 45, WARN_DAYS = 7, SMALL = ['Micro', 'Small'], NO_AGREEMENT_DAYS = 15, AGREEMENT_DAYS = 45, MOST_LINES = 40, MOST_CHARGES = 10;
+    QUOTES = 3, PAY_DAYS = 45, WARN_DAYS = 7, SMALL = ['Micro', 'Small'], NO_AGREEMENT_DAYS = 15, AGREEMENT_DAYS = 45, MOST_LINES = 40, MOST_AFTER = 150, MOST_CHARGES = 10;
   const TERMS = 'Write the order number on the bill and on the challan. Only accepted quantities are paid. Damaged or wrong goods go back at your cost.', PLACE = 'BALSONS site store, JTRWF Project';
   const FINAL = ['Received', 'Closed', 'Cancelled'], ON_THE_WAY = ['Sent', 'Part received'], WITH_GOODS = ['Sent', 'Part received', 'Received', 'Closed'], PASSED = ['Passed', 'Part paid', 'Paid'];
 
@@ -95,8 +95,19 @@
       add(billed, x.amount, x.tax); add(pass, ok.amount, ok.tax);
       return x;
     });
+    /* What the vendor rounded off is paid as well, but only when the whole bill passes. */
+    const short = paise(billed.total - pass.total), round = Number(bill.round) || 0;
+    billed.total = paise(billed.total + round); if (!short) pass.total = paise(pass.total + round);
     return { lines: out, billed: billed, pass: pass, short: paise(billed.total - pass.total) };
   }
+  /** How far the total on a paper may be from the sum of its lines: one rupee of rounding, half a paisa on each rate, one paisa on each line. */
+  function roundMost(lines) { return paise(1 + lines.reduce(function (n, l) { return n + 0.01 + 0.005 * (l.qty || 0) * (l.times || 1) * (1 + (Number(l.gst) || 0) / 100); }, 0)); }
+  /** The bill was paid before it was entered, and nobody has typed yet how. */
+  function paidUnnoted(bill) { return !!bill.paidBefore && payable(bill) > 0; }
+  /** What BALSONS still owes: a bill that was paid before it was entered is not a debt. */
+  function owed(bill) { return paidUnnoted(bill) ? 0 : payable(bill); }
+  /** A paper that gives no right to take back the GST. */
+  function noTaxInvoice(bill) { return !!bill.paper && bill.paper !== D.BILL_PAPERS[0]; }
   /** What the bill still needs in money. */
   function payable(bill) { return PASSED.indexOf(bill.status) === -1 ? 0 : Math.max(0, paise((bill.passed || 0) - (bill.advance || 0) - (bill.paid || 0))); }
   const paid = function (p) { return paise((p.amount || 0) + (p.tds || 0)); };
@@ -117,6 +128,8 @@
   function firstDay(got, before) { let n = 0; for (let i = 0; i < got.length; i++) { n = thousandth(n + got[i].qty); if (n > before) return got[i].day; } return ''; }
 
   // ---------------------------------------------------------------- Spending. Only approved orders and passed bills count.
+  /** The day on which an order counts: the approval, or the bill when the goods were bought before the order was made. */
+  function spentOn(order) { return order.after ? order.after.billDate : order.approvedAt ? new Date(Date.parse(order.approvedAt) + 19800000).toISOString().slice(0, 10) : ''; }
   const COUNTED = ['Approved', 'Sent', 'Part received', 'Received', 'Closed'];
   /** What a closed order came to: the accepted goods. For the others the whole order. */
   function orderValue(order, lines) { return order.status !== 'Closed' ? order.total || 0 : orderSum(lines.map(function (l) { return Object.assign({}, l, { qty: l.accepted || 0 }); }), lines.some(function (l) { return l.accepted > 0; }) ? order.charges : [], order.taxKind).total; }
@@ -133,8 +146,8 @@
   /** True when nobody has written yet what exactly is to be bought. */
   function noSpec(item) { return !!item && /\[ACTION:/i.test(String(item.spec || '')); }
 
-  const Q = { SITE_STATE: SITE_STATE, QUOTES: QUOTES, PAY_DAYS: PAY_DAYS, WARN_DAYS: WARN_DAYS, SMALL: SMALL, AGREEMENT_DAYS: AGREEMENT_DAYS, MOST_LINES: MOST_LINES, MOST_CHARGES: MOST_CHARGES, TERMS: TERMS, PLACE: PLACE, FINAL: FINAL, ON_THE_WAY: ON_THE_WAY, WITH_GOODS: WITH_GOODS, PASSED: PASSED, COUNTED: COUNTED,
-    isWork: C.isWork, isService: isService, paiseSum: paiseSum, units: units, lineSum: lineSum, chargeLine: chargeLine, orderSum: orderSum, suggestTax: suggestTax, offers: offers, offersOf: offersOf, words: words, atGate: atGate, open: open, goodsState: goodsState, isLate: isLate, billCheck: billCheck, payable: payable, paid: paid, openAdvance: openAdvance, moneyOut: moneyOut, payDays: payDays, addDays: addDays, firstDay: firstDay, orderValue: orderValue, byLine: byLine, forVendor: forVendor, noSpec: noSpec };
+  const Q = { SITE_STATE: SITE_STATE, QUOTES: QUOTES, PAY_DAYS: PAY_DAYS, WARN_DAYS: WARN_DAYS, SMALL: SMALL, AGREEMENT_DAYS: AGREEMENT_DAYS, MOST_LINES: MOST_LINES, MOST_AFTER: MOST_AFTER, MOST_CHARGES: MOST_CHARGES, TERMS: TERMS, PLACE: PLACE, FINAL: FINAL, ON_THE_WAY: ON_THE_WAY, WITH_GOODS: WITH_GOODS, PASSED: PASSED, COUNTED: COUNTED,
+    isWork: C.isWork, isService: isService, paiseSum: paiseSum, units: units, lineSum: lineSum, chargeLine: chargeLine, orderSum: orderSum, suggestTax: suggestTax, offers: offers, offersOf: offersOf, words: words, atGate: atGate, open: open, goodsState: goodsState, isLate: isLate, billCheck: billCheck, roundMost: roundMost, paidUnnoted: paidUnnoted, owed: owed, noTaxInvoice: noTaxInvoice, spentOn: spentOn, payable: payable, paid: paid, openAdvance: openAdvance, moneyOut: moneyOut, payDays: payDays, addDays: addDays, firstDay: firstDay, orderValue: orderValue, byLine: byLine, forVendor: forVendor, noSpec: noSpec };
   if (typeof module === 'object' && module.exports) module.exports = Q;
   root.BALSONS_PURCHASE = Q;
 })(typeof globalThis === 'object' ? globalThis : this);
