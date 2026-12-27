@@ -95,7 +95,7 @@
   const inPlan = list => { const l = list.filter(t => chosen.has(t.recordId)); return (l.length ? l : list).filter(t => typeof t._qty === 'number' && t._qty > 0 && lowest(t)); };
   const MOST = 6, columns = list => { const m = {}; list.forEach(t => rates(t).forEach(v => { if (v.rate === '') return; const k = keyOf(v), x = m[k] = m[k] || { key: k, vendorId: (vendorOf(v) || {}).vendorId || '', name: (vendorOf(v) || v).name || 'Without a name', n: 0 }; x.n++; })); return Object.values(m).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); };
   /** The value of these items at this vendor: { goods, tax, total, n } */
-  const worth = (list, col) => { const kind = Q.suggestTax(T.vendor(col.vendorId)), got = list.filter(t => rateOf(t, col.key)), s = Q.orderSum(got.map(t => ({ qty: t._qty, rate: rateOf(t, col.key).rate, gst: gstOf(t) })), [], kind); return { goods: s.goods, tax: s.tax, total: s.total, n: got.length }; };
+  const worth = (list, col) => { const got = list.filter(t => rateOf(t, col.key)), kind = Q.suggestTax(T.vendor(col.vendorId), got.length && got.every(t => T.isService(t.itemId)) ? 'Service' : 'Goods'), s = Q.orderSum(got.map(t => ({ qty: t._qty, rate: rateOf(t, col.key).rate, gst: gstOf(t) })), [], kind); return { goods: s.goods, tax: s.tax, total: s.total, n: got.length }; };
   /** What the portal suggests: everything from the vendor with the lowest total, or each item from its cheapest vendor. It compares without GST, like the rates above it. */
   function plan(list, cols) {
     if (!list.length) return null;

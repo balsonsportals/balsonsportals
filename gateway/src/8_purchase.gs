@@ -132,7 +132,7 @@ function checkOrder_(c) {
   }
   if (!o) {
     if (!c.data.date) c.data.date = C.todayIndia();
-    if (!c.data.taxKind) c.data.taxKind = Q.suggestTax(vendor);
+    if (!c.data.taxKind) c.data.taxKind = Q.suggestTax(vendor, c.data.kind);
     if (c.data.paymentDays === undefined || c.data.paymentDays === '') c.data.paymentDays = Q.payDays(vendor);
     if (!c.data.terms) c.data.terms = Q.TERMS;
     if (!c.data.place) c.data.place = Q.PLACE;
@@ -224,8 +224,8 @@ function submitOrder_(was, lines, x) {
       if (on.qty > free) refuse_(r.requirementId + ' asks for ' + r.qty + ' ' + r.uom + ', but ' + on.qty + ' stand on orders. Correct the quantity.');
     }
   });
-  const tax = Q.suggestTax(vendor);
-  if (o.taxKind !== tax && text_(o.taxReason, 500).length < 3) refuse_('For this vendor the GST is ' + (tax === 'No GST' ? 'not charged, because it has no GSTIN' : tax) + '. Write why the order says ' + (o.taxKind || 'nothing') + '.', 'BAD_INPUT');
+  const tax = Q.suggestTax(vendor, o.kind);
+  if (o.taxKind !== tax && text_(o.taxReason, 500).length < 3) refuse_('For this order the GST is ' + (tax === 'No GST' ? 'not charged, because it has no GSTIN' : tax) + '. Write why the order says ' + (o.taxKind || 'nothing') + '.', 'BAD_INPUT');
   const quotes = o.kind === 'Repair or testing' ? {} : quotesFor_(items);    // a quote is for buying the item, so work on it is not compared with it
   x.many('Purchase_Order_Lines', lines.map(function (l) { const seen = quotes[l.itemId] ? Q.offersOf(quotes[l.itemId]) : []; return { rec: l, data: { offers: seen.length ? seen : '' } }; }), 'Quotes as Admin sees them');
   const seen = lines.map(Q.offers), above = seen.reduce(function (n, s) { return Q.paiseSum(n, s.above); }, 0), few = seen.filter(function (s) { return s.count < Q.QUOTES; }).length;
