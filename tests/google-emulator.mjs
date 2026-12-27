@@ -109,7 +109,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
       getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },
       getStorageUsed: () => 1e9, getStorageLimit: () => 15e9 },
     SpreadsheetApp: { create: n => book(makeFile(n, rootFolder, { sheets: [new Sheet('Sheet1')] })), openById: id => { const f = g.files[id]; if (!f || !f.sheets) throw new Error('Document not found'); return guarded(book(f)); }, flush() { if (g.failFlush) { g.failFlush = false; throw new Error('Service Spreadsheets failed'); } } },
-    ScriptApp: { getOAuthToken: () => 'token-of-the-script', getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn })), newTrigger: fn => { const t = { fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
+    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => {}, getOAuthToken: () => 'token-of-the-script', getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn })), newTrigger: fn => { const t = { fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
     MailApp: { sendEmail: (to, subject, body) => g.mails.push({ to, subject, body }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
