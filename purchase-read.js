@@ -244,7 +244,7 @@
     if (p.pages.length) { try { await R.upload(await fileOf(p), info(p, a.bill), p.file); } catch (e) { U.toast(say + ' The picture could not be kept. Add it on the page of the bill.'); done(p); return; } }
     U.toast(say); done(p);
   }
-  const info = (p, ref) => ({ folder: 'bills', category: 'Vendor bill', title: 'Bill ' + String(p.v.billNo).trim() + ' of ' + T.vendorName(p.v.vendorId), reference: ref });
+  const info = (p, ref) => ({ department: 'purchase', folder: 'bills', category: 'Vendor bill', title: 'Bill ' + String(p.v.billNo).trim() + ' of ' + T.vendorName(p.v.vendorId), reference: ref });
   /** The pictures leave the memory, and the next paper by date opens. */
   function done(p) { p.pages.forEach(x => { x.text = ''; }); const next = waiting()[0]; S.run(next ? 'readbill:' + next.id : 'readbills'); root.scrollTo(0, 0); }
   /** The bill belongs to an order: the same window as for typing a bill, filled with what was read. */
