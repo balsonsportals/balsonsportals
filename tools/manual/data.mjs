@@ -4,6 +4,7 @@ import { deflateSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { readyGoogle, code } from '../../tests/google-emulator.mjs';
 import { gstin } from '../../tests/purchase-data.mjs';
+import { sizeOf } from '../../tests/paper-data.mjs';
 
 const Y = createRequire(import.meta.url)('../../shared/payroll.js');
 export const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(h < 24 ? Math.max(Date.now() - h * 3600000, Date.parse(day(0) + 'T00:00:01+05:30')) : Date.now() - h * 3600000).toISOString();
@@ -132,4 +133,30 @@ export function site() {
   for (const [title, n, category] of [['Crane insurance policy', 21, 'Insurance'], ['Site safety plan', 300, 'Other']]) ask(g, 'admin', 'upload', { file: PDF, department: 'admin', folder: 'policy', title, category, expiry: day(n) });
   g.orders = buying(g); for (const s of Object.keys(g.seats)) fine(g.signIn(s));
   return g;
+}
+
+/* Three invented papers of vendors, to be photographed. The width tells the stand-in for Google which one it reads. */
+const SHOP = 'Sample Market 4', US = gstin('27', 'SMPLE' + '1234' + 'K'), PAPERS = [
+  { wide: 1000, title: 'TAX INVOICE', name: 'Sample Traders', gstin: gstin('21'), no: 'ST/0412', ago: 24, lines: [['Welding cable 50 sq mm', '85444999', 20, 'MTR', 610], ['Welding holder 600 A', '85159000', 4, 'NOS', 480], ['Leather gloves, pair', '42032910', 10, 'NOS', 140]] },
+  { wide: 1010, title: 'TAX INVOICE', name: 'Sample Tools Centre', gstin: gstin('27'), no: 'STC/2155', ago: 31, lines: [['Impact socket 32 mm', '82042000', 6, 'NOS', 650], ['Ring spanner 24 mm', '82041110', 4, 'NOS', 385]] },
+  { wide: 1020, title: 'QUOTATION', name: 'Sample Paints', gstin: gstin('21', 'PAINT' + '1234' + 'K'), no: 'Q-118', ago: 12, lines: [['Red oxide primer', '32081090', 20, 'LTR', 180]] }];
+const money = v => v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const worth = p => { const value = p.lines.reduce((n, l) => n + l[2] * l[4], 0), half = Math.round(value * 9) / 100, exact = value + 2 * half, total = Math.round(exact); return { value, half, round: Math.round((total - exact) * 100) / 100, total }; };
+const head = p => [p.title, p.name.toUpperCase(), SHOP, 'GSTIN: ' + p.gstin, 'Mob: ' + MOBILE, (p.title === 'QUOTATION' ? 'Quotation No: ' : 'Invoice No: ') + p.no, 'Date: ' + day(-p.ago).split('-').reverse().join('/'), 'Bill To', 'BALSONS SAMPLE SITE', 'GSTIN: ' + US], NAMES = ['SN', 'Description of Goods', 'HSN', 'Qty', 'Rate', 'Amount'], cells = p => p.lines.map((l, i) => [String(i + 1), l[0], l[1], l[2] + ' ' + l[3], money(l[4]), money(l[2] * l[4])]), foot = p => { const w = worth(p); return [['Taxable Value', money(w.value)], ['CGST 9 %', money(w.half)], ['SGST 9 %', money(w.half)]].concat(w.round ? [['Round Off', money(w.round)]] : [], [['Grand Total', money(w.total)]]); };
+/** Photographs the papers. Google can be asked for their text afterwards. */
+export async function papers(browser, g) {
+  const ctx = await browser.newContext({ locale: 'en-IN' }), out = []; g.readingOn(b => { const p = PAPERS.find(x => sizeOf(b).startsWith(x.wide + 'x')); return p ? head(p).concat(NAMES, cells(p).flat(), foot(p).flat(), ['For ' + p.name.toUpperCase(), 'Authorised Signatory']).join('\n') : ''; });
+  for (const p of PAPERS) {
+    const page = await ctx.newPage(), h = head(p); await page.setViewportSize({ width: p.wide, height: 1380 });
+    await page.setContent('<style>body{font:21px Arial,sans-serif;margin:60px;color:#222}h1{font-size:24px;text-align:center;letter-spacing:3px}h2{font-size:34px;margin:0 0 6px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin-top:34px}td,th{border:1px solid #555;padding:11px 9px;text-align:left}.n{text-align:right}div{display:flex;justify-content:space-between;margin-top:26px}</style><h1>' + h[0] + '</h1><h2>' + h[1] + '</h2><p>' + h.slice(2, 5).join('<p>') + '<div><section><b>' + h[7] + '</b><p>' + h[8] + '<p>' + h[9] + '</section><section><p>' + h[5] + '<p>' + h[6] + '</section></div><table><tr>' + NAMES.map(n => '<th>' + n).join('') + cells(p).map(c => '<tr>' + c.map((x, i) => '<td' + (i > 2 ? ' class=n' : '') + '>' + x).join('')).join('') + foot(p).map(f => '<tr><td colspan=5 class=n>' + f[0] + '<td class=n>' + f[1]).join('') + '</table><p style="margin-top:110px;text-align:right">For ' + h[1] + '<p style="margin-top:70px;text-align:right">Authorised Signatory');
+    out.push({ name: `paper-${p.wide}.png`, mimeType: 'image/png', buffer: await page.screenshot() });
+  }
+  await ctx.close(); return out;
+}
+/** The first two papers were bought before an order was made. Admin has approved the first one, the second one waits. */
+export function boughtBefore(g) {
+  return PAPERS.slice(0, 2).map((p, i) => {
+    const vendorId = row(g, 'Vendors', 'name', p.name).vendorId, r = ask(g, 'purchase', 'boughtBefore', { data: { vendorId, kind: 'Goods', billNo: p.no, billDate: day(-p.ago), paper: i ? 'Quotation' : 'Tax invoice', taxKind: 'CGST and SGST', total: worth(p).total, paid: true, came: true, note: '', lines: p.lines.map(l => ({ name: l[0], hsn: l[1], qty: l[2], unit: l[3], rate: l[4], gst: 18 })) } }), o = row(g, 'Purchase_Orders', 'orderId', r.key);
+    if (!i) ask(g, 'admin', 'decide', { table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: 'approve' }); return r.key;
+  });
 }

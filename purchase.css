@@ -18,6 +18,20 @@
 
 .bp-card .bp-grid-wrap:has(.bu-check) { margin: 14px 0; } .bu-check tr.bad td { background: var(--red-bg); } .bu-check .bp-tag { white-space: normal; text-align: left; }
 
+/* Bills from a scan: the picture on one side, what was read on the other */
+.rd-two { display: grid; gap: 20px; align-items: start; } .rd-two > * { min-width: 0; }
+.rd-see { overflow: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: #EEF2F3; max-height: 60vh; } .rd-see img { display: block; width: 100%; height: auto; } .rd-see.big img { width: 230%; }
+.rd-tab { min-width: 48px; } .rd-tab[aria-pressed="true"] { background: var(--c-900); color: #fff; }
+.rd-file { cursor: pointer; } .rd-file:has(+ input:focus-visible) { outline: 3px solid var(--c-600); outline-offset: 2px; }
+.rd-ok { color: #1E6B3A; } .rd-ask { color: #7A5200; } .rd-no { color: #A32020; font-weight: 600; } .rd-gap { border-color: #A32020 !important; background: var(--red-bg) !important; }
+.rd-lines { list-style: none; margin: 0; padding: 0; } .rd-lines li { display: grid; grid-template-columns: 26px minmax(74px, 1fr) minmax(82px, 1fr) minmax(90px, 1.2fr) minmax(56px, .7fr) minmax(96px, 1.2fr) auto; gap: 8px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rd-lines label > span { display: block; color: var(--muted); font-size: 14px; } .rd-lines input:not([type="checkbox"]), .rd-lines select { width: 100%; min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid #9AA9AE; border-radius: 8px; background: #fff; font: 16px var(--font); } .rd-lines input[inputmode="decimal"] { text-align: right; font-variant-numeric: tabular-nums; }
+.rd-name { grid-column: 2 / 6; } .rd-hsn { grid-column: 6 / 8; } .rd-qty { grid-column: 2; } .rd-n { align-self: center; color: var(--muted); font-variant-numeric: tabular-nums; } .rd-sum { min-height: 44px; display: flex; align-items: center; justify-content: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; } .rd-del { justify-self: end; min-height: 44px; } .rd-more { grid-column: 2 / -1; display: grid; gap: 6px; line-height: 1.45; } .rd-more label { display: flex; gap: 10px; align-items: flex-start; min-height: 32px; } .rd-more input, .rd-came input { flex: none; width: 22px; height: 22px; margin: 0; }
+.rd-came { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 14px; font-weight: 600; line-height: 1.45; }
+@media (min-width: 1200px) { .rd-two { grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr); } .rd-pic { position: sticky; top: 76px; } .rd-see { max-height: calc(100vh - 230px); } }
+@container (max-width: 560px) { .rd-lines li { grid-template-columns: 22px repeat(6, minmax(0, 1fr)); } .rd-name { grid-column: 2 / -1; } .rd-hsn, .rd-unit, .rd-gst { grid-column: 2 / 5; } .rd-qty, .rd-rate, .rd-sum, .rd-del { grid-column: 5 / 8; } }
+#rd-f { container-type: inline-size; } .rd-all { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .rd-all select { min-height: 44px; border: 1px solid #9AA9AE; border-radius: 8px; padding: 0 8px; font: 16px var(--font); background: #fff; }
+
 /* Spending */
 .bu-bars { list-style: none; margin: 0; padding: 0; } .bu-bars li { display: grid; grid-template-columns: minmax(84px, 26%) minmax(0, 1fr) minmax(104px, auto); gap: 12px; align-items: center; min-height: 36px; } #sp-months li { grid-template-columns: 60px minmax(0, 1fr) minmax(104px, auto); } .bu-bars .b i { display: block; height: 16px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--c-600); } .bu-bars .v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; } .bu-bars small { display: inline-block; min-width: 42px; color: var(--muted); font-weight: 400; } .bu-bars .n { overflow-wrap: anywhere; } .bu-bars .bp-link { padding: 0; min-height: 36px; text-align: left; }
 

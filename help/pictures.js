@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.23",
+ "version": "2027.25",
  "files": {
   "common": {
    "signin": [
@@ -260,7 +260,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1118, "h": 823 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 759 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
@@ -324,7 +324,7 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-home-1.webp", "w": 1118, "h": 1567 }
    ],
    "needs": [
-    { "file": "purchase-needs-1.webp", "w": 1118, "h": 487 },
+    { "file": "purchase-needs-1.webp", "w": 1118, "h": 508 },
     { "file": "purchase-needs-2.webp", "w": 636, "h": 709 }
    ],
    "others": [
@@ -356,12 +356,20 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-deliveries-2.webp", "w": 636, "h": 517 }
    ],
    "bills": [
-    { "file": "purchase-bills-1.webp", "w": 636, "h": 790 },
+    { "file": "purchase-bills-1.webp", "w": 636, "h": 918 },
     { "file": "purchase-bills-2.webp", "w": 1118, "h": 352 }
+   ],
+   "readbills": [
+    { "file": "purchase-readbills-1.webp", "w": 1118, "h": 496 },
+    { "file": "purchase-readbills-2.webp", "w": 1118, "h": 1593 }
+   ],
+   "after": [
+    { "file": "purchase-after-1.webp", "w": 1118, "h": 471 },
+    { "file": "purchase-after-2.webp", "w": 1118, "h": 401 }
    ],
    "pay": [
     { "file": "purchase-pay-1.webp", "w": 1118, "h": 101 },
-    { "file": "purchase-pay-2.webp", "w": 636, "h": 645 },
+    { "file": "purchase-pay-2.webp", "w": 636, "h": 684 },
     { "file": "purchase-pay-3.webp", "w": 1118, "h": 253 }
    ],
    "vendors": [

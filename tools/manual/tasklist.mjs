@@ -1,4 +1,6 @@
 /* The tasks of the operator sheets, step by step in the words of the manual. The number behind a step is the step of the topic. See tasks.mjs. */
+import { ask, boughtBefore, row } from './data.mjs';
+
 const signin = async (a, x) => {
   await a.fill('Username', a.seat === 'admin' ? 'chief' : a.seat + '.desk');                       // 1
   await a.fill('Name of the person on duty', x.name);                                               // 2
@@ -10,6 +12,9 @@ const offline = entry => async (a, x) => {
   const n = await entry(a, x); await a.see('waiting to send');                                      // 2
   await x.d.net(true); await a.kept('the entry made without internet', n); await a.see('Online');   // 3
 };
+
+/** What the site needs before the person signs in, because one seat can be open on one device only. */
+export const BEFORE = { 'purchase:after': g => { g.bought = boughtBefore(g); const o = row(g, 'Purchase_Orders', 'orderId', g.bought[1]); ask(g, 'admin', 'decide', { table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: 'return', comment: 'Write the size of the socket' }); } };
 
 export const TASKS = {
   admin: {
@@ -117,6 +122,17 @@ export const TASKS = {
     'purchase:bills': async a => {
       await a.menu('Vendor bills'); await a.press('Enter a bill'); await a.p.getByLabel('Which order is on the bill?').fill(a.g.orders.late); await a.press('Next'); await a.see('Type exactly what stands on the paper'); await a.press('Close');
       await a.press('STC/2260'); await a.see('Only 4 accepted'); await a.press('Pass'); await a.p.locator('.bp-win [type=submit]').click(); await a.kept('the passed bill', () => a.row('Vendor_Bills', b => b.billNo === 'STC/2260').status === 'Passed'); await a.see('Ask the vendor for a credit note');
+    },
+    'purchase:readbills': async (a, x) => {
+      const files = await x.papers(); await a.menu('Scan bills'); const [c] = await Promise.all([a.p.waitForEvent('filechooser'), a.p.getByText('Choose photos or PDFs', { exact: true }).click()]); await c.setFiles(files); await a.see('STC/2155', 'ST/0412', 'Q-118', 'Vendor is new'); await a.press('Check the oldest');
+      await a.reads('Bill number', 'STC/2155'); await a.reads('Total on the paper', '6419'); await a.see('No order: it was bought already'); await a.fill('Is it paid?', 'Yes, it is paid already'); await a.p.getByText('I have compared everything with the paper').click(); await a.press('Save and send to Admin');
+      await a.kept('the bill and its order', () => (a.row('Vendor_Bills', b => b.billNo === 'STC/2155') || {}).file && a.g.table('Purchase_Orders').at(-1).status === 'With Admin'); await a.see('Check bill ST/0412'); await a.menu('Scan bills'); await a.press('Check', 'Q-118'); await a.press('Add this vendor'); await a.press('Save'); await a.kept('the vendor', () => a.row('Vendors', v => v.name.toLowerCase() === 'sample paints'));
+    },
+    'purchase:after': async (a, x) => {
+      await a.menu('Purchase orders'); await a.press(a.g.bought[1]); await a.see('Order made after purchase', 'Write the size of the socket'); await a.press('Send to Admin'); await a.reads('Total on the paper', '6419'); await a.press('Send to Admin'); await a.kept('the order for Admin', () => a.row('Purchase_Orders', o => o.orderId === a.g.bought[1]).status === 'With Admin');
+      await a.menu('Payments due'); await a.see('Paid already, details to add'); await a.press('Add the payment', 'ST/0412'); await a.fill('On which day was it paid?', x.day(-23)); await a.fill('How was it paid?', 'UPI'); await a.press('Note the payment'); await a.kept('the payment', () => a.row('Vendor_Bills', b => b.billNo === 'ST/0412').status === 'Paid');
+      await a.press('No bank reference'); await a.press('Add the reference'); await a.fill('Bank Reference', 'UTR-SAMPLE-8'); await a.press('Save'); await a.kept('the reference', () => a.g.table('Vendor_Payments').some(p => p.reference === 'UTR-SAMPLE-8'));
+      await a.menu('Vendor bills'); await a.press('No tax invoice'); await a.press('STC/2155'); await a.press('The tax invoice is here'); await a.press('Save'); await a.kept('the kind of paper', () => a.row('Vendor_Bills', b => b.billNo === 'STC/2155').paper === 'Tax invoice');
     },
     'purchase:pay': async a => { await a.menu('Payments due'); await a.press('Note a payment', 'STC/2211'); await a.see('Tax deducted'); await a.fill('Bank Reference', 'UTR-SAMPLE-7'); await a.press('Note the payment'); await a.kept('the payment', () => a.row('Vendor_Bills', b => b.billNo === 'STC/2211').status === 'Paid'); await a.menu('Purchase orders'); await a.press(a.g.orders.approved); await a.press('Note an advance'); await a.see('Amount Paid'); },
     'purchase:vendors': async a => { await a.menu('Vendors'); await a.press('Add a vendor'); await a.fill('Name', 'Sample Paints'); await a.see('GSTIN', 'Size Of The Enterprise'); await a.press('Save'); await a.kept('the vendor', () => a.row('Vendors', v => v.name === 'Sample Paints')); await a.press('Sample Tools Centre'); await a.see('Payments', 'Enquiries and rates'); await a.menu('Vendors'); await a.dots('Sample Paints'); await a.press('Block', 'Sample Paints'); },

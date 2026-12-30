@@ -40,7 +40,7 @@
   const BUY_GOODS = ['Construction material', 'Safety and PPE', 'Electrical and lighting', 'Fuel and lubricants', 'Office and stationery', 'Camp and kitchen', 'Medical and first aid', 'Vehicles and machines', 'Other goods'],
     BUY_SERVICES = ['Transport and lifting', 'Labour and manpower', 'Internet and phone', 'Printing', 'Cleaning and camp services', 'Other services'], BUY_CATEGORIES = BUY_GOODS.concat(BUY_SERVICES),
     BUY_UNITS = UNITS.concat(['BAG', 'CUM', 'CFT', 'SQM', 'RFT', 'TRIP', 'HOUR', 'DAY', 'MONTH', 'JOB']), BUY_FOR = ['Site work', 'Admin', 'HR', 'Main Gate', 'Store', 'Camp', 'Other'];
-  const ORDER_KINDS = ['Goods', 'Hire', 'Repair or testing', 'Service'], TAX_KINDS = ['CGST and SGST', 'IGST', 'No GST'];
+  const ORDER_KINDS = ['Goods', 'Hire', 'Repair or testing', 'Service'], TAX_KINDS = ['CGST and SGST', 'IGST', 'No GST'], BILL_PAPERS = ['Tax invoice', 'Bill without GST', 'Quotation', 'Proforma invoice', 'Delivery challan', 'Estimate'];
   const ID_PROOFS = ['Driving licence', 'Voter ID', 'Aadhaar card', 'PAN card', 'Passport', 'Company ID', 'Other'];
   /* What stands on a Gate entry. */
   const GATE_CATEGORIES = ['Tools', 'Equipment', 'Returnable', 'Consumables'], GATE_CONDITIONS = ['OK', 'Damaged', 'Short Qty'], VEHICLE_TYPES = ['Truck', 'Trailer', 'Pickup / Tempo', 'Crane / Hydra', 'Car / SUV', 'Two-Wheeler'];
@@ -187,14 +187,15 @@
     Site_Requests: { db: 'store', owner: 'purchase', key: 'requirementId', series: 'SRQ', share: { store: '*' }, fields: [
       f('requirementId', 's', 'Request No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('itemId', 's', 'Item Code', and(REQ, { link: 'Buy_Items' })), f('qty', 'n', 'Quantity To Buy', and(REQ, { check: 'moreThan0' })), f('uom', 's', 'Unit'), f('department', 's', 'Needed For', { one: BUY_FOR, req: true }), f('person', 's', 'Asked By'),
       f('neededBy', 'd', 'Needed By'), f('note', 'l', 'Note'), status(['Open', 'Enquiry', 'Ordered', 'Part received', 'Received', 'Cancelled']), f('rfqId', 's', 'RFQ No'), f('quoteId', 's', 'Quote No'), f('received', 'n', 'Quantity Received'), f('receivedAt', 't', 'Received At'), f('orderId', 's', 'Purchase Order')] },
-    /* The server fills everything from Revision on. */
+    /* The server fills everything from Revision on. after: { billNo, billDate }, only on an order that was made from the bill of goods that were bought before. */
     Purchase_Orders: { db: 'store', owner: 'purchase', key: 'orderId', series: 'PO', onlyWith: { gate: ['sentAt'] },
-      share: { store: ['orderId', 'date', 'kind', 'vendorId', 'requiredBy', 'place', 'hireUnit', 'revision', 'approvedBy', 'approvedAt', 'sentAt', 'endReason', 'status'], gate: ['orderId', 'date', 'kind', 'vendorId', 'requiredBy', 'sentAt', 'status'] }, fields: [
+      share: { store: ['orderId', 'date', 'kind', 'vendorId', 'requiredBy', 'place', 'hireUnit', 'revision', 'approvedBy', 'approvedAt', 'sentAt', 'endReason', 'status', 'after'], gate: ['orderId', 'date', 'kind', 'vendorId', 'requiredBy', 'sentAt', 'status'] }, fields: [
       f('orderId', 's', 'Order No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('kind', 's', 'Kind', { one: ORDER_KINDS, start: ORDER_KINDS[0], req: true }), f('vendorId', 's', 'Vendor', and(REQ, { link: 'Vendors' })), f('requiredBy', 'd', 'Delivery Date'), f('place', 'l', 'Place Of Delivery'),
       f('hireUnit', 's', 'Hire Rate For One', { one: ['Day', 'Week', 'Month'] }), f('taxKind', 's', 'GST Kind', { one: TAX_KINDS }), f('taxReason', 'l', 'Why This GST Kind'), f('charges', 'j', 'Other Charges'), f('paymentDays', 'n', 'Payment Days', { check: 'days' }), f('terms', 'l', 'Terms'),
       f('quoteReason', 'l', 'Why Fewer Than 3 Quotes'), f('vendorReason', 'l', 'Why Not The Lowest Vendor'), f('note', 'l', 'Note For Admin'),
       f('revision', 'n', 'Revision', { start: 0 }), f('value', 'm', 'Value'), f('tax', 'm', 'GST'), f('total', 'm', 'Total'), f('aboveLowest', 'm', 'Above The Lowest'), f('vendorCopy', 'j', 'Vendor Details On The Order'), f('comment', 'l', 'Comment Of Admin'), f('approvedBy', 's', 'Approved By'), f('approvedAt', 't', 'Approved At'),
-      f('sentAt', 't', 'Sent At'), f('sentHow', 's', 'Sent By'), f('sentCopies', 'j', 'Orders As Sent'), f('endReason', 'l', 'Why Closed Or Cancelled'), status(['Draft', 'With Admin', 'Returned', 'Approved', 'Sent', 'Part received', 'Received', 'Closed', 'Cancelled'])] },
+      f('sentAt', 't', 'Sent At'), f('sentHow', 's', 'Sent By'), f('sentCopies', 'j', 'Orders As Sent'), f('endReason', 'l', 'Why Closed Or Cancelled'), status(['Draft', 'With Admin', 'Returned', 'Approved', 'Sent', 'Part received', 'Received', 'Closed', 'Cancelled']),
+      late('after', 'j', 'Made After Purchase')] },
     Purchase_Order_Lines: { db: 'store', owner: 'purchase', key: 'lineId', series: 'POL', onlyWith: { gate: ['released'] },
       share: { store: ['lineId', 'orderId', 'line', 'itemId', 'description', 'requirementId', 'qty', 'unit', 'times', 'accepted', 'acceptedAt', 'doneBy', 'status'], gate: ['lineId', 'orderId', 'line', 'itemId', 'description', 'qty', 'unit', 'accepted', 'status'] }, fields: [
       f('lineId', 's', 'Order Line No'), f('orderId', 's', 'Order No', and(REQ, { link: 'Purchase_Orders' })), f('line', 'n', 'Line'), f('itemId', 's', 'Item Code', { link: 'Tools', or: 'Buy_Items' }), f('description', 's', 'Description', REQ), f('requirementId', 's', 'Requirement No', { link: 'Purchase_Requirements', or: 'Site_Requests' }), f('hsn', 's', 'HSN'),
@@ -204,10 +205,10 @@
     Vendor_Bills: { db: 'store', owner: 'purchase', key: 'billId', series: 'VB', fields: [
       f('billId', 's', 'Bill Entry No'), f('orderId', 's', 'Order No', and(REQ, { link: 'Purchase_Orders' })), f('vendorId', 's', 'Vendor', { link: 'Vendors' }), f('billNo', 's', 'Bill No Of The Vendor', REQ), f('billDate', 'd', 'Bill Date', and(REQ, { check: 'notFuture' })), f('lines', 'j', 'Billed Lines', REQ), f('file', 's', 'Bill File'), f('note', 'l', 'Note'),
       f('amount', 'm', 'Billed Value'), f('tax', 'm', 'Billed GST'), f('total', 'm', 'Billed Total'), f('passedLines', 'j', 'Passed Lines'), f('passed', 'm', 'Amount Passed'), f('advance', 'm', 'Advance Taken Off'), f('paid', 'm', 'Paid'), f('dueDate', 'd', 'Due Date'), f('reason', 'l', 'Why On Hold'), f('passedBy', 's', 'Passed By'), f('passedAt', 't', 'Passed At'),
-      status(['To check', 'On hold', 'Passed', 'Part paid', 'Paid', 'Cancelled'])] },
+      status(['To check', 'On hold', 'Passed', 'Part paid', 'Paid', 'Cancelled']), late('round', 'm', 'Round Off', { signed: true }), late('paper', 's', 'Kind Of Paper', { one: BILL_PAPERS }), late('paidBefore', 'b', 'Paid, Details To Add')] },
     Vendor_Payments: { db: 'store', owner: 'purchase', key: 'paymentId', series: 'VP', fields: [
       f('paymentId', 's', 'Payment No'), f('kind', 's', 'Kind', { one: ['Bill', 'Advance'], req: true }), f('orderId', 's', 'Order No', { link: 'Purchase_Orders' }), f('billId', 's', 'Bill Entry No', { link: 'Vendor_Bills' }), f('vendorId', 's', 'Vendor', { link: 'Vendors' }), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('amount', 'm', 'Amount Paid', REQ),
-      f('tds', 'm', 'Tax Deducted'), f('method', 's', 'Method', { one: ['NEFT', 'RTGS', 'IMPS', 'UPI', 'Cheque', 'Cash', 'Other'], req: true }), f('reference', 's', 'Bank Reference'), f('note', 'l', 'Note'), status(['Noted', 'Cancelled'])] },
+      f('tds', 'm', 'Tax Deducted'), f('method', 's', 'Method', { one: ['NEFT', 'RTGS', 'IMPS', 'UPI', 'QR', 'Cheque', 'Cash', 'Other'], req: true }), f('reference', 's', 'Bank Reference'), f('note', 'l', 'Note'), status(['Noted', 'Cancelled'])] },
     // ---------------------------------------------------------------- Store again
     Rentals: { db: 'store', key: 'rentalId', series: 'RNT', fields: [
       f('rentalId', 's', 'Rental No'), f('itemId', 's', 'Item Code', REQ), f('hireRate', 'm', 'Hire Rate'), f('hireStart', 'd', 'Hire Start'), f('hireEnd', 'd', 'Hire End'), status(['Active', 'Ended', 'Cancelled']), late('qty', 'n', 'Quantity On Hire', { check: 'moreThan0' })] },
@@ -300,7 +301,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.23', DATABASES: DATABASES, SEATS: SEATS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS,
+  const D = { VERSION: '2027.25', DATABASES: DATABASES, SEATS: SEATS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS, BILL_PAPERS: BILL_PAPERS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;
