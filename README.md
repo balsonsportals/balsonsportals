@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** all five portals. LIVE is open since 27 December 2026 and runs 2027.25. 2027.26 is new: the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). It goes to TEST first. Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before. A script without the service "Drive API" works as before, and the page then asks for the figures to be typed. 2027.25 corrects the reading of long bills (see "Reading of bills").
+**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.26 with the first five. 2027.27 is new and brings the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). It goes to TEST first, and to LIVE only after the pilot. Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
@@ -17,16 +17,20 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `purchase.html`, `purchase.css`, `purchase.js`, `purchase-main.js` | The Purchase Portal: dashboard, requirements and the parts that its screens share |
 | `purchase-buy.js`, `purchase-orders.js`, `purchase-pay.js`, `purchase-read.js`, `purchase-other.js`, `purchase-records.js`, `purchase-vendor.js`, `purchase-help.js` | Enquiries and the comparison of quotes; orders with approval, changes and papers; deliveries, bills of vendors and payments; bills from photos and PDFs; goods and services that are not tools, and what the site asks for; vendors, spending, reports, log and backup; the page of one vendor and the learned rules; the help in English and Hindi |
 | `admin-purchase.js`, `store-orders.js` | The orders in the Admin Portal (approval and quick screen), and the goods of an order in the Store Portal |
+| `expense.html`, `expense.css`, `expense.js`, `expense-main.js` | The Expense Portal, only for Admin: the parts that its screens share, menu and search |
+| `expense-entry.js`, `expense-money.js`, `expense-control.js`, `expense-costs.js`, `expense-reports.js`, `expense-help.js` | Entries and bills; site fund, wallets, advances, own money and cash counts; closing a day, regular payments, limits, log and backup; dashboard and cost intelligence; the five reports; the help in English and Hindi |
+| `admin-expense.js` | The main figures of the Expense Portal on the command centre |
 | `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, tools (scan, camera, sign, vault, links), windows and design used by every portal |
-| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `purchase.js` (all sums of orders, bills and due dates, used by both too), `invoice.js` (from the text and the QR code of a bill to its figures), `orders.js` (the papers and states of an order), `reports.js` (the five tool reports), `frame.js` (side menu, top line and phone keys, the same in all portals), `shell.js` (screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
-| `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js`, `purchase-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
+| `shared/` | Field dictionary, field checks, offline storage, session, waiting entries, QR codes, printing, `payroll.js` (all wage and bill sums, used by the pages and the gateway), `purchase.js` (all sums of orders, bills and due dates, used by both too), `invoice.js` (from the text and the QR code of a bill to its figures), `expense.js` (all balances and sums of the Expense Portal, used by both too), `expense-book.js` (its records as these sums read them), `xlsx.js` (makes an Excel file), `orders.js` (the papers and states of an order), `reports.js` (the five tool reports), `frame.js` (side menu, top line and phone keys, the same in all portals), `shell.js` (screens of a portal), `workspace.js` (forms, editing in the row, lists, history) and `documents.js` (ID card, slip, Challan v4, reports, labels) |
+| `common-help.js`, `admin-help.js`, `hr-help.js`, `gate-help.js`, `store-help.js`, `purchase-help.js`, `expense-help.js` | Every help text in English and Hindi. The help tab, the manual and the PDFs are made from these files |
 | `store-photos.js`, `photos/` | The typical pictures of the tools, with the maker and the licence of each one in `photos/photos.js`. `tools/photos.mjs` writes that file from a private link file. Item names never go into it |
-| `help/` | The pictures of the help, the two manual PDFs and the four quick-cards. The offline manual is made from them when the site is built |
-| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs`, `7_tools.gs`, `8_gate.gs` and `8_purchase.gs` hold the rules of each table. `8_reading.gs` lets Google read a photo and saves goods that were bought before. `8_vendor.gs` holds the findings of a bill and the learned rules, `8_sheets.gs` the typing in Google Sheets. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into seven files |
+| `help/` | The pictures of the help, the two manual PDFs and the five quick-cards. The offline manual is made from them when the site is built |
+| `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs`, `7_tools.gs`, `8_gate.gs`, `8_purchase.gs` and `8_expense.gs` hold the rules of each table. `8_reading.gs` lets Google read a photo and saves goods that were bought before. `8_vendor.gs` holds the findings of a bill and the learned rules, `8_sheets.gs` the typing in Google Sheets. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into seven files |
 | `config/` | The published gateway address for TEST and for LIVE |
 | `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site. `libs/reading/` reads QR codes and PDFs and is loaded only when a bill is scanned |
+| `signin/`, `signin.css`, `shared/signin.js` | Sign-in pages: one picture for each portal (supplied by BALSONS) for PC and phone, the moving parts, and the lists of who signed in on this device before. A device keeps only the picture of its own portal |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |
 
 ## Work on it
@@ -65,12 +69,20 @@ Google reads the photo of a bill in the account of the script. This is set up on
 3. Run `tryReading` at once and allow "Connect to an external service". Until that is done the daily jobs do not run. The script uses it for one address only, the text of its own reading in Google Drive: `Drive.Files.export` of the service gives no more than the first 1,000 letters.
 4. It says "The reading of bills works." Then make the new version.
 
+## Expense Portal
+
+- It has a database and a vault of its own and no seat. Only the Admin seat opens it. The server gives the other seats no record of it, and does not say that it exists.
+- `shared/expense.js` works out every balance and sum, in paise. The page and the gateway run the same file. The tests compare it with sums that were worked out by hand.
+- Money given to a person is not spent. It stands in the wallet of the person until it is spent, passed on or returned.
+- After a day was closed nothing of it changes. A wrong entry gets a reversal with the date of today.
+- The first request after the new script version makes the database, the vault and the wallets "Cash box" and "Bank / UPI" by itself. Run `sheetsOn` once more if typing in Google Sheets is on.
+
 ## Typing in Google Sheets
 
 The owner of the Google account may type in the databases. Every edit goes through the same checks, history and audit log as an entry of Admin (`gateway/src/8_sheets.gs`). It is off until it is switched on, once for each script, by hand:
 
 1. Open a portal once after the new version was made, so that the tables are of this version.
-2. Run `sheetsOn`. It needs no new permission. It watches the four databases and gives each of them the tab "ADD A RECORD".
+2. Run `sheetsOn`. It needs no new permission. It watches the five databases and gives each of them the tab "ADD A RECORD".
 3. `sheetsOff` takes both away again. Run `sheetsOn` once more when the daily check says that a database is not watched.
 
 - One cell or a paste: the old value is put back first, then the new one is saved through the checks. At most 25 rows are saved and 500 rows are put back at once. What is refused leaves a note on the cell.

@@ -1,13 +1,13 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.26",
+ "version": "2027.27",
  "files": {
   "common": {
    "signin": [
-    { "file": "common-signin-1.webp", "w": 436, "h": 693 }
+    { "file": "common-signin-1.webp", "w": 1240, "h": 736 }
    ],
    "firstpin": [
-    { "file": "common-firstpin-1.webp", "w": 436, "h": 505 }
+    { "file": "common-firstpin-1.webp", "w": 1240, "h": 736 }
    ],
    "menu": [
     { "file": "common-menu-1.webp", "w": 1240, "h": 760 },
@@ -46,7 +46,7 @@ self.BALSONS_PICTURES = {
   },
   "admin": {
    "home": [
-    { "file": "admin-home-1.webp", "w": 1118, "h": 924 }
+    { "file": "admin-home-1.webp", "w": 1118, "h": 1051 }
    ],
    "dossier": [
     { "file": "admin-dossier-1.webp", "w": 1118, "h": 365 },
@@ -94,6 +94,10 @@ self.BALSONS_PICTURES = {
    ],
    "purchase": [
     { "file": "admin-purchase-1.webp", "w": 1118, "h": 1454 }
+   ],
+   "expense": [
+    { "file": "admin-expense-1.webp", "w": 1118, "h": 203 },
+    { "file": "admin-expense-2.webp", "w": 1240, "h": 380 }
    ],
    "seats": [
     { "file": "admin-seats-1.webp", "w": 1118, "h": 1184 }
@@ -267,7 +271,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1118, "h": 950 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 823 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
@@ -331,7 +335,7 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-home-1.webp", "w": 1118, "h": 1567 }
    ],
    "needs": [
-    { "file": "purchase-needs-1.webp", "w": 1118, "h": 508 },
+    { "file": "purchase-needs-1.webp", "w": 1118, "h": 487 },
     { "file": "purchase-needs-2.webp", "w": 636, "h": 709 }
    ],
    "others": [
@@ -407,6 +411,67 @@ self.BALSONS_PICTURES = {
    ],
    "data": [
     { "file": "purchase-data-1.webp", "w": 1118, "h": 205 }
+   ]
+  },
+  "expense": {
+   "home": [
+    { "file": "expense-home-1.webp", "w": 1118, "h": 1305 }
+   ],
+   "quick": [
+    { "file": "expense-quick-1.webp", "w": 1118, "h": 900 }
+   ],
+   "scan": [
+    { "file": "expense-scan-1.webp", "w": 1118, "h": 205 },
+    { "file": "expense-scan-2.webp", "w": 656, "h": 889 }
+   ],
+   "expenses": [
+    { "file": "expense-expenses-1.webp", "w": 1118, "h": 655 },
+    { "file": "expense-expenses-2.webp", "w": 1118, "h": 342 },
+    { "file": "expense-expenses-3.webp", "w": 1118, "h": 419 }
+   ],
+   "funds": [
+    { "file": "expense-funds-1.webp", "w": 1118, "h": 1105 }
+   ],
+   "count": [
+    { "file": "expense-count-1.webp", "w": 1118, "h": 614 }
+   ],
+   "wallets": [
+    { "file": "expense-wallets-1.webp", "w": 1118, "h": 488 },
+    { "file": "expense-wallets-2.webp", "w": 1118, "h": 561 }
+   ],
+   "advances": [
+    { "file": "expense-advances-1.webp", "w": 636, "h": 643 },
+    { "file": "expense-advances-2.webp", "w": 1118, "h": 204 }
+   ],
+   "own": [
+    { "file": "expense-own-1.webp", "w": 1118, "h": 193 },
+    { "file": "expense-own-2.webp", "w": 636, "h": 534 }
+   ],
+   "approve": [
+    { "file": "expense-approve-1.webp", "w": 1118, "h": 782 },
+    { "file": "expense-approve-2.webp", "w": 1118, "h": 151 }
+   ],
+   "bills": [
+    { "file": "expense-bills-1.webp", "w": 1118, "h": 408 }
+   ],
+   "regular": [
+    { "file": "expense-regular-1.webp", "w": 1118, "h": 451 }
+   ],
+   "costs": [
+    { "file": "expense-costs-1.webp", "w": 1118, "h": 1374 }
+   ],
+   "reports": [
+    { "file": "expense-reports-1.webp", "w": 1118, "h": 431 },
+    { "file": "expense-reports-2.webp", "w": 1118, "h": 1077 }
+   ],
+   "limits": [
+    { "file": "expense-limits-1.webp", "w": 1118, "h": 679 }
+   ],
+   "log": [
+    { "file": "expense-log-1.webp", "w": 1118, "h": 580 }
+   ],
+   "data": [
+    { "file": "expense-data-1.webp", "w": 1118, "h": 205 }
    ]
   }
  }

@@ -257,7 +257,7 @@ function config_(seat) {
   if (seat === 'admin') {
     const ids = json_('FOLDERS', {}), link = function (k) { return ids[k] ? 'https://drive.google.com/drive/folders/' + ids[k] : ''; };
     c.vaultLink = link('root'); c.vaults = {};
-    D.SEATS.forEach(function (d) { c.vaults[d] = link(d); });
+    D.DEPARTMENTS.forEach(function (d) { c.vaults[d] = link(d); });
   }
   return c;
 }

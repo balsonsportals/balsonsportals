@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { readyGoogle, code } from '../../tests/google-emulator.mjs';
 import { gstin } from '../../tests/purchase-data.mjs';
 import { sizeOf } from '../../tests/paper-data.mjs';
+import { month as moneyMonth } from '../../tests/expense-data.mjs';
 
 const Y = createRequire(import.meta.url)('../../shared/payroll.js');
 export const day = n => new Date(Date.now() + 19800000 + n * 86400000).toISOString().slice(0, 10), ago = h => new Date(h < 24 ? Math.max(Date.now() - h * 3600000, Date.parse(day(0) + 'T00:00:01+05:30')) : Date.now() - h * 3600000).toISOString();
@@ -170,6 +171,8 @@ export function vendorYear(g) {
   save(g, 'purchase', ['Learned_Rules', { kind: 'Item', vendorId: A, words: 'IMP SOCKET 32', name: SOCKET, unit: 'NOS', hsn: '8204', source: 'STC/1650' }]); decide('Learned_Rules', g.table('Learned_Rules')[0]);
   save(g, 'purchase', ['Learned_Rules', { kind: 'Item', vendorId: B, words: 'HSD', itemId: row(g, 'Buy_Items', 'name', 'Diesel').itemId, unit: 'LTR', source: 'ST/0188' }]);
 }
+/** A month of the Expense Portal: three people with money, daily costs, bills and two days that are still open. */
+export function spending(g) { g.money = moneyMonth(g); for (const s of Object.keys(g.seats)) fine(g.signIn(s)); }
 /** The tab ADD A RECORD of a real database of the site as a page, with columns A to C and the numbers of the rows. */
 export function addRecordTab(g) {
   g.run('sheetsOn()'); const sh = g.sheet('store', 'ADD A RECORD'), put = (r, v) => g.typeCells('store', 'ADD A RECORD', r, 2, [[v]]); put(4, 'Vendors'); const n = sh.getLastRow(), names = sh.getRange(9, 1, n - 8, 1).getValues().map(r => r[0]), at = w => 9 + names.findIndex(x => String(x).startsWith(w)); put(at('Name'), 'Sample Paints'); put(at('Goods') > 8 ? at('Goods') : at('Name'), at('Goods') > 8 ? 'Paint and primer' : 'Sample Paints');

@@ -15,7 +15,7 @@ const { day, row, order, fine } = T, last = l => l[l.length - 1], FILE = 'sample
 async function portal(g, seat = 'purchase', device) {
   const d = await W.device(browser, g, site.base + (seat === 'admin' ? 'index' : seat) + '.html', device), p = await d.page(); p.setDefaultTimeout(8000); await W.signIn(p, g, seat); await W.open(p); await W.settled(p);
   const a = { d, p, go: async v => { await p.evaluate(h => { location.hash = h; }, v); await p.waitForSelector('#v-' + v.split(':')[0]); await p.waitForTimeout(120); }, win: () => p.innerText('.bp-win'), text: s => p.innerText(s),
-    says: async (press, re) => { await p.evaluate(() => { const t = document.querySelector('#bp-toast'); if (t) t.remove(); }); await press(); await p.waitForFunction(r => new RegExp(r).test((document.querySelector('#bp-toast') || {}).textContent), re.source); await p.waitForTimeout(150); }, save: re => a.says(() => p.click('.bp-win [type=submit]'), re),
+    says: async (press, re) => { await p.evaluate(() => { const t = document.querySelector('#bp-toast'); if (t) t.remove(); }); await press(); await p.waitForFunction(r => new RegExp(r).test((document.querySelector('#bp-toast') || {}).textContent), re.source, { timeout: 15000 }); await p.waitForTimeout(150); }, save: re => a.says(() => p.click('.bp-win [type=submit]'), re),
     sync: async () => { await p.evaluate(() => window.BALSONS.records.sync()); await p.waitForTimeout(250); }, why: async t => { for (const i of await p.locator('.bp-win .vi-why input').all()) await i.fill(t); }, part: async k => { await p.click(`[data-for=ve-part] [data-value=${k}]`); await p.waitForTimeout(80); },
     end: async () => { assert.deepEqual(d.errors, []); assert.deepEqual(d.outside, []); await d.ctx.close(); } }; return a;
 }
@@ -46,8 +46,10 @@ test('R-VI-09 a correction becomes a rule, the rule works after Admin has approv
   await read(610); assert.equal(await name().inputValue(), 'SMPL HMR 450', 'a proposal does nothing'); const b = await portal(g, 'admin'); await b.go('approvals'); assert.match(await b.text('#ap-rules'), /SMPL HMR 450[^]*Sample hammer 450 g/); await b.p.click('#ap-rules [data-k=yes]'); await b.save(/LRN-0001 works from now on/); assert.equal(rule().status, 'Approved'); assert.equal(await b.p.locator('#ap-rules').count(), 0); await b.end();
   await a.sync(); const before = [g.table('Vendor_Bills').length, g.table('Purchase_Orders').length]; await a.go('readbills'); await p.locator('#rd-list tr[data-i]').first().waitFor(); await a.go('rules'); assert.match(await a.text('#ru-list'), /LRN-0001[^]*Works/);
   const c = await portal(g); await c.go('readbills'); await c.p.setInputFiles('#rd-add', [await photo(c.p, 610)]); await c.p.waitForFunction(() => document.querySelector('#rd-busy') && document.querySelector('#rd-busy').hidden); await c.p.waitForTimeout(150); await c.p.click('#rd-next'); assert.equal(await c.p.locator('[data-i="0"][data-l="name"]').inputValue(), 'Sample hammer 450 g'); assert.match(await c.text('#rd-alerts'), /Filled in from 1 learned rule[^]*LRN-0001/); assert.deepEqual([g.table('Vendor_Bills').length, g.table('Purchase_Orders').length], before, 'nothing was saved by the rule');
-  await c.p.locator('[data-i="0"][data-l="name"]').fill('Something else'); assert.equal(await c.p.locator('[data-i="0"][data-l="name"]').inputValue(), 'Something else', 'a person has the last word'); await c.end();
-  await p.click('#ru-list button:has-text("Switch off")'); await p.fill('#w-why', 'It was wrong'); await a.save(/rule/i); assert.equal(rule().status, 'Off'); await a.end();
+  await c.p.locator('[data-i="0"][data-l="name"]').fill('Something else'); assert.equal(await c.p.locator('[data-i="0"][data-l="name"]').inputValue(), 'Something else', 'a person has the last word');
+  // On the device that signed in last: a seat works on one device, so the entries of the first one wait from now on.
+  await c.p.evaluate(() => window.BALSONS.ui.clean()); await c.go('rules'); await c.p.click('#ru-list button:has-text("Switch off")'); await c.p.fill('#w-why', 'It was wrong'); await c.save(/rule/i); for (let i = 0; i < 100 && rule().status !== 'Off'; i++) await c.p.waitForTimeout(100);   // on a slow machine the entry is still being sent after 8 seconds
+  assert.equal(rule().status, 'Off'); await c.end(); await a.end();
 });
 test('The page of a vendor: what needs attention, the score, prices beside other vendors, ageing, papers and the timeline', async () => {
   const g = open(), v = T.vendor(g, { size: 'Micro' }), w = T.vendor(g, { name: 'Beta Sample Traders', gstin: T.PUNE }); for (const [x, no, ago, rate] of [[v, 'A/1', 120, 100], [w, 'B/22', 60, 90], [v, 'C/333', 45, 102]]) fine(T.decide(g, bought(g, x, no, ago, rate).key)); goods(g, { vendorId: v }); const a = await portal(g), { p } = a;
@@ -76,9 +78,11 @@ test('Words that look like a page stay words: a vendor, an item, a reason and a 
   await b.p.click('.bp-win header button'); for (const k of ['purchase', 'rates', 'trend', 'orders', 'bills', 'twins', 'gst', 'score', 'ageing', 'savings', 'risk', 'summary']) { await a.go('reports:v-' + k); await clean(a, 'report ' + k); await b.go('report:v-' + k); await clean(b, 'Admin report ' + k); }
   await a.end(); await b.end();
 });
+const PRICE = /(?<![\w-])731(?![\w-])/;      // the price as a value, not three digits inside a random record code
 test('R-VI-10 no other department gets a price, a finding or a learned rule, and its reports hold none', async () => {
   const g = open(), v = T.vendor(g), w = goods(g, { vendorId: v, rate: 731 }); T.bill(g, w.id, [[w.line, 11, 731, 18]], { billNo: 'SECRET-9' }); T.make(g, 'purchase', 'Learned_Rules', { kind: 'Item', vendorId: v, words: 'SMPL HMR', name: 'Sample hammer', unit: 'NOS' });
-  for (const s of ['gate', 'store', 'hr']) { const t = JSON.stringify(g.as(s, 'changes', { since: {} })); assert.doesNotMatch(t, /Vendor_Bills|Learned_Rules|SECRET-9|SMPL HMR|Vendor_Payments/, s); if (s !== 'store') assert.doesNotMatch(t, /731/, s); }
+  for (const s of ['gate', 'store', 'hr']) { const t = JSON.stringify(g.as(s, 'changes', { since: {} })); assert.doesNotMatch(t, /Vendor_Bills|Learned_Rules|SECRET-9|SMPL HMR|Vendor_Payments/, s); if (s !== 'store') assert.doesNotMatch(t, PRICE, s); }
+  assert.match(JSON.stringify(g.as('purchase', 'changes', { since: {} })), PRICE, 'the same search finds the price where it may stand');
   const a = await portal(g, 'store'); await a.go('reports'); assert.equal(await a.p.locator('.st-reports button').count(), 5, 'the vendor reports belong to Purchase and Admin'); assert.equal(await a.p.evaluate(() => !!(window.BALSONS_VENDOR || window.BALSONS.insight)), false); await a.end();
 });
 test('Every new screen on a phone: nothing is wider than the screen, and each key is large enough', async () => {

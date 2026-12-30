@@ -43,7 +43,7 @@ const bring = (g, file, more = {}) => g.as('hr', 'hrImport', { code: code(), con
 describe('LIVE', { concurrency: 4 }, () => {
 test('R-CL-01 LIVE starts empty: no user, no record, no rate and no PIN, and the second run makes nothing', () => {
   const g = createGoogle({ environment: 'LIVE' }), first = g.run('setupFreshEnvironment()'); assert.match(first, /EVERY LINE PASSED/); assert.ok(!/TEST|[Ss]ample/.test(first));
-  for (const t of Object.keys(D.TABLES)) assert.equal(g.table(t).length, { Settings: 2, Change_History_ADMIN: 2 }[t] || 0, t);
+  for (const t of Object.keys(D.TABLES)) assert.equal(g.table(t).length, { Settings: 2, Change_History_ADMIN: 2, Wallets: 2, Change_History_EXPENSE: 2, Counters: 1 }[t] || 0, t);
   assert.match(g.run('setupFreshEnvironment()'), /Newly created in this run: 0\n/);
   // nobody gets in before the owner has used the code, and no usual PIN is accepted
   for (const u of ['admin', 'hr', 'gate', 'store', 'chief']) for (const p of ['123456', '000000', '1234']) assert.equal(g.post({ action: 'signIn', username: u, pin: p, operator: 'Stranger' }).ok, false);
@@ -78,8 +78,8 @@ test('R-CL-05 LIVE goes back to a backup only when the owner names it and types 
   assert.throws(() => g.run('restoreOneBackup()'), /STOPPED/, 'the words work once'); assert.equal(add('Third').key, 'VIS-003', 'a number is not given out again'); assert.match(g.run('checkEverything()'), /EVERY LINE PASSED/);
 });
 test('R-CL-05 every backup can be tried without touching what is in use', () => {
-  const g = live(); assert.match(g.run('tryBackups()'), /FAIL \| Admin \| there is no backup yet/); saved(save(g, 'gate', 'Visitors', 'create', { name: 'One', host: 'Office', timeIn: now() })); g.run('dailyBackup()'); const ids = ['admin', 'hr', 'gate', 'store'].map(d => g.props['DB_' + d]);
-  const r = g.run('tryBackups()'); assert.equal(r.match(/^PASS/gm).length, 4); assert.match(r, /EVERY BACKUP CAN BE USED/); assert.deepEqual(['admin', 'hr', 'gate', 'store'].map(d => g.props['DB_' + d]), ids); assert.ok(Object.values(g.files).filter(f => /^Trial of/.test(f.name)).every(f => f.trashed));
+  const g = live(); assert.match(g.run('tryBackups()'), /FAIL \| Admin \| there is no backup yet/); saved(save(g, 'gate', 'Visitors', 'create', { name: 'One', host: 'Office', timeIn: now() })); g.run('dailyBackup()'); const ids = ['admin', 'hr', 'gate', 'store', 'expense'].map(d => g.props['DB_' + d]);
+  const r = g.run('tryBackups()'); assert.equal(r.match(/^PASS/gm).length, 5); assert.match(r, /EVERY BACKUP CAN BE USED/); assert.deepEqual(['admin', 'hr', 'gate', 'store', 'expense'].map(d => g.props['DB_' + d]), ids); assert.ok(Object.values(g.files).filter(f => /^Trial of/.test(f.name)).every(f => f.trashed));
   Object.values(g.files).find(f => /^Backup_Gate_/.test(f.name)).sheets.find(s => s.name === 'Visitors').cells.pop(); assert.match(g.run('tryBackups()'), /FAIL \| Backup_Gate.*Visitors \| in the backup 1, restored 0/);
 });
 test('LIVE takes no file of TEST, and pays nobody before Admin has confirmed the rates', () => {

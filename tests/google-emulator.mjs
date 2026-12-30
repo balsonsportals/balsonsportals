@@ -109,7 +109,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     LockService: { getScriptLock: () => ({ tryLock() { if (g.locked) return false; g.locked = true; return true; }, releaseLock() { g.locked = false; } }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), sleep() {}, DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
-      computeDigest: (_, t) => toSigned(crypto.createHash('sha256').update(t, 'utf8').digest()), computeHmacSha256Signature: (t, k) => toSigned(crypto.createHmac('sha256', k).update(t, 'utf8').digest()),
+      computeDigest: (_, t) => toSigned((typeof t === 'string' ? crypto.createHash('sha256').update(t, 'utf8') : crypto.createHash('sha256').update(Buffer.from(t.map(x => x & 255)))).digest()), computeHmacSha256Signature: (t, k) => toSigned(crypto.createHmac('sha256', k).update(t, 'utf8').digest()),
       formatDate(d, zone, f) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new RealDate(d.getTime())).map(x => [x.type, x.value])); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute); },
       base64Decode: s => toSigned(Buffer.from(s, 'base64')), base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), newBlob: (body, type, name) => ({ bytes: typeof body === 'string' ? toSigned(Buffer.from(body, 'utf8')) : body, type, name, setName(n) { this.name = n; return this; }, getAs(t) { return Object.assign({}, this, { type: t, bytes: toSigned(Buffer.from('%PDF-1.4 ')).concat(this.bytes) }); } })
     },

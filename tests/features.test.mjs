@@ -126,7 +126,7 @@ test('R-SH-10 every CSV export of every portal opens in Excel: Hindi readable, o
   let files = 0, inHindi = 0;
   for (const seat of SEATS) { const a = await on(g, seat), { p } = a, done = new Set();
     for (const v of SCREENS[seat].concat(seat === 'gate' ? ['contractors'] : [])) { await a.go(v); for (const id of await p.$$eval('button[id]', x => x.filter(b => /CSV/.test(b.textContent) && b.offsetParent && !b.disabled).map(b => b.id))) { if (done.has(v + id)) continue; done.add(v + id);
-      const down = p.waitForEvent('download', { timeout: 1500 }).catch(() => null); await p.click('#' + id); const f = await down; if (!f) { assert.ok(await p.isVisible('#bp-toast, .bp-win'), `${seat} ${v} ${id} says why there is no file`); if (await p.locator('.bp-win').count()) await p.click('.bp-win header button'); continue; }
+      const down = p.waitForEvent('download', { timeout: 1500 }).catch(() => null); await p.click('#' + id); const f = await down; if (!f) { assert.ok(await p.locator('#bp-toast, .bp-win').filter({ visible: true }).count(), `${seat} ${v} ${id} says why there is no file`); if (await p.locator('.bp-win').count()) await p.click('.bp-win header button'); continue; }
       const t = readFileSync(await f.path(), 'utf8'), rows = parse(t.slice(1)); assert.equal(t[0], '\ufeff', `${seat} ${v} ${id}`); assert.ok(rows.every(r => r.length === rows[0].length), `${seat} ${v} ${id}: the same columns in each row`); files++; if (rows.some(r => r.includes(hindi))) inHindi++; } }
     await a.end(); }
   assert.ok(files >= 20, files + ' files'); assert.ok(inHindi >= 6, inHindi + ' files with the Hindi name');
@@ -139,7 +139,7 @@ test('R-AD-01 Admin and the departments work on the same records, in both direct
 });
 
 test('SHR-14, SHR-15, SHR-16, R-AD-06 Admin runs the audit check, the digest and the backup by hand', async () => {
-  const g = readyGoogle(), a = await on(g, 'admin'), { p } = a; await a.go('radar'); await p.click('#ra-mail'); await a.toast(/digest was sent|Nothing/); assert.equal(g.mails.length, 1); assert.match(g.mails[0].subject, /daily digest/); await a.go('system'); await p.click('#sy-backup'); await p.waitForFunction(() => /4 databases copied/.test(document.querySelector('#sy-msg').textContent)); await p.click('#sy-audit'); await p.waitForFunction(() => /complete|intact|nothing/i.test(document.querySelector('#sy-msg').textContent) && !/copied/.test(document.querySelector('#sy-msg').textContent));
+  const g = readyGoogle(), a = await on(g, 'admin'), { p } = a; await a.go('radar'); await p.click('#ra-mail'); await a.toast(/digest was sent|Nothing/); assert.equal(g.mails.length, 1); assert.match(g.mails[0].subject, /daily digest/); await a.go('system'); await p.click('#sy-backup'); await p.waitForFunction(() => /5 databases copied/.test(document.querySelector('#sy-msg').textContent)); await p.click('#sy-audit'); await p.waitForFunction(() => /complete|intact|nothing/i.test(document.querySelector('#sy-msg').textContent) && !/copied/.test(document.querySelector('#sy-msg').textContent));
   for (const x of ['DIGEST_RUN', 'BACKUP_RUN']) assert.equal(g.table('Audit_Log').filter(r => r.action === x && r.seat === 'admin').length, 1); await a.end();
 });
 

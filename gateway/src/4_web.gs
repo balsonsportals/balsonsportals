@@ -8,7 +8,8 @@ const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', '
   'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
   'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits', 'HSE_Gaps',
-  'Vendors', 'Buy_Items', 'Site_Requests', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments', 'Learned_Rules'];
+  'Vendors', 'Buy_Items', 'Site_Requests', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments', 'Learned_Rules',
+  'Wallets', 'Money_Moves', 'Advances', 'Expenses', 'Reimbursements', 'Regular_Payments', 'Expense_Limits', 'Cash_Counts'];
 const MAX_ENTRIES = 25, PAGE_ROWS = 1000, SCAN_ROWS = 6000,       // records sent, and records looked at, in one answer
   MAX_FILE = 10 * 1024 * 1024;
 const SAVE_MS = 15000;                                          // after this time a request answers with what is saved, so that other seats get their turn
@@ -30,6 +31,7 @@ const ACTIONS = {
   askPurchase: ['any', askPurchase_, true], fillNeeded: ['any', fillNeeded_, true], toolMoves: ['any', toolMoves_, false],
   orderStep: ['any', orderStep_, true], workDone: ['any', workDone_, true], billStep: ['any', billStep_, true], readPaper: ['any', readPaper_, false], boughtBefore: ['any', boughtBefore_, true], purchaseLog: ['purchase', storeLog_, false], purchaseExport: ['purchase', purchaseExport_, true],
   gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
+  expenseStep: ['admin', expenseStep_, true], expenseLog: ['admin', expenseLog_, false], expenseExport: ['admin', expenseExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
   decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], monthlySummary: ['admin', monthlySummary_, false], personExport: ['admin', personExport_, true], personErase: ['admin', personErase_, true], adminExport: ['admin', adminExport_, true],
@@ -84,7 +86,7 @@ function refused_(me, action, locked) {
 function reject_(code, message, extra) { return Object.assign({ ok: false, code: code, error: message }, extra || {}); }
 
 function ping_() {
-  const ready = D.DATABASES.every(function (d) { return prop_('DB_' + d); });
+  const ready = FIRST_DBS.every(function (d) { return prop_('DB_' + d); });
   const admin = ready ? seatRow_('admin') : null;
   return { app: 'BALSONS v2027 gateway', environment: ENVIRONMENT, version: D.VERSION, ready: ready, firstRun: ready && !(admin && admin.pinHash) };
 }
@@ -126,6 +128,7 @@ function changes_(b, me) {
   const needed = {};
   let room = PAGE_ROWS, scan = SCAN_ROWS;
   D.DATABASES.forEach(function (db) {
+    if (db === 'expense' && me.seat !== 'admin') return;        // no other seat learns that there is a database of this name
     const head = Number(prop_('REV_' + db) || 0), epoch = prop_('EPOCH_' + db);
     let from = Number(since[db]) || 0;
     if (epochs[db] !== undefined && String(epochs[db]) !== epoch) { from = 0; out.reset.push(db); }
@@ -334,7 +337,7 @@ function saveOne_(e, code, me, codes, chain) {
     commit_(c);
     chain[recordId] = { base: base, version: c.rec.version };
   }
-  if (me.seat === 'admin' && db !== 'admin') audit_(me, 'ENTERED_BY_ADMIN', c.rec[t.key], table + ' ' + operation, code);
+  if (me.seat === 'admin' && db !== 'admin' && db !== 'expense') audit_(me, 'ENTERED_BY_ADMIN', c.rec[t.key], table + ' ' + operation, code);
   if (table === 'Settings') audit_(me, 'SETTING_CHANGED', c.rec.name, c.rec.name + ' = ' + c.rec.value, code);
   return answer('saved');
 }
@@ -455,10 +458,10 @@ function upload_(b, me) {
   const done = findRow_(table, 'recordId', code);
   if (done) return { state: 'already', key: done[key], record: view_(table, done, me.seat, readable_(table, me.seat)) };
   const dep = me.seat === 'admin' && Object.prototype.hasOwnProperty.call(D.VAULTS, b.department) ? b.department : me.seat;
-  const folderKey = sign ? { gate: 'challans', store: 'slips', hr: 'compliance', admin: 'executive', purchase: 'orders' }[dep] : String(b.folder || '');
+  const folderKey = sign ? { gate: 'challans', store: 'slips', hr: 'compliance', admin: 'executive', purchase: 'orders', expense: 'vouchers' }[dep] : String(b.folder || '');
   if (!Object.prototype.hasOwnProperty.call(D.VAULTS[dep].folders, folderKey)) throw fail_('BAD_INPUT', 'Choose a vault folder.');
   if (String(b.reference || '')[0] === '@') {                         // a signature or a photo for an entry that got its number only now
-    const owner = (sign ? ['Loans'] : ['Material_Inward', 'Material_Outward', 'Visitors', 'Vendor_Bills']).filter(function (t) { return (D.TABLES[t].owner || D.TABLES[t].db) === me.seat || me.seat === 'admin'; })
+    const owner = (sign ? ['Loans', 'Money_Moves', 'Reimbursements'] : ['Material_Inward', 'Material_Outward', 'Visitors', 'Vendor_Bills', 'Expenses']).filter(function (t) { return (D.TABLES[t].owner || D.TABLES[t].db) === me.seat || me.seat === 'admin'; })
       .map(function (t) { const r = findRow_(t, 'recordId', String(b.reference).slice(1)); return r && r[D.TABLES[t].key]; }).filter(Boolean)[0];
     if (!owner) throw fail_('BAD_INPUT', 'The entry that this ' + (sign ? 'signature' : 'photo') + ' belongs to was not saved.');
     b.reference = owner;
@@ -477,7 +480,7 @@ function upload_(b, me) {
 function keepFile_(file, data, code, who, me, at, sign) {
   const table = sign ? 'Sign_Offs' : 'Vault_Documents', key = D.TABLES[table].key;
   data.fileId = file.getId();
-  if (!sign) Object.assign(data, { fileName: text_(file.getName(), 300), fileType: text_(file.getMimeType(), 100), fileSize: file.getSize() });
+  if (!sign) Object.assign(data, { fileName: text_(file.getName(), 300), fileType: text_(file.getMimeType(), 100), fileSize: file.getSize() }, data.department === 'expense' ? { fingerprint: hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, file.getBlob().getBytes())) } : {});      // the same photo at two expenses is found by it
   const rec = insert_(table, data, code, who, at);
   if (!sign && data.department === 'hr' && data.category === D.WORKER_FILES.photo) {        // a new photo needs a new card
     const w = findRow_('Employees', 'empId', data.reference);
@@ -573,7 +576,7 @@ function health_() {
 }
 /** Opens every vault folder once and checks that the main folder is still private. */
 function testVault_() {
-  const lines = D.SEATS.map(function (dep) {
+  const lines = D.DEPARTMENTS.map(function (dep) {
     let bad = '';
     try { [dep].concat(Object.keys(D.VAULTS[dep].folders).map(function (k) { return dep + '.' + k; })).forEach(function (k) { if (folder_(k).isTrashed()) throw fail_('X', 'A folder is in the Drive bin.'); }); } catch (err) { bad = err.code ? err.message : 'A folder cannot be opened.'; }
     return { department: dep, ok: !bad, detail: bad || 'All ' + Object.keys(D.VAULTS[dep].folders).length + ' folders open' };

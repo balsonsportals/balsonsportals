@@ -9,7 +9,7 @@ const MAX_PAPER = 2 * 1024 * 1024;                                // Google read
  */
 function readPaper_(b, me) {
   if (me.seat !== 'purchase' && me.seat !== 'admin') return refused_(me, b.action, false);
-  if (!purchaseOpen_()) throw fail_('NOT_ALLOWED', 'The Purchase Portal is not open yet. Admin opens it under Seats and PINs.');
+  if (!purchaseOpen_() && !(me.seat === 'admin' && b.use === 'expense')) throw fail_('NOT_ALLOWED', 'The Purchase Portal is not open yet. Admin opens it under Seats and PINs.');
   const m = String(b.file || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
   if (!m || m[1].length > MAX_PAPER * 1.4) throw fail_('BAD_INPUT', 'The photo could not be read. It must be a JPG of at most 2 MB.');
   const bytes = Utilities.base64Decode(m[1]);

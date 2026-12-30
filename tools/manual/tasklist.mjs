@@ -1,9 +1,9 @@
 /* The tasks of the operator sheets, step by step in the words of the manual. The number behind a step is the step of the topic. See tasks.mjs. */
-import { ask, boughtBefore, row } from './data.mjs';
+import { ask, boughtBefore, row, spending } from './data.mjs';
 
 const signin = async (a, x) => {
   await a.fill('Username', a.seat === 'admin' ? 'chief' : a.seat + '.desk');                       // 1
-  await a.fill('Name of the person on duty', x.name);                                               // 2
+  await a.fill('Person on duty', x.name);                                               // 2
   for (const n of a.g.pins[a.seat]) await a.press(n);                                               // 3
   await a.press('Sign in'); await a.see('Waiting for you');                                         // 4
 };
@@ -14,7 +14,7 @@ const offline = entry => async (a, x) => {
 };
 
 /** What the site needs before the person signs in, because one seat can be open on one device only. */
-export const BEFORE = { 'purchase:after': g => { g.bought = boughtBefore(g); const o = row(g, 'Purchase_Orders', 'orderId', g.bought[1]); ask(g, 'admin', 'decide', { table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: 'return', comment: 'Write the size of the socket' }); } };
+export const BEFORE = { 'admin:expense': spending, 'purchase:after': g => { g.bought = boughtBefore(g); const o = row(g, 'Purchase_Orders', 'orderId', g.bought[1]); ask(g, 'admin', 'decide', { table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: 'return', comment: 'Write the size of the socket' }); } };
 
 export const TASKS = {
   admin: {
@@ -28,6 +28,7 @@ export const TASKS = {
     },
     'admin:radar': async a => { await a.menu('Expiry Radar'); await a.see('Within 7 days'); await a.fill('Group', 'Expired or overdue'); await a.fill('Kind', 'TPI certificate'); await a.press('Open', 'Webbing sling'); await a.see('LR-002'); await a.press('Close'); await a.press('Send the digest e-mail now'); await a.kept('the e-mail', () => a.g.mails.length > 0); },
     'admin:orders': async a => { await a.menu('Approvals'); await a.see('Lithium grease', 'more than the lowest quotes', 'Delivers tomorrow'); await a.press('See the quotes', 'Lithium grease'); await a.see('Sample Tools Centre'); await a.press('Close'); await a.press('See the paper', 'Lithium grease'); await a.paper('Lithium grease'); await a.press('Approve the order', 'Lithium grease'); await a.press('Approve the order'); await a.kept('the approval', () => a.row('Purchase_Orders', o => o.orderId === a.g.orders.asked).status === 'Approved'); },
+    'admin:expense': async a => { await a.see('Expense', 'Available', 'Days to close'); await a.press('Expense Portal'); await a.see('Expense dashboard', 'Bills missing'); },
     'admin:purchase': async a => { await a.menu('Purchase'); await a.see('Waiting for your approval', 'Orders on the way', 'Vendor bills to pay', 'Came without an order'); await a.press('Open', 'BHLS-PO-26-27-0002'); await a.see('Wire rope sling'); await a.press('Close'); await a.press('Reports'); await a.see('Procurement & Goods Receipt', 'Management Executive Summary'); await a.press('Vendor Performance Scorecard'); await a.see('Scores'); },
     'admin:seats': async a => { await a.menu('Seats and PINs'); await a.see('The five seats'); await a.press('End session', 'Workforce, payroll and contract employees'); await a.press('End the session'); await a.kept('the end of the session', () => a.g.table('Sessions').some(x => x.seat === 'hr' && x.status !== 'Active')); await a.press('Change my PIN'); await a.see('Present PIN'); },
     'admin:audit': async a => { await a.menu('Audit log'); await a.fill('Seat', 'Store'); await a.press('Show'); await a.see('events shown'); await a.press('Verify the audit log'); await a.see(/audit log is|rows|complete|unchanged/i); await a.file(() => a.press('Export CSV')); },
@@ -139,5 +140,38 @@ export const TASKS = {
     'purchase:spending': async a => { await a.menu('Spending'); await a.see('Ordered', 'Bills passed', 'By vendor', 'Tools and everything else', 'By category'); await a.file(() => a.press('Export CSV')); await a.press('Sample Rigging Supplies'); await a.see('Orders', 'Bills'); },
     'purchase:reports': async a => { await a.menu('Reports'); await a.press('Procurement & Goods Receipt Report'); await a.see('Purchase requests', 'Approvals'); await a.fill('Vendor', 'Sample Tools Centre'); await a.press('Print or save as PDF'); await a.paper('Procurement & Goods Receipt'); },
     'common:offline': offline(async a => { await a.menu('Vendors'); await a.press('Add a vendor'); await a.fill('Name', 'Sample Paints'); await a.press('Save'); return () => a.row('Vendors', v => v.name === 'Sample Paints'); })
+  },
+  // Admin does these too, in the Expense Portal
+  expense: {
+    'expense:home': async a => { await a.see('Waiting for you', 'Available', 'Spent today', 'Whole project', 'The last 7 days', 'Newest expenses'); await a.press('Spent today'); await a.press('EXP-0072'); await a.see('Example Stationers', 'What was bought'); },
+    'expense:quick': async (a, x) => { await a.press('New expense'); await a.press('Lunch'); await a.fill('Amount', '900'); await a.fill('Persons', '20'); await a.fill('Paid from', /Meena Example/); await a.fill('Photo of the bill', [x.FACE]); await a.press('Save'); await a.kept('the expense', () => a.g.table('Expenses').some(e => e.total === 900 && e.lines[0].persons === 20 && e.date === x.day(0) && e.walletId === a.g.money.meena && !e.shop)); await a.kept('the photo', () => a.g.table('Vault_Documents').some(d => d.reference === a.g.table('Expenses').at(-1).expenseId)); await a.press('Lunch'); await a.press('Same as last time'); },
+    'expense:scan': async (a, x) => { a.g.readingOn(() => 'SAMPLE FUELS\nBill No: SF-214\nDate: ' + x.day(0).split('-').reverse().join('/') + '\nDiesel 12.50 LTR\nTotal 1150.00'); await a.menu('Scan a bill'); await a.p.setInputFiles('#sc-add', x.FACE); await a.see('Compare shop, number, date and amount'); await a.reads('Shop or person', 'ample'); await a.fill('Item', 'Petrol/Diesel'); await a.press('Save'); await a.kept('the bill', () => a.row('Expenses', e => e.billNo === 'SF-214').total === 1150); },
+    'expense:expenses': async a => {
+      await a.menu('All expenses'); await a.fill('Search number', 'Sample Garage'); await a.press('EXP-0067'); await a.press('Correct'); await a.fill('Amount', '2250'); await a.fill('Why is it corrected', 'Read wrongly'); await a.press('Save the correction'); await a.kept('the right amount', () => a.row('Expenses', e => e.expenseId === a.g.money.missing).total === 2250);
+      await a.menu('All expenses'); await a.fill('Item', /Toll Charges/); await a.p.locator('#ex-list .st-code').first().click(); await a.press('Take back'); await a.fill('Reason', 'Typed twice'); await a.press('Make the reversal'); await a.kept('the reversal', () => a.row('Expenses', e => e.reversalOf === a.g.money.toll));
+    },
+    'expense:funds': async a => {
+      await a.menu('Site fund'); await a.press('Opening balance'); await a.press('Close'); await a.press('Money received'); await a.fill('Amount', '50000'); await a.fill('Into', /Bank/); await a.p.locator('.bp-win [type=submit]').click(); await a.kept('the money', () => a.row('Money_Moves', m => m.kind === 'Money received' && m.amount === 50000));
+      await a.press('Cash and bank'); await a.fill('Amount', '10000'); await a.p.locator('.bp-win [type=submit]').click(); await a.kept('the cash', () => a.row('Money_Moves', m => m.kind === 'Transfer' && m.amount === 10000));
+    },
+    'expense:count': async a => { await a.menu('Count cash'); await a.p.getByLabel('500', { exact: false }).first().fill('73'); await a.see('missing'); await a.fill('Reason', 'Small notes were not counted'); await a.press('Save the count'); await a.kept('the count', () => a.g.table('Cash_Counts').length === 1); },
+    'expense:wallets': async a => {
+      await a.menu('Wallets'); await a.press('Add a person'); await a.fill('Name', 'Kiran Example'); await a.p.locator('.bp-win [type=submit]').click(); await a.kept('the wallet', () => a.row('Wallets', w => w.name === 'Kiran Example')); await a.press('Meena Example'); await a.press('To another person'); await a.see('Amount'); await a.press('Close'); await a.press('Print for signing'); await a.press('Preview, print or PDF'); await a.paper('Meena Example');
+    },
+    'expense:advances': async (a, x) => {
+      await a.press('Give money'); await a.fill('To', /Ravi Sample/); await a.fill('Amount', '4000'); await a.fill('What is it for', 'Diesel for the crane'); await a.press('Give the money'); await a.kept('the money', () => a.row('Money_Moves', m => m.kind === 'Money given' && m.amount === 4000)); if (await a.p.locator('.bp-win:visible').count()) await a.press('Close');
+      await a.menu('Advances'); await a.see('Not signed'); await a.press('Money returned', 'John Specimen'); await a.fill('Amount', '380'); await a.p.locator('.bp-win [type=submit]').click(); await a.kept('what came back', () => a.row('Money_Moves', m => m.kind === 'Money returned' && m.amount === 380));
+    },
+    'expense:own': async a => { await a.menu('Own money'); await a.press('Pay back', 'John Specimen'); await a.see('Expenses with own money', 'Together'); await a.press('Note the payment'); await a.kept('the payment', () => a.g.table('Reimbursements').length === 2); },
+    'expense:approve': async a => {
+      const n = a.g.table('Closed_Days').length; await a.menu('Approval Centre'); await a.press('It is right: close'); if (await a.p.locator('.bp-win:visible').count()) await a.p.locator('.bp-win [type=submit]').click(); await a.kept('the closed day', () => a.g.table('Closed_Days').length === n + 1);
+    },
+    'expense:bills': async (a, x) => { await a.menu('Bills'); await a.see('Missing', 'Used twice?'); await a.press('Add the bill', 'Sample Garage'); await a.see('there is no bill, because'); await a.fill('Photo or PDF', [x.FACE]); await a.press('Save'); await a.kept('the photo', () => a.g.table('Vault_Documents').some(d => d.reference === a.g.money.missing)); },
+    'expense:regular': async a => { await a.menu('Regular payments'); await a.see('Add a regular payment'); await a.press('Paid, enter it', 'Internet Charges'); await a.press('Save'); await a.kept('the payment', () => a.g.table('Expenses').some(e => e.regularId && e.total === 1180)); },
+    'expense:costs': async a => { await a.menu('Cost intelligence'); await a.see('By category', 'By item', 'What one costs', 'Where to save'); await a.fill('Item', /Lunch/); await a.see('person'); },
+    'expense:reports': async a => { await a.menu('Reports'); await a.press('E03'); await a.fill('Person', /Meena Example/); await a.press('Preview, print or PDF'); await a.paper('Meena Example'); const f = await a.file(() => a.press('Excel file')); if (!/\.xlsx$/.test(f)) throw new Error('no Excel file: ' + f); },
+    'expense:limits': async (a, x) => { await a.menu('Set-up and log', 'Limits and budgets'); await a.press('Change', 'Bill needed from'); await a.p.locator('.bp-win input').first().fill('300'); await a.p.locator('.bp-win [type=submit]').click(); await a.kept('the limit', () => a.row('Expense_Limits', l => l.kind === 'Bill needed from' && l.value === 300)); await a.press('Set a budget'); await a.see('80'); },
+    'expense:log': async a => { await a.menu('Set-up and log', 'Activity log'); await a.see('The log cannot be changed or deleted'); },
+    'expense:data': async a => { await a.menu('Set-up and log', 'Backup'); await a.file(() => a.press('Save the backup')); }
   }
 };

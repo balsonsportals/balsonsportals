@@ -69,6 +69,7 @@ function checkLines_() {
     const low = code.filter(function (x, i) { return status[i] !== 'Cancelled' && qty[i] !== C.TBD && !(qty[i] >= 0); });
     return [!low.length, low.length ? 'below 0 or empty: ' + FEW_(low) : on.length + ' items, ' + round_(counted.reduce(function (s, q) { return s + q; }, 0)) + ' counted units, ' + (on.length - counted.length) + ' TBD'];
   });
+  line('Expense', expenseCheck_);
   line('Audit log', function () {
     const total = Math.max(0, sheet_('Audit_Log').getLastRow() - 1), r = checkAudit_({ from: Math.max(1, total - 9999) });
     return [r.intact, r.intact ? total + ' rows, the last ' + Math.min(total, 10000) + ' are complete' : 'row ' + r.brokenAt + ' was changed or is missing'];
@@ -76,7 +77,7 @@ function checkLines_() {
   line('Backup', function () {
     const old = D.DATABASES.filter(function (db) { const f = backupsOf_(db)[0]; return !f || Date.now() - f.getDateCreated().getTime() > 30 * HOUR; });
     const newest = backupsOf_('admin')[0];
-    return [!old.length, old.length ? 'no copy from the last 30 hours of ' + old.map(function (d) { return DB_NAME[d]; }).join(', ') : newest.getName().replace('Backup_Admin_', 'the last four copies are of ')];
+    return [!old.length, old.length ? 'no copy from the last 30 hours of ' + old.map(function (d) { return DB_NAME[d]; }).join(', ') : newest.getName().replace('Backup_Admin_', 'the last ' + D.DATABASES.length + ' copies are of ')];
   });
   line('Records as the portals wrote them', sheetsAgree_);
   line('Typing in Google Sheets', sheetsState_);
@@ -125,7 +126,7 @@ function chosenBackup_(db) {
   if (!IS_TEST) {
     const words = 'RESTORE LIVE ' + db.toUpperCase() + ' ' + C.todayIndia(), typed = prop_('RESTORE_WORDS').trim();
     delProp_('RESTORE_WORDS');
-    if (!prop_('RESTORE_DB') || !name || typed !== words) throw new Error('STOPPED. Nothing was changed. This puts an older copy over the LIVE records of ' + DB_NAME[db] + ', and every entry made after that copy is gone from the list. To do it, set three script properties: RESTORE_DB = admin, hr, gate or store. RESTORE_FILE = the name of the backup. RESTORE_WORDS = ' + words);
+    if (!prop_('RESTORE_DB') || !name || typed !== words) throw new Error('STOPPED. Nothing was changed. This puts an older copy over the LIVE records of ' + DB_NAME[db] + ', and every entry made after that copy is gone from the list. To do it, set three script properties: RESTORE_DB = admin, hr, gate, store or expense. RESTORE_FILE = the name of the backup. RESTORE_WORDS = ' + words);
   }
   const hit = name ? list.filter(function (f) { return f.getName() === name; })[0] : list[0];
   if (!hit) throw new Error(name ? 'There is no backup of the ' + DB_NAME[db] + ' database with the name ' + name + '.' : 'There is no backup of the ' + DB_NAME[db] + ' database yet. Run dailyBackup first.');

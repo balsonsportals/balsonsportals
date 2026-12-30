@@ -2,10 +2,10 @@
  * It works on the invented site. It shows that the manual names the right things in the right order. It does not show that a person understands it.
  * Use: node tools/manual/tasks.mjs [hr:payroll ...]. TASK_PICTURES=<folder> keeps a picture of the screen where a task stopped. */
 import * as W from '../../tests/browser.mjs';
-import { site, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, papers } from './data.mjs';
+import { site, spending, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, papers } from './data.mjs';
 import { BEFORE, TASKS } from './tasklist.mjs';
 
-const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' }, NAME = { admin: 'Site Admin', hr: 'Meena Example', gate: 'Bikash Example', store: 'Kavita Example', purchase: 'Rohit Example' };
+const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html', expense: 'expense.html' }, NAME = { admin: 'Site Admin', expense: 'Site Admin', hr: 'Meena Example', gate: 'Bikash Example', store: 'Kavita Example', purchase: 'Rohit Example' };
 const quote = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The hands and the eyes of a person with the manual. */
@@ -26,7 +26,7 @@ export function person(p, g, seat) {
     dots: near => me.press('More steps', near),
     /** Fills in the field with this name. A choice is made by its words. */
     fill: async (name, value) => {
-      const x = await first(async () => { const box = await top(); return [new RegExp('^\\s*' + quote(name) + '\\s*\\*?\\s*$'), new RegExp('^\\s*' + quote(name))].map(r => box.locator('.bp-field').filter({ has: p.locator('label', { hasText: r }) }).locator('input:not([type=checkbox]), select, textarea')); });
+      const x = await first(async () => { const box = await top(); return [new RegExp('^\\s*' + quote(name) + '\\s*\\*?\\s*$'), new RegExp('^\\s*' + quote(name))].map(r => box.locator('.bp-field').filter({ has: p.locator('label', { hasText: r }) }).locator('input:not([type=checkbox]), select, textarea')).concat(box.locator('label').filter({ has: p.locator('span', { hasText: new RegExp('^\\s*' + quote(name)) }) }).locator('input, select')); });
       if (!x) throw new Error('there is no field with the name "' + name + '"');
       if (Array.isArray(value)) await x.setInputFiles(value[0]); else if (await x.evaluate(e => e.tagName) === 'SELECT') await x.selectOption(value instanceof RegExp ? await x.evaluate((e, r) => Array.from(e.options).find(o => new RegExp(r).test(o.text)).value, value.source) : { label: value }); else { await x.fill(String(value)); await x.press('Tab'); }
       await p.waitForTimeout(60);
@@ -46,7 +46,8 @@ export function person(p, g, seat) {
     value: async (near, title, value) => { const x = await first([p.locator('tr').filter({ hasText: near }).locator('[title="Change ' + title + '"]')]); if (!x) throw new Error('the value "' + title + '" beside "' + near + '" cannot be clicked'); await x.click(); const i = p.locator('.bp-editing input, .bp-editing select, .bp-editing textarea').first(); if (await i.evaluate(e => e.tagName) === 'SELECT') await i.selectOption({ label: value }); else await i.fill(String(value)); await i.press('Enter'); await p.waitForTimeout(150); },
     row: (table, test) => g.table(table).find(test),
     /** The server has it. */
-    kept: async (what, test) => { const end = Date.now() + 15000; while (!test()) { if (Date.now() > end) throw new Error('the server did not get it: ' + what); await p.waitForTimeout(80); } },
+    kept: async (what, test) => { const end = Date.now() + 15000, here = () => { try { return test(); } catch (e) { return false; } };      // on a slow machine the record is not there yet
+      while (!here()) { if (Date.now() > end) throw new Error('the server did not get it: ' + what); await p.waitForTimeout(80); } },
     file: async press => { const [f] = await Promise.all([p.waitForEvent('download'), press()]); return f.suggestedFilename(); },
     seat
   };
@@ -59,8 +60,8 @@ export async function runTasks(only = [], hands = 4) {
   await Promise.all(Array.from({ length: Math.min(hands, jobs.length) }, async () => {
     for (let job; (job = jobs.shift());) {
       const [seat, topic, act] = job, g = site(), phone = seat === 'gate', d = await W.device(browser, g, s.base + PAGE[seat], { viewport: phone ? { width: 400, height: 760 } : { width: 1366, height: 900 }, locale: 'en-IN', timezoneId: 'Asia/Kolkata', acceptDownloads: true }), p = await d.page(); p.setDefaultTimeout(15000);
-      let fault = ''; if (BEFORE[topic]) BEFORE[topic](g);
-      try { if (topic !== 'common:signin') { await W.signIn(p, g, seat, g.pins[seat], NAME[seat]); await W.open(p); await W.settled(p); } await act(person(p, g, seat), { d, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, papers: () => papers(browser, g), name: NAME[seat] }); if (d.errors.length) fault = 'page error: ' + d.errors[0]; }
+      let fault = ''; if (BEFORE[topic]) BEFORE[topic](g); if (seat === 'expense') spending(g);
+      try { if (topic !== 'common:signin') { const own = seat === 'expense' ? 'admin' : seat; await W.signIn(p, g, own, g.pins[own], NAME[seat]); await W.open(p); await W.settled(p); } await act(person(p, g, seat), { d, day, MONTH, CAR, CRANE, ENGINEER, FITTER, FACE, MOBILE, papers: () => papers(browser, g), name: NAME[seat] }); if (d.errors.length) fault = 'page error: ' + d.errors[0]; }
       catch (e) { fault = e.message.split('\n').slice(0, 2).join(' '); if (process.env.TASK_PICTURES) await p.screenshot({ path: process.env.TASK_PICTURES + '/' + seat + '-' + topic.replace(':', '-') + '.png' }); }
       done.push([seat, topic, fault]); await d.ctx.close();
     }

@@ -7,10 +7,10 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import * as W from '../../tests/browser.mjs';
 import { HOME } from '../assemble.mjs';
-import { AADHAAR, CAR, CRANE, FACE, FITTER, ENGINEER, MOBILE, MONTH, addRecordTab, boughtBefore, day, papers, site, vendorYear } from './data.mjs';
+import { AADHAAR, CAR, CRANE, FACE, FITTER, ENGINEER, MOBILE, MONTH, addRecordTab, boughtBefore, day, papers, site, spending, vendorYear } from './data.mjs';
 
 const OUT = join(HOME, 'help', 'pictures'), LIST = join(HOME, 'help', 'pictures.js'), require = createRequire(import.meta.url), D = require('../../shared/dictionary.js');
-const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' };
+const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html', expense: 'expense.html' };
 
 const F = (...ids) => ids.map(id => `.bp-field:has(#${id})`), row = (list, text) => `${list} tr:has-text("${text}")`, WIN = '.bp-win';
 const click = (...list) => async p => { for (const s of list) await p.locator(s).first().click(); }, fill = o => async p => { for (const [id, v] of Object.entries(o)) await p.fill('#' + id, String(v)); }, all = (...list) => async (p, g) => { for (const f of list) await f(p, g); };
@@ -29,11 +29,16 @@ const order = state => g => 'order:' + g.table('Purchase_Orders').find(o => o.or
 /** Gives the three invented papers to the page and waits until they are read. */
 const scan = async (p, g) => { await p.setInputFiles('#rd-add', await papers(p.context().browser(), g)); await p.waitForFunction(() => document.querySelectorAll('#rd-list tr[data-i]').length === 3 && document.querySelector('#rd-busy').hidden); };
 
+/** A new expense for lunch, and a small bill that Google has read. */
+const lunch = async p => { await p.click('#xf-items button:has-text("Lunch")'); await p.fill('#x-0-amount', '1035'); await p.fill('#x-0-persons', '23'); await p.locator('#x-0-persons').blur(); };
+const shopBill = async (p, g) => { g.readingOn(() => ['SAMPLE FUELS', 'Sample Road 4', 'Bill No: SF-214', 'Date: ' + day(0).split('-').reverse().join('/'), 'Diesel 12.50 LTR', 'Total 1150.00'].join('\n')); await p.setInputFiles('#sc-add', { name: 'bill.png', mimeType: 'image/png', buffer: FACE.buffer }); await p.waitForSelector('#xf-shop'); await p.waitForFunction(() => document.querySelector('#xf-shop').value.length > 3); };
+const spent = name => g => 'expense:' + g.table('Expenses').find(e => e.expenseId === g.money[name]).recordId;
+
 /* seat: { topic: [picture, ...] }. picture: { own: more data for this picture alone, at: screen, or a function that finds it, do: steps before the picture, mark: [[number of the step, place, ...more places]], box: cut to this place, phone, bar: a window of usual height, for what stays in view at its edge, side: { step: 'left', 'right' or 'under' } moves a number that would cover a word, from: the cut starts at this place }. */
 export const SHOTS = {
   common: {
-    signin: [{ seat: 'store', out: true, do: async p => { await p.fill('#in-user', 'store.desk'); await p.fill('#in-name', 'Kavita Example'); for (const k of ['1', '3', '5', '7']) await p.click(`[data-key="${k}"]`); }, mark: [[1, ...F('in-user')], [2, ...F('in-name')], [3, '.bp-dots', '.bp-keys'], [4, '#bp-gate [type=submit]']], box: '#bp-gate form' }],
-    firstpin: [{ seat: 'store', first: true, do: p => p.waitForSelector('#in-old'), mark: [[1, ...F('in-old')], [2, ...F('in-pin')], [3, ...F('in-pin2')], [4, '#bp-gate [type=submit]']], box: '#bp-gate form' }],
+    signin: [{ seat: 'store', wide: 1240, short: 720, bar: true, out: true, do: async p => { await p.fill('#in-user', 'store.desk'); await p.fill('#in-name', 'Kavita Example'); for (const k of ['1', '3', '5', '7']) await p.click(`[data-key="${k}"]`); }, mark: [[1, ...F('in-user')], [2, ...F('in-name')], [3, '.bp-dots', '.bp-keys'], [4, '#bp-gate [type=submit]']], box: '#bp-gate' }],
+    firstpin: [{ seat: 'store', wide: 1240, short: 720, bar: true, first: true, do: p => p.waitForSelector('#in-old'), mark: [[1, ...F('in-old')], [2, ...F('in-pin')], [3, ...F('in-pin2')], [4, '#bp-gate [type=submit]']], box: '#bp-gate' }],
     menu: [{ seat: 'store', at: 'home', bar: true, wide: 1240, short: 760, mark: [[1, '#nav [data-v=issue]'], [2, '#nav [data-badge="gate:in"]'], [2, '#nav [data-badge=loans]'], [4, '#bp-tools', '#lock']], side: { 1: 'right' }, box: 'body' }, { seat: 'store', at: 'issue', bar: true, wide: 1240, short: 520, mark: [[3, '.hr-q >> nth=0']], box: 'body' }, { seat: 'store', at: 'loans', small: true, do: async p => { await p.waitForSelector('#l-list [data-rest]'); await p.click('#tabs [data-v="!menu"]'); }, mark: [[1, '#tabs'], [4, '#bp-tools']], box: 'body' }],
     person: [{ seat: 'store', at: 'home', mark: [[1, '#who'], [3, '#lock'], [4, '.ad-who small']], side: { 3: 'right', 4: 'left' }, box: '.ad-top', from: '#bp-tools' }, { seat: 'store', at: 'home', do: all(click('#who'), fill({ 'p-name': 'Kavita Example' })), mark: [[2, '.bp-win form']], box: WIN }],
     offline: [{ seat: 'store', at: 'home', bar: true, short: 760, mark: [[1, '#bp-line']], box: 'body', low: 200, right: 620 }, { seat: 'store', at: 'home', small: true, offline: true, mark: [[2, '#bp-state b', '#bp-state small']], side: { 2: 'right' }, box: '#top' }],
@@ -60,6 +65,7 @@ export const SHOTS = {
     radar: [{ at: 'radar', mark: [[1, '#ra-tiles'], [2, ...F('ra-group', 'ra-kind')], [3, '#ra-list [data-a="0"]'], [4, '#ra-mail']] }],
     orders: [{ at: 'approvals', mark: [[2, '.ad-order .bp-note >> nth=0'], [3, '.ad-order [data-k=quotes]', '.ad-order [data-k=paper]'], [4, '.ad-order [data-k=yes]'], [5, '.ad-order [data-k=no]'], [1, '.ad-order .ad-lines']], side: { 3: 'under', 4: 'under', 5: 'under' } }, { at: 'approvals', do: click('.ad-order [data-k=quotes]'), mark: [[3, '.bp-win table']], box: WIN }],
     purchase: [{ at: 'purchase', mark: [[1, '#pu-tiles'], [2, '#pu-list tr[data-i] >> nth=0'], [3, '#pu-list tr[data-i] .act >> nth=0'], [4, '#pu-loose'], [5, '#pu-report']] }],
+    expense: [{ own: spending, at: 'home', mark: [[1, '#k-money .ad-tiles'], [3, '#k-money a']], side: { 3: 'left' } }, { own: spending, at: 'home', do: async p => { await p.locator('#find').pressSequentially('sample fuels'); await p.waitForSelector('#hits button'); }, wide: 1240, mark: [[4, '#hits']], box: 'body', top: 380 }],
     seats: [{ at: 'seats', do: async p => { await p.waitForSelector('#se-list [data-do=pin]'); }, mark: [[1, '#se-list'], [2, '#se-list [data-do=pin]'], [4, '#se-list [data-do=off]'], [4, '#se-list [data-do=end]'], [5, '#se-pin']] }],
     audit: [{ at: 'audit', do: async p => { await p.click('#au-form [type=submit]'); await p.waitForSelector('#au-list tr td'); }, mark: [[1, ...F('au-seat', 'au-user', 'au-action', 'au-from', 'au-to', 'au-find')], [2, '#au-form [type=submit]'], [3, '#au-check'], [4, '#au-csv', '#au-json']], low: 200 }],
     person: [{ at: 'person', do: fill({ 'pc-who': FITTER, 'pc-why': 'Asked in person on 12 Dec' }), mark: [[2, ...F('pc-who', 'pc-why', 'pc-pin'), '#pe-copy [type=submit]'], [3, ...F('px-who', 'px-why', 'px-pin', 'px-word')], [4, '#pe-erase [type=submit]']] }],
@@ -153,6 +159,25 @@ export const SHOTS = {
     reports: [{ at: 'reports', mark: [[1, '.st-reports']] }, { at: 'reports:procurement', do: p => p.waitForFunction(() => /1\.|\(/.test(document.querySelector('#rp-list').innerText)), mark: [[2, ...F('rp-status', 'rp-part', 'rp-vendor', 'rp-month')], [3, '#rp-print', '#rp-csv']], low: 420 }],
     log: [{ at: 'log', do: async p => { await p.waitForSelector('#lg-list tr[data-i]'); await p.fill('#lg-find', 'PO-26-27-0002'); }, mark: [[2, ...F('lg-find')]], low: 300 }],
     data: [{ at: 'data', mark: [[2, '#d-save']] }]
+  },
+  expense: {
+    home: [{ at: 'home', mark: [[1, '#h-do'], [2, '#h-tiles'], [4, '#h-cats', '#h-days'], [3, '#h-grid .bp-link >> nth=0']] }],
+    quick: [{ at: 'quick', do: lunch, mark: [[1, '#xf-items'], [2, '#x-0-amount'], [2, ...F('xf-walletId')], [3, '#x-0-persons'], [4, ...F('xf-file')], [5, '#xf .ex-save']] }],
+    scan: [{ at: 'scan', mark: [[1, '#sc-add']], low: 60 }, { at: 'scan', do: shopBill, mark: [[2, ...F('xf-shop')], [2, ...F('xf-date')], [2, ...F('xf-billNo')], [3, '#x-0-item'], [4, '#xf .ex-save']] }],
+    expenses: [{ at: 'expenses', mark: [[1, ...F('ex-find', 'ex-cat', 'ex-who', 'ex-time')], [2, '#ex-list .st-code >> nth=0']], low: 260 }, { at: spent('missing'), mark: [[3, '#xp-edit'], [2, '#xp-hist']], low: 260 }, { at: spent('toll'), mark: [[4, '#xp-back']], low: 120 }],
+    funds: [{ at: 'funds', mark: [[1, '#fu-start'], [2, '#fu-in'], [3, '#fu-move'], [4, '#fu-list']], side: { 1: 'under', 2: 'under', 3: 'under' } }],
+    count: [{ at: 'count', do: fill({ 'cc-500': 73, 'cc-100': 4, 'cc-20': 2 }), mark: [[1, ...F('cc-who')], [2, '#cc-500', '#cc-1'], [3, '#cc-sum'], [4, '#cc [type=submit]']] }],
+    wallets: [{ at: 'wallets', mark: [[2, '#wa-new'], [3, '#wa-list .st-code >> nth=0'], [1, '#wa-list']] }, { at: g => 'wallet:' + g.money.ravi, mark: [[4, '#wl-move'], [4, '#wl-hr'], [5, '#wl-print']], low: 220, side: { 5: 'under' } }],
+    advances: [{ at: 'advances', do: all(click('#av-new'), p => p.waitForSelector('.bp-win form')), mark: [[1, '.bp-win form']], box: WIN }, { at: 'advances', mark: [[2, '#av-list button:has-text("Sign") >> nth=0'], [4, '#av-list button:has-text("Money returned") >> nth=0']], low: 60, side: { 2: 'under', 4: 'left' } }],
+    own: [{ at: 'own', mark: [[2, '#ow-list tr[data-i] >> nth=0'], [3, '#ow-list button:has-text("Pay back")']], side: { 3: 'under' } }, { at: 'own', do: all(click('#ow-list button:has-text("Pay back")'), p => p.waitForSelector('#pb-from')), mark: [[3, '.bp-win form']], box: WIN }],
+    approve: [{ at: 'approve', mark: [[1, '#ap-days'], [3, '#ap-grid'], [4, '#ap-go']] }, { at: spent('dear'), mark: [[2, '#xp-ask button:has-text("It is right")'], [2, '#xp-ask button:has-text("Correct it")']], side: { 2: 'under' } }],
+    bills: [{ at: 'bills', mark: [[1, '#bm-list tr[data-i] >> nth=0'], [2, '#bm-list button:has-text("Add the bill") >> nth=0'], [4, '#v-bills button:has-text("Used twice?")']], side: { 2: 'under', 4: 'under' } }],
+    regular: [{ at: 'regular', mark: [[1, '#rg-new'], [3, '#rg-due button >> nth=0'], [2, '#rg-due']], side: { 3: 'under' } }],
+    costs: [{ at: 'costs', mark: [[1, ...F('co-time', 'co-cat', 'co-who')], [2, '#co-cats', '#co-items'], [3, '#co-ugrid'], [4, '#co-save']] }],
+    reports: [{ at: 'reports', mark: [[1, '#v-reports .st-reports, #v-reports .bp-card >> nth=0']] }, { at: 'reports:day', mark: [[2, ...F('rp-day', 'rp-cat', 'rp-who', 'rp-find')], [4, '#rp-print', '#rp-excel'], [3, '#rp-out .bp-link >> nth=0']], low: 300, side: { 4: 'under' } }],
+    limits: [{ at: 'limits', mark: [[1, '#lm-now'], [2, '#lm-now button:has-text("Change") >> nth=0'], [3, '#lm-new']], side: { 2: 'left' } }],
+    log: [{ at: 'log', do: p => p.waitForSelector('#lg-list tr[data-i]'), mark: [[1, ...F('lg-find', 'lg-what', 'lg-time')], [2, '#lg-list tr[data-i] >> nth=0']], low: 200 }],
+    data: [{ at: 'data', mark: [[2, '#d-save']] }]
   }
 };
 
@@ -184,7 +209,7 @@ async function boxOf(p, sel) { const l = p.locator(sel), n = await l.count(); fo
 const union = list => { const x = Math.min(...list.map(b => b.x)), y = Math.min(...list.map(b => b.y)); return { x, y, w: Math.max(...list.map(b => b.x + b.width)) - x, h: Math.max(...list.map(b => b.y + b.height)) - y }; };
 
 async function take(world, seat, topic, i, shot) {
-  const who = shot.seat || seat, phone = shot.form || shot.small || who === 'gate', d = await W.device(world.browser, world.g, world.base + (shot.form ? 'hr-register.html?lang=en' : PAGE[who]), { viewport: phone ? { width: 400, height: shot.form ? 4600 : shot.small ? 740 : 2600 } : { width: shot.wide || 1366, height: 1700 }, deviceScaleFactor: 2, locale: 'en-IN', timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' }); if (who === 'store') await d.ctx.route('**/photos/photos.js', r => r.fulfill({ contentType: 'text/javascript', body: PHOTOS }));
+  const page_ = shot.seat || seat, who = page_ === 'expense' ? 'admin' : page_, phone = shot.form || shot.small || who === 'gate', d = await W.device(world.browser, world.g, world.base + (shot.form ? 'hr-register.html?lang=en' : PAGE[page_]), { viewport: phone ? { width: 400, height: shot.form ? 4600 : shot.small ? 740 : 2600 } : { width: shot.wide || 1366, height: 1700 }, deviceScaleFactor: 2, locale: 'en-IN', timezoneId: 'Asia/Kolkata', reducedMotion: 'reduce' }); if (who === 'store') await d.ctx.route('**/photos/photos.js', r => r.fulfill({ contentType: 'text/javascript', body: PHOTOS }));
   const p = await d.page(), warn = m => { world.problems.push(`${seat}:${topic} ${i + 1}: ${m}`); };
   p.setDefaultTimeout(6000);
   try {
@@ -244,7 +269,7 @@ if (process.argv[1] && process.argv[1].endsWith('shots.mjs')) {
   // Several workers, each with a site of its own, because one seat can be open on one device only.
   await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
     const canvas = await (await (await browser.newContext()).newPage()).evaluateHandle(() => document.body), world = { browser, base: s.base, canvas, problems };
-    for (let job; (job = jobs.shift());) { world.g = site(); if (job[3].own) job[3].own(world.g); const r = await take(world, ...job); if (r) files[job[0]][job[1]][job[2]] = r; }
+    for (let job; (job = jobs.shift());) { world.g = site(); if (job[3].own) job[3].own(world.g); else if (job[0] === 'expense') spending(world.g); const r = await take(world, ...job); if (r) files[job[0]][job[1]][job[2]] = r; }
   }));
   await browser.close(); s.server.close();
   for (const set of Object.values(files)) for (const k of Object.keys(set)) set[k] = set[k].filter(Boolean);
