@@ -2,6 +2,7 @@
  * The Google stand-in is behind it. Every person, vehicle and company here is invented. */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readyGoogle } from './google-emulator.mjs';
 import { day, entry, make, send, now, knownDates, DAYS } from './known-dates.mjs';
 import * as W from './browser.mjs';
@@ -122,6 +123,14 @@ test('R-OF-03 rounds that wait behind a slow save ask the server once, not all t
   d.slow = { save: 1500 }; const done = await p.evaluate(async () => { const R = window.BALSONS.records, first = R.save('Visitors', 'create', { name: 'Behind a slow save', host: 'Test Host', timeIn: new Date().toISOString(), status: 'Inside' }), rounds = []; for (let i = 0; i < 12; i++) { rounds.push(R.sync()); await new Promise(ok => setTimeout(ok, 50)); } return [(await first).state, (await Promise.all(rounds)).every(x => x === true)]; });
   assert.deepEqual(done, ['saved', true]); assert.ok(asked.filter(x => x === 'changes').length <= 2, asked.join(' ')); assert.equal(asked.filter(x => x === 'save').length, 1); assert.equal((await status(p)).waiting, 0);
   assert.equal(g.as('gate', 'save', { entries: [entry('Visitors', 'create', { name: 'Made elsewhere', host: 'Test Host', timeIn: new Date().toISOString(), status: 'Inside' })] }).results[0].state, 'saved'); await p.evaluate(() => window.BALSONS.records.sync()); assert.ok(await p.evaluate(() => window.BALSONS.records.list('Visitors').some(v => v.name === 'Made elsewhere'))); await end(d);
+});
+test('A file that Admin adds on the page of a department goes into the vault of that department', async () => {
+  const PNG = 'data:image/png;base64,' + readFileSync(new URL('../icons/icon-192.png', import.meta.url)).toString('base64'), PAGES = { 'hr.html': ['hr', 'daily'], 'gate.html': ['gate', 'eway'], 'store.html': ['store', 'labels'], 'purchase.html': ['purchase', 'bills'], 'index.html': ['admin', 'policy'] };
+  for (const [page, [seat, folder]] of Object.entries(PAGES)) {
+    const g = readyGoogle({ purchase: true }), d = await W.device(browser, g, site.base + page), p = await d.page(); await W.signIn(p, g, 'admin'); await W.open(p); await W.settled(p);
+    const said = await p.evaluate(async ([file, folder, seat]) => { const R = window.BALSONS.records, a = await R.upload(file, { folder: folder, title: 'Paper', category: 'Other' }), b = await R.upload(file, { kind: 'signOff', signer: 'Test Signer', reference: 'X-1' }), c = await R.upload(file, { department: 'admin', folder: 'policy', title: 'Chosen', category: 'Other' }); return [a, b, c].map(x => x.state + (x.error || '')); }, [PNG, folder, seat]);
+    assert.deepEqual(said, ['saved', 'saved', 'saved'], page); assert.deepEqual(g.table('Vault_Documents').map(x => x.department), [seat, 'admin'], page); assert.equal(g.table('Sign_Offs')[0].department, seat, page); await d.ctx.close();
+  }
 });
 test('R-OF-02 log events and files that follow an entry do not delay its answer, and two seats of one browser do not wait for each other', async () => {
   // Both pages stand on the sign-in page before anyone signs in, as on the PC of the office.
