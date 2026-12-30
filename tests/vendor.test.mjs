@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readyGoogle, code } from './google-emulator.mjs';
-import { row, order, lines, change, cancel, tool, vendor, decide, fine, whole, arrive, accept, bill, billStep, billSeen, day, entry, make, gstin, PUNE, ODISHA } from './purchase-data.mjs';
+import { row, order, lines, change, cancel, tool, vendor, decide, fine, whole, arrive, accept, bill, billStep, billSeen, day, entry, make, draft, step, gstin, PUNE, ODISHA } from './purchase-data.mjs';
 
 const require = createRequire(import.meta.url), V = require('../shared/vendor.js'), Q = require('../shared/purchase.js');
 const open = () => readyGoogle({ purchase: true }), vb = (g, id) => row(g, 'Vendor_Bills', 'billId', id), no = (r, re) => { assert.ok(r.ok === false || r.state === 'refused', 'it was accepted'); assert.match(r.error, re); return r; }, saved = r => { assert.equal(r.state, 'saved', r.error); return r; };
@@ -21,6 +21,10 @@ test('R-VI-07 a bill with an open finding is not passed, Purchase decides the or
   const crit = no(billStep(g, d, 'pass'), /Admin decides first: Perhaps the same bill twice/).findings; no(billStep(g, d, 'pass', { decisions: [[crit[0].key, 'It is all right']] }), /Only Admin decides/); no(billStep(g, d, 'review', {}, 'admin'), /at least one finding/); fine(billSeen(g, d)); fine(billStep(g, d)); assert.equal(vb(g, d).review[0][4], 'admin');
   assert.ok(g.table('Audit_Log').some(l => l.action === 'BILL_FINDING_DECIDED' && /Perhaps the same bill twice: Admin has compared/.test(l.detail))); for (const s of ['hr', 'gate', 'store']) assert.equal(billStep(g, d, 'review', {}, s).code, 'NOT_ALLOWED');
   no(change(g, 'purchase', 'Vendor_Bills', vb(g, b), { review: [] }), /filled by the system/); no(one(g, 'purchase', 'Vendor_Bills', { orderId: w.id, billNo: 'Q1', billDate: day(0), lines: [[w.line, 1, 1, 18]], review: [['x', 'y', 'z']] }), /filled by the system/);
+});
+test('R-VI-05 no bill without a valid order: none, a wrong number, a draft, a returned or a cancelled one', () => {
+  const g = open(), w = goods(g), put = orderId => one(g, 'purchase', 'Vendor_Bills', { orderId, billNo: 'N-' + code().slice(0, 6), billDate: day(0), lines: [[w.line, 1, 100, 18]] }), n = () => g.table('Vendor_Bills').length; for (const id of ['', undefined, 'BHLS-PO-26-27-9999', 'x']) no(put(id), /order/i);
+  const d = draft(g, w.vendorId, [{ itemId: tool(g, { name: 'Test rope' }), qty: 2, rate: 50 }]); no(put(d), /was not sent to the vendor/); fine(step(g, d, 'submit')); no(put(d), /was not sent to the vendor/); fine(decide(g, d, 'return', 'Too dear')); no(put(d), /was not sent to the vendor/); assert.equal(n(), 0, 'no bill was saved'); no(one(g, 'admin', 'Vendor_Bills', { orderId: d, billNo: 'N-1', billDate: day(0), lines: [[lines(g, d)[0].lineId, 1, 50, 18]] }), /order/i); saved(put(w.id)); assert.equal(n(), 1);
 });
 test('A decision counts only as long as the figures stay as they were', () => {
   const g = open(), w = goods(g), b = bill(g, w.id, [[w.line, 11, 100, 18]], { file: 'sample-file-of-a-bill' }), f = billStep(g, b, 'pass', { strict: true }).findings[0]; fine(billStep(g, b, 'review', { decisions: [[f.key, 'One is a gift']] })); saved(change(g, 'purchase', 'Vendor_Bills', vb(g, b), { lines: [[w.line, 8, 105, 18]] })); no(billStep(g, b, 'pass', { strict: true }), /More than order/);
