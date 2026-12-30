@@ -25,6 +25,7 @@ class Sheet {
   getLastColumn() { return Math.max(0, ...this.cells.map(r => { let n = (r || []).length; while (n && (r[n - 1] === '' || r[n - 1] === undefined)) n--; return n; })); }
   deleteColumns(from, n) { this.cells.forEach(r => r && r.splice(from - 1, n)); this.maxCols -= n; }
   setFrozenRows() {}
+  setColumnWidth() {}
   deleteRow(r) { if (r > this.maxRows) throw new Error('Out of bounds'); this.cells.splice(r - 1, 1); this.formats.splice(r - 1, 1); this.maxRows--; const n = {}; for (const k in this.notes) { const [a, b] = k.split(',').map(Number); if (a !== r) n[(a > r ? a - 1 : a) + ',' + b] = this.notes[k]; } this.notes = n; }
   getRange(r, c, h = 1, w = 1) {
     if (r < 1 || c < 1 || h < 1 || w < 1 || r + h - 1 > this.maxRows || c + w - 1 > this.maxCols) throw new Error(`Range out of bounds on ${this.name}: ${r},${c},${h},${w}`);
