@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readyGoogle, OWNER } from './google-emulator.mjs';
-import { tool, vendor, whole, row, change, fine } from './purchase-data.mjs';
+import { tool, vendor, whole, row, change, fine, PUNE } from './purchase-data.mjs';
 
 const D = createRequire(import.meta.url)('../shared/dictionary.js');
 const col = (table, name) => D.columns(table).findIndex(c => c.name === name) + 1, at = (g, table, key, value) => g.table(table).findIndex(r => r[key] === value) + 2;
@@ -39,9 +39,9 @@ test('R-VI-01 A value typed in a sheet reaches the portal with the next sync, da
 });
 
 test('R-VI-01 A wrong e-mail or GSTIN of a vendor is refused in the sheet as in the portal, and the history holds what was there before', () => {
-  const g = START, v = vendor(g, { name: 'Sheet Check Vendor', email: '', gstin: '21ABCDE1234F1ZC' }), r = at(g, 'Vendors', 'vendorId', v), now = () => row(g, 'Vendors', 'vendorId', v), one = now().version;
-  assert.match(type(g, 'Vendors', r, 'email', 'not an address'), /^Not saved\. E-mail/); assert.match(type(g, 'Vendors', r, 'gstin', '21ABCDE1234F1ZX'), /^Not saved\. GSTIN/);
-  assert.deepEqual([now().email, now().gstin, now().version], ['', '21ABCDE1234F1ZC', one]);
+  const g = START, v = vendor(g, { name: 'Sheet Check Vendor', email: '', gstin: PUNE }), r = at(g, 'Vendors', 'vendorId', v), now = () => row(g, 'Vendors', 'vendorId', v), one = now().version;
+  assert.match(type(g, 'Vendors', r, 'email', 'not an address'), /^Not saved\. E-mail/); assert.match(type(g, 'Vendors', r, 'gstin', PUNE.slice(0, 14) + 'X'), /^Not saved\. GSTIN/);
+  assert.deepEqual([now().email, now().gstin, now().version], ['', PUNE, one]);
   assert.match(type(g, 'Vendors', r, 'contact', 'Sheet Tester'), /^Saved/); assert.deepEqual(history(g, 'Vendors', now().recordId).pop().changes, { contact: ['', 'Sheet Tester'] }); clean(g);
 });
 
