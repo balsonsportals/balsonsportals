@@ -1,7 +1,7 @@
 /**
  * BALSONS v2027: the look of the database sheets.
  *
- * This small script changes how the four databases LOOK and nothing else: colours, column widths, row heights, frozen heading,
+ * This small script changes how the databases LOOK and nothing else: colours, column widths, row heights, frozen heading,
  * status colours, a front page "BALSONS" and a reminder before typing.
  * It never writes in a table. It never touches a heading, a value, a number format, or the order of rows, columns and tables,
  * because the portals read the tables by row and column. Before and after the work it takes a fingerprint of every table and compares the two.
