@@ -69,22 +69,9 @@ input[type="file"]::file-selector-button { min-height: 40px; margin-right: 10px;
 /* Sign-in screen. While it is open, nothing behind it can be seen or reached. */
 html.bp-locked body > *:not(#bp-gate):not(#bp-toast) { display: none !important; }
 html.bp-locked body { background: var(--c-900); padding: 0; }
-#bp-gate { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 12px; }
-#bp-gate form { width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 18px 22px 20px; }
-#bp-gate img { display: block; height: 44px; width: auto; margin: 0 0 12px; }
-#bp-gate h1 { font-size: 22px; margin-bottom: 2px; } #bp-gate .bp-field { margin-bottom: 9px; }
-#bp-gate p { margin: 0 0 12px; color: var(--muted); }
-#bp-gate .bp-msg { min-height: 0; } #bp-gate .bp-msg:not(:empty) { margin: 0 0 10px; }
 .bp-msg { min-height: 24px; margin: 0 0 10px; font-weight: 600; color: var(--red); }
 .bp-msg.calm { color: var(--c-800); }
 
-.bp-dots { display: flex; justify-content: center; gap: 12px; margin: 0 0 9px; }
-.bp-dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c-600); }
-.bp-dots i.on { background: var(--c-600); }
-.bp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 12px; }
-.bp-keys button { min-height: 46px; border: 1px solid var(--line); border-radius: 8px; background: var(--c-50); color: var(--c-900); font: 600 19px/1 var(--mono); cursor: pointer; }
-.bp-keys button:hover { background: var(--c-100); }
-.bp-keys [data-key="Clear"], .bp-keys [data-key="Delete"] { font: 600 14px/1 var(--font); }
 
 /* Window */
 .bp-back { position: fixed; inset: 0; background: rgba(16, 24, 32, .55); display: grid; place-items: center; padding: 16px; z-index: 60; }

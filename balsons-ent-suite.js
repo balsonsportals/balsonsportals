@@ -130,32 +130,31 @@
   const formDone = () => { dirty = false; };
 
   // ---------------------------------------------------------------- Sign-in screens
-  const KEYPAD = '<div class="bp-dots" aria-hidden="true">' + '<i></i>'.repeat(6) + '</div><div class="bp-keys" role="group" aria-label="Number keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Delete'].map(k => '<button type="button" data-key="' + k + '">' + k + '</button>').join('') + '</div>';
-  /** The keypad fills the PIN box. The dots show how many digits are in it, never which ones. */
-  function keypad(form) {
-    const pin = $('in-pin'), dots = form.querySelectorAll('.bp-dots i');
-    if (!dots.length) return;
-    const draw = () => dots.forEach((d, i) => d.classList.toggle('on', i < pin.value.length));
-    if (root.matchMedia('(pointer: coarse)').matches) pin.inputMode = 'none';   // on a phone the keypad replaces the keyboard
-    pin.addEventListener('input', draw); form.addEventListener('submit', () => setTimeout(draw, 0)); new MutationObserver(draw).observe(form.querySelector('.bp-msg'), { childList: true });
-    form.querySelectorAll('[data-key]').forEach(b => { b.onclick = () => { const k = b.dataset.key; pin.value = k === 'Clear' ? '' : k === 'Delete' ? pin.value.slice(0, -1) : (pin.value + k).slice(0, 6); draw(); }; });
+  // What was used for a sign-in on this device, for each portal: the lists of the two boxes. The page is open to everybody, so the server never sends such a list.
+  const PEOPLE = S.NAME + '-people', people = () => { try { return JSON.parse(localStorage.getItem(PEOPLE)) || {}; } catch (e) { return {}; } };
+  function known(kind) {
+    const p = people()[page.portal]; if (p) return p[kind] || [];
+    const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}'), t = kind === 'users' ? last.username : last.operator; return t ? [t] : [];      // from before the lists
+  }
+  const setKnown = (portal, users, names) => { const all = people(); all[portal] = { users: users.slice(0, 8), names: names.slice(0, 8) }; localStorage.setItem(PEOPLE, JSON.stringify(all)); };
+  const forget = (kind, text) => { const u = known('users'), n = known('names'), less = l => l.filter(x => x !== text); setKnown(page.portal, kind === 'users' ? less(u) : u, kind === 'names' ? less(n) : n); };
+  function remember(seat, f) {
+    const portal = seat === page.portal || seat === 'admin' ? page.portal : seat, old = people()[portal] || {}, first = (l, x) => [x].concat((l || []).filter(y => y.toLowerCase() !== x.toLowerCase()));
+    setKnown(portal, first(old.users, f.username), first(old.names, f.operator));
   }
   function gate(view, note) {
     closeWindow(true);
     let g = $('bp-gate');
     if (!g) { g = doc.createElement('main'); g.id = 'bp-gate'; doc.body.appendChild(g); }
     doc.documentElement.classList.add('bp-locked');
-    const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}');
     const again = 'Do not use 123456, repeated digits or a birthday.';
     const V = {
-      signIn: ['Sign in', ({ hr: 'HR Portal, ', gate: 'Main Gate Portal, ', store: 'Store Portal, ', purchase: 'Purchase Portal, ', expense: 'Expense Portal, ' }[page.portal] || '') + 'JTRWF Project', field('in-user', 'Username', { plain: true, max: 24, value: last.username }) + field('in-name', 'Name of the person on duty', { max: 60, value: last.operator }) + field('in-pin', 'PIN', { pin: true }) + KEYPAD, 'Sign in'],
+      signIn: ['Sign in', 'JTRWF Project', null, 'Sign in'],
       change: ['Choose your own PIN', 'The first PIN came from Admin. Replace it before you continue.', field('in-old', 'Present PIN', { pin: true }) + field('in-pin', 'New PIN', { pin: true, hint: again }) + field('in-pin2', 'New PIN again', { pin: true }), 'Save new PIN'],
       first: ['First-run setup', 'This is done once. The setup code is in the Execution log of the Google script.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
       closed: ['This portal is not open yet', cfg.environment === 'LIVE' ? 'The live system starts after all tests are signed.' : 'The test site is ready, but the address of its Google script has not been added yet.', '', '']
     }[view];
-    g.innerHTML = '<form><img src="icons/logo.png" alt="BALSONS" width="135" height="58">' + (cfg.environment === 'TEST' ? '<span class="bp-tag warn" style="float:right">TEST</span>' : '') + '<h1>' + V[0] + '</h1><p>' + V[1] + '</p>' + V[2] +
-      '<div class="bp-msg" role="alert">' + esc(note || '') + '</div>' + (V[3] ? '<button class="bp-btn wide" type="submit">' + V[3] + '</button>' : '') + '</form>';
-    const form = g.querySelector('form'), msg = g.querySelector('.bp-msg');
+    const form = B.signin.draw(g, { portal: page.portal, title: V[0], text: V[1], fields: V[2], button: V[3], note: note, test: cfg.environment === 'TEST', known: known, forget: forget }), msg = g.querySelector('.bp-msg');
     if (!V[3]) return;
     onSubmit(form, msg, async () => {
       const pin = val('in-pin'), f = { username: $('in-user') ? val('in-user') : '', pin: pin, operator: $('in-name') ? val('in-name') : '' };
@@ -168,23 +167,24 @@
       if (view === 'signIn') me = await X.signIn(f);
       else if (view === 'first') me = await X.firstRun(Object.assign(f, { setupCode: val('in-code').toUpperCase() }));
       else me = await X.changePin(val('in-old'), pin);
-      if (view !== 'change') localStorage.setItem(S.NAME + '-last', JSON.stringify({ username: f.username, operator: f.operator }));
+      if (view !== 'change') remember(me.seat, f);
       if (me.mustChange) { gate('change'); return; }
       await enter();
     });
-    keypad(form);
     const first = Array.from(form.querySelectorAll('input')).find(i => !i.value);
-    if (first) first.focus();
+    if (first && root.matchMedia('(pointer: fine)').matches) first.focus({ preventScroll: true });      // on a phone the picture stays until the form is touched
   }
   async function enter() {
     const me = X.me(), wanted = PAGE[me.seat], here = location.pathname.split('/').pop() || 'index.html';
     if (page.portal !== 'check' && me.seat !== page.portal && me.seat !== 'admin') { location.replace(wanted); return; }
     if (opened && opened !== me.seat) { location.reload(); return; }   // another department: start with a clean page
     await R.load();
-    const g = $('bp-gate'); if (g) g.remove();
+    const g = $('bp-gate');
     doc.documentElement.classList.remove('bp-locked');
     drawBar();
     if (!opened) { opened = me.seat; page.ready(me, here); }
+    if (g) B.signin.leave(g);
+    setTimeout(B.signin.keep, 5000);
     X.emit('entered', me);
     if (me.offline) toast('Opened without internet. New entries wait on this device.');
     const st = R.status();
