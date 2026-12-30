@@ -511,7 +511,7 @@
 
   /** Starts a portal page. Nothing of the page is shown before the session is confirmed on this device. */
   async function start(p) {
-    page = p;
+    page = p; R.place(p.portal);
     doc.documentElement.classList.add('bp-locked');
     if (root.top !== root) return;                                     // never inside another site's frame
     helper(); X.watch(); R.watch(); setInterval(drawIdle, 1000); setInterval(watchDevice, 600000);

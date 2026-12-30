@@ -125,7 +125,10 @@
     return { kind: 'save', code: more.code || X.uid(), table: table, operation: operation, recordId: more.recordId || '', base: now.version || 0, data: clean, reason: more.reason || '' };
   }
   /** file: a data URL. info: folder, title, reference, category, expiry, note, or kind "signOff" with signer, signerRole and summary. A reference can be '@' and the code of a loan made just before. */
-  async function upload(file, info, code) { return (await add([{ kind: 'upload', code: code || X.uid(), file: file, info: info }]))[0]; }
+  async function upload(file, info, code) { return (await add([{ kind: 'upload', code: code || X.uid(), file: file, info: Object.assign(home ? { department: home } : {}, info) }]))[0]; }
+  /** The department of the page that is open. Admin works on the pages of all departments, and a file belongs into the vault of the page. */
+  let home = '';
+  function place(portal) { home = Object.prototype.hasOwnProperty.call(D.VAULTS, portal) ? portal : ''; }
 
   // ---- Sending, in order. One tab sends at a time.
   function send() {
@@ -330,5 +333,5 @@
     return n;
   }
 
-  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, giveBack: giveBack, numbersLeft: numbersLeft, returnNumbers: returnNumbers, clashCount: 0, openTools: {}, purchaseOpen: false };
+  B.records = { load: load, clear: clear, list: list, find: find, save: save, saveAll: saveAll, upload: upload, place: place, send: send, take: take, sync: sync, reload: reload, watch: watch, status: status, unsent: unsent, tryAgain: tryAgain, remove: remove, topUp: topUp, takeNumber: takeNumber, giveBack: giveBack, numbersLeft: numbersLeft, returnNumbers: returnNumbers, clashCount: 0, openTools: {}, purchaseOpen: false };
 })(self);

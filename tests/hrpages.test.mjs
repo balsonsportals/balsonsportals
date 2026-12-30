@@ -170,6 +170,7 @@ test('Every screen fits a small phone, shows tag-like text as text, and has help
 
 test('Offline marks wait on the device, and Admin sees the portal without pay', async () => {
   const a = await hr({ at: '#attendance:day' }), { p, g, d } = a; await d.net(false); await p.click('li[data-w="' + ENGINEER + '"] [data-m=P]'); await p.waitForFunction(() => window.BALSONS.records.status().waiting === 1); assert.equal(g.table('Attendance').length, 0); await d.net(true); await p.evaluate(() => window.BALSONS.records.sync()); await arrives(() => g.table('Attendance').length, 1); await a.end();
-  const b = await hr({ seat: 'admin' }); assert.equal(await b.p.locator('.ad-menu >> text=Payroll').count(), 0); assert.doesNotMatch(await b.p.innerText('main'), /payout/i); await b.go('monthly'); assert.doesNotMatch(await b.p.innerText('#d-list'), /Basic|Gross/); await b.end();
+  const b = await hr({ seat: 'admin' }); assert.equal(await b.p.locator('.ad-menu >> text=Payroll').count(), 0); assert.doesNotMatch(await b.p.innerText('main'), /payout/i); await b.go('monthly'); assert.doesNotMatch(await b.p.innerText('#d-list'), /Basic|Gross/);
+  await b.go('daily'); await W.step(b.row('#d-list', FITTER), 'text=Documents'); await b.p.setInputFiles('.bp-win [data-k="0"]', PNG); await b.p.waitForFunction(() => /Photo\s*Saved/.test(document.querySelector('#dc').innerText)); assert.deepEqual(b.g.table('Vault_Documents').map(x => [x.department, x.reference]), [['hr', FITTER]]); await b.end();
 });
 });
