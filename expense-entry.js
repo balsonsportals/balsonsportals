@@ -54,7 +54,9 @@
       if (o.rec) $('xf-because').hidden = !weighty();
     }
     const weighty = () => { const was = ofRec(o.rec), k = l => JSON.stringify(E.cleanLines(l).lines.map(x => [x.item, x.amount])); return was.date !== v.date || was.walletId !== v.walletId || E.P(figure('m', was.own)) !== E.P(figure('m', v.own)) || k(was.lines) !== k(v.lines); };
-    const payers = () => { $('xf-paid').innerHTML = T.walletPick('xf-walletId', 'Paid from', 'all', v.walletId, v.walletId ? '' : 'Choose'); $('xf-walletId').onchange = e => { v.walletId = e.target.value; v.own = ''; tell(); }; }; payers();
+    const payers = () => { $('xf-paid').innerHTML = T.walletPick('xf-walletId', 'Paid from', 'all', v.walletId, v.walletId ? '' : 'Choose'); $('xf-walletId').onchange = e => { v.walletId = e.target.value; v.own = ''; way(); tell(); }; way(); };
+    /** Money of the bank is not cash. The way of payment follows the wallet until somebody chooses it by hand. */
+    let hand = !!o.rec; const way = () => { const bank = (T.wallet(v.walletId) || {}).kind === 'Bank / UPI'; if (hand || !v.walletId || (bank ? v.method !== 'Cash' : v.method !== 'UPI')) return; v.method = bank ? 'UPI' : 'Cash'; $('xf-method').value = v.method; }; payers(); $('xf-method').addEventListener('change', () => { hand = true; });
 
     $('xf-lines').oninput = e => { const i = e.target.dataset.i, k = e.target.dataset.k; if (i === undefined) return; const l = v.lines[i]; if (k === 'item') return; l[k] = k === 'empId' ? e.target.value.split(' ')[0] : e.target.value; if (k === 'amount') l._hand = !!l.amount;
       if ((k === 'qty' || k === 'rate') && !l._hand && figure('n', l.qty) > 0 && figure('m', l.rate) > 0) { l.amount = Math.round(figure('n', l.qty) * figure('m', l.rate) * 100) / 100; $('x-' + i + '-amount').value = l.amount; }
