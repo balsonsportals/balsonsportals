@@ -64,6 +64,7 @@ function boughtBefore_(b, me) {
   if (d.came !== true) refuse_('Confirm that these goods were bought and have come.', 'BAD_INPUT');
   if (['Goods', 'Service'].indexOf(d.kind) === -1) refuse_('Choose goods or service.', 'BAD_INPUT');
   if (D.TAX_KINDS.indexOf(d.taxKind) === -1) refuse_('Choose the kind of GST that stands on the paper.', 'BAD_INPUT');
+  const facts = V.facts(d.facts); irnOnce_(facts, billCode);
   if (!list.length || list.length > Q.MOST_AFTER) refuse_('Enter 1 to ' + Q.MOST_AFTER + ' items.', 'BAD_INPUT');
   const lines = list.map(function (x, i) {
     x = x && typeof x === 'object' ? x : {};
@@ -82,7 +83,7 @@ function boughtBefore_(b, me) {
     vendorCopy: vendorCopy_(vendor), status: 'With Admin', after: { billNo: number, billDate: day } }, code, me, b.at);
   let mine = linesOf_(o.orderId);
   if (!mine.length) mine = insertMany_('Purchase_Order_Lines', lines.map(function (l, i) { return { code: code + '-' + (i + 1), data: Object.assign({ orderId: o.orderId, accepted: 0, status: 'Active' }, l) }; }), me, 'From bill ' + number, b.at);
-  bill = insert_('Vendor_Bills', { orderId: o.orderId, vendorId: vendor.vendorId, billNo: number, billDate: day, file: /^[\w-]{16,60}$/.test(d.file) ? d.file : '', note: d.note, paper: paper, paidBefore: d.paid === true, round: round, amount: sum.value, tax: sum.tax, total: total, paid: 0, status: 'To check',
+  bill = insert_('Vendor_Bills', { orderId: o.orderId, vendorId: vendor.vendorId, billNo: number, billDate: day, file: /^[\w-]{16,60}$/.test(d.file) ? d.file : '', note: d.note, paper: paper, paidBefore: d.paid === true, facts: facts, round: round, amount: sum.value, tax: sum.tax, total: total, paid: 0, status: 'To check',
     lines: mine.map(function (l) { return [l.lineId, l.qty, l.rate, l.gst]; }).concat((charges || []).map(function (c, i) { return ['charge-' + i, 1, c[1], c[2]]; })) }, billCode, me, b.at);
   audit_(me, 'ORDER_AFTER_PURCHASE', o.orderId, 'Bill ' + number + ' of ' + vendor.name + ', ' + day + ', Rs ' + total + (paper === D.BILL_PAPERS[0] ? '' : '. Paper: ' + paper), code);
   return answer();
@@ -112,7 +113,7 @@ function roundOff_(total, sum, lines) {
 function afterApproved_(o, code, me) {
   const at = now_(), why = 'Bought before ' + o.orderId + ' was made';
   storeMany_('Purchase_Order_Lines', linesOf_(o.orderId).filter(function (l) { return l.accepted !== l.qty; }).map(function (l) { return { rec: l, data: { accepted: l.qty, acceptedAt: at } }; }), code, me, why);
-  whereIs_('Vendor_Bills', 'orderId', o.orderId).filter(function (b) { return b.status === 'To check'; }).forEach(function (b) { passBill_(b, code + '~' + b.recordId, me, why, '', true); });
+  whereIs_('Vendor_Bills', 'orderId', o.orderId).filter(function (b) { return b.status === 'To check'; }).forEach(function (b) { passBill_(b, code + '~' + b.recordId, me, why, '', text_(o.comment, 300).length >= 3 ? text_(o.comment, 300) : 'Seen by Admin when ' + o.orderId + ' was approved'); });
 }
 /** Takes back the order and its bill together, as long as no payment is noted. */
 function cancelAfter_(o, x) {

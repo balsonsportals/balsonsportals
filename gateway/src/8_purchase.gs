@@ -10,8 +10,8 @@ Object.assign(RULES, {
 const ORDER_BY_SERVER = ['after', 'revision', 'value', 'tax', 'total', 'aboveLowest', 'vendorCopy', 'comment', 'approvedBy', 'approvedAt', 'sentAt', 'sentHow', 'sentCopies', 'endReason', 'status'];
 /* A change of one of these needs a new approval, like every change of a line. */
 const ORDER_TERMS = ['vendorId', 'taxKind', 'charges', 'paymentDays', 'terms', 'hireUnit'];
-const BILL_BY_SERVER = ['vendorId', 'amount', 'tax', 'total', 'passedLines', 'passed', 'advance', 'paid', 'dueDate', 'reason', 'passedBy', 'passedAt', 'status'];
-const PURCHASE_TABLES = ['Vendors', 'Buy_Items', 'Site_Requests', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments'];
+const BILL_BY_SERVER = ['vendorId', 'amount', 'tax', 'total', 'passedLines', 'passed', 'advance', 'paid', 'dueDate', 'reason', 'passedBy', 'passedAt', 'review', 'status'];
+const PURCHASE_TABLES = ['Vendors', 'Buy_Items', 'Site_Requests', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments', 'Learned_Rules'];
 
 function purchaseOrAdmin_(b, me) {
   if (me.seat !== 'purchase' && me.seat !== 'admin') return refused_(me, b.action, true);
@@ -392,6 +392,7 @@ function checkVendorBill_(c) {
   const d = next_(c), o = known_('Purchase_Orders', d.orderId, 'Order');
   if (!o.sentAt && !o.after) refuse_(o.orderId + ' was not sent to the vendor yet.');
   c.data.vendorId = o.vendorId;
+  if (c.data.facts !== undefined) { if (b) fixed_(c, ['facts']); else { c.data.facts = V.facts(c.data.facts); irnOnce_(c.data.facts); } }
   if (d.file && !/^[\w-]{16,60}$/.test(d.file)) refuse_('The file of the bill could not be read.', 'BAD_INPUT');
   if (!b || c.data.billNo !== undefined || c.data.billDate !== undefined) {
     billOnce_(o.vendorId, d.billNo, d.billDate, (b || {}).recordId);
@@ -418,11 +419,11 @@ function gotDays_(o, l) {
   if (Q.isWork(o)) return l.acceptedAt ? [{ day: indiaDay_(l.acceptedAt), qty: l.accepted }] : [];
   return rowsWhere_('Gate_Acceptance', 'orderLineId', function (v) { return v === l.lineId; }).filter(function (a) { return a.status === 'Accepted' || a.status === 'Corrected'; }).sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; }).map(function (a) { return { day: indiaDay_(a.createdAt), qty: a.qty }; });
 }
-/** b.step: pass (the allowed amount is worked out here, whatever the page shows) or hold (b.reason). */
+/** b.step: pass (the allowed amount is worked out here, whatever the page shows), hold (b.reason) or review. b.decisions: [[finding, reason]], with pass or review. A bill with an open finding is not passed. */
 function billStep_(b, me) {
   const no = purchaseOrAdmin_(b, me); if (no) return no;
   const code = codeOf_(b), bill = findRow_('Vendor_Bills', 'recordId', String(b.recordId || '')), why = text_(b.reason, 500);
-  if (['pass', 'hold'].indexOf(b.step) === -1) throw fail_('BAD_INPUT', 'Unknown step.');
+  if (['pass', 'hold', 'review'].indexOf(b.step) === -1) throw fail_('BAD_INPUT', 'Unknown step.');
   if (!bill) throw fail_('NOT_FOUND', 'That bill was not found.');
   const answer = function () { return { key: bill.billId, status: bill.status, rows: shown_('Vendor_Bills', [bill], me) }; };
   if (bill.entryCode === code) return answer();
@@ -434,22 +435,31 @@ function billStep_(b, me) {
     audit_(me, 'VENDOR_BILL_HELD', bill.billId, why, code);
     return answer();
   }
-  passBill_(bill, code, me, why, b.at);
+  if (b.step === 'review') {
+    const r = reviewOf_(bill, b.decisions || [], me);
+    if (!r.added) refuse_('Write a reason for at least one finding.', 'BAD_INPUT');
+    applyChange_('Vendor_Bills', bill, { review: r.review }, code, me, '', b.at);
+    audit_(me, 'BILL_FINDING_DECIDED', bill.billId, r.review.slice(-r.added).map(function (x) { return x[1] + ': ' + x[2]; }).join('. '), code);
+    return answer();
+  }
+  passBill_(bill, code, me, why, b.at, '', b.decisions);
   return answer();
 }
-/** Passes what is allowed. all: only a bill that matches to the paisa, and otherwise nothing happens. */
-function passBill_(bill, code, me, why, at, all) {
+/** Passes what is allowed. all: the reason of Admin, when a bill is passed together with its order. Then only a bill that matches to the paisa is passed, and otherwise nothing happens. */
+function passBill_(bill, code, me, why, at, all, decisions) {
   const o = findRow_('Purchase_Orders', 'orderId', bill.orderId), lines = linesOf_(o.orderId), others = whereIs_('Vendor_Bills', 'orderId', o.orderId).filter(function (x) { return x.recordId !== bill.recordId; });
   if (o.after && !all && Q.WITH_GOODS.indexOf(o.status) === -1) refuse_('Admin has not approved ' + o.orderId + ' yet.');
   const x = Q.billCheck(o, lines, bill, others), vendor = findRow_('Vendors', 'vendorId', o.vendorId), today = C.todayIndia();
   if (all && x.lines.some(function (l) { return l.bad.length; })) return;
   if (!(x.pass.total > 0)) refuse_('Nothing of this bill can be passed yet. ' + x.lines.map(function (l) { return l.name + ': ' + (l.bad.join(', ') || 'nothing'); }).join('. ').slice(0, 300) + '.');
+  const seen = reviewOf_(bill, decisions, me, all);
+  refuseOpen_(bill, seen.left);
   const days = x.lines.map(function (l) { const line = lines.filter(function (y) { return y.lineId === l.ref; })[0]; return line && l.passQty ? Q.firstDay(gotDays_(o, line), l.before / (line.times || 1)) : ''; }).filter(String).sort();
   const from = o.after ? bill.billDate : o.kind === 'Hire' ? [days[0] || today, bill.billDate].sort()[1] : days[0] || today;                      // hire is paid for the time that has passed, so its bill counts
   const advance = Math.min(Math.max(0, Q.openAdvance(o.orderId, whereIs_('Vendor_Payments', 'orderId', o.orderId), others)), x.pass.total);
-  applyChange_('Vendor_Bills', bill, { status: advance >= x.pass.total ? 'Paid' : 'Passed', reason: '', passed: x.pass.total, advance: advance || '', paid: 0, dueDate: Q.addDays(from, Q.payDays(vendor, o)), passedBy: me.operator, passedAt: now_(),
+  applyChange_('Vendor_Bills', bill, { review: seen.review.length ? seen.review : '', status: advance >= x.pass.total ? 'Paid' : 'Passed', reason: '', passed: x.pass.total, advance: advance || '', paid: 0, dueDate: Q.addDays(from, Q.payDays(vendor, o)), passedBy: me.operator, passedAt: now_(),
     passedLines: x.lines.filter(function (l) { return l.passQty > 0 && l.passAmount > 0; }).map(function (l) { return [l.ref, l.passQty, l.passRate, l.passAmount, l.passTax]; }) }, code, me, why, at);
-  audit_(me, 'VENDOR_BILL_PASSED', bill.billId, 'Rs ' + x.pass.total + ' of Rs ' + x.billed.total + (advance ? ', advance Rs ' + advance + ' taken off' : ''), code);
+  audit_(me, 'VENDOR_BILL_PASSED', bill.billId, 'Rs ' + x.pass.total + ' of Rs ' + x.billed.total + (advance ? ', advance Rs ' + advance + ' taken off' : '') + (seen.added ? '. ' + seen.review.slice(-seen.added).map(function (r) { return r[1] + ': ' + r[2]; }).join('. ') : ''), code);
 }
 
 // ---- Payments and advances. The portal notes them and moves no money.

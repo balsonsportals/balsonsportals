@@ -36,7 +36,7 @@ npm ci
 npm run scan          # secrets, personal data, outside links, field names, offline files, and a test for every feature number
 npm test              # gateway, shared parts and pages
 npm run site          # builds the TEST site in dist/
-node tools/build-gateway.mjs TEST owner@example.com gateway.local letterhead.json   # six files to paste
+node tools/build-gateway.mjs TEST owner@example.com gateway.local letterhead.json   # seven files to paste
 ```
 
 For LIVE, when a series of papers goes on after papers that exist already, add its first number: `node tools/build-gateway.mjs LIVE owner@example.com gateway.local letterhead.json '{"BHLS-CHL-26-27-":58}'`
