@@ -11,7 +11,7 @@
     menu: [['', [['Dashboard', 'home', 'home']]],
       ['Buying', [['Requirements', 'needs', 'paper'], ['Enquiries', 'rfqs', 'ask'], ['Compare quotes', 'quotes', 'chart'], ['Purchase orders', 'orders', 'cart']]],
       ['Receive and pay', [['Deliveries', 'deliveries', 'truck'], ['Scan bills', 'readbills', 'paper'], ['Vendor bills', 'bills', 'check'], ['Payments due', 'pay', 'money']]],
-      ['Records', [['Vendors', 'vendors', 'people'], ['Goods and services', 'others', 'box'], ['Spending', 'spending', 'chart'], ['Report R04', 'reports', 'print']]],
+      ['Records', [['Vendors', 'vendors', 'people'], ['Goods and services', 'others', 'box'], ['Spending', 'spending', 'chart'], ['Reports', 'reports', 'print'], ['Learned rules', 'rules', 'check']]],
       ['Set-up and log', [['Activity log', 'log', 'clock', 'purchase'], ['Backup', 'data', 'vault', 'purchase'], ['Admin Portal', 'index.html', 'home', 'admin'], ['Device check', 'check.html', 'check']], 'gear'], ['', [['Manual & Help/FAQ', 'help', 'ask']]]],
     quick: [['Home', 'home', 'home'], ['Orders', 'orders', 'cart'], ['Scan', '!scan', 'qr'], ['Bills', 'bills', 'check']], parents: { order: 'orders', neworder: 'orders', newrequest: 'others', bill: 'bills', readbill: 'readbills', vendor: 'vendors' },
     find: { text: 'Search order, vendor, bill, item', run: t => {
@@ -25,8 +25,8 @@
     } },
     scan: scanned, scanDirect: c => c.type === 'order' && !!T.order(c.id),
     everyDraw: () => {
-      const n = T.now(), open = n.orders.filter(o => !Q.FINAL.includes(o.status)), late = open.filter(o => Q.isLate(o)).length, wrong = n.bills.filter(T.unlike).length, due = T.payDue(), over = due.filter(b => b.dueDate < T.today()).length;
-      S.badge('needs', n.needs.filter(T.SHOW.todo).length); S.badge('orders', late || open.filter(o => ['Approved', 'Returned'].includes(o.status)).length, late > 0); S.badge('deliveries', T.noOrder().length); S.badge('bills', wrong || n.bills.filter(T.unchecked).length, wrong > 0); S.badge('pay', over || due.filter(b => b.dueDate <= Q.addDays(T.today(), Q.WARN_DAYS)).length + T.toNote().length, over > 0); S.badge('readbills', T.papersWaiting());
+      const n = T.now(), open = n.orders.filter(o => !Q.FINAL.includes(o.status)), late = open.filter(o => Q.isLate(o)).length, wrong = n.bills.filter(b => T.unlike(b) || T.unchecked(b) && T.critical(b).length).length, due = T.payDue(), over = due.filter(b => b.dueDate < T.today()).length;
+      S.badge('needs', n.needs.filter(T.SHOW.todo).length); S.badge('orders', late || open.filter(o => ['Approved', 'Returned'].includes(o.status)).length, late > 0); S.badge('deliveries', T.noOrder().length); S.badge('bills', wrong || n.bills.filter(T.unchecked).length, wrong > 0); S.badge('pay', over || due.filter(b => b.dueDate <= Q.addDays(T.today(), Q.WARN_DAYS)).length + T.toNote().length, over > 0); S.badge('readbills', T.papersWaiting()); S.badge('rules', T.isBuyer() ? 0 : n.rules.filter(r => r.status === 'Proposed').length);
     }
   });
 })(self);

@@ -139,3 +139,8 @@ fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 14px; paddi
 /* Orders of Purchase that wait for a decision */
 .ad-order .bp-note { margin: 10px 0 0; } .ad-order > p:not(.bp-muted) { margin: 12px 0; } .ad-lines { width: 100%; border-collapse: collapse; margin-top: 8px; } .ad-lines td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.4; } .ad-lines td + td { padding-left: 14px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .ad-lines .all td { font-size: 18px; font-weight: 700; border-top: 2px solid var(--ink); }
 .bp-note.good { background: var(--green-bg); color: #14532D; } .ad-low { padding: 2px 7px; border-radius: 6px; background: var(--green-bg); color: var(--green); font-weight: 700; }
+
+/* What the portal found on a bill, for Purchase and Admin */
+.vi-list { list-style: none; margin: 0 0 12px; padding: 0; } .vi-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-start; padding: 10px 0 10px 12px; border-top: 1px solid var(--line); border-left: 4px solid transparent; } .vi-list li:first-child { border-top: 0; } .vi-list li.hard { border-left-color: var(--red); } .vi-list li.look { border-left-color: #E5A93A; } .vi-list li > div { flex: 1 1 260px; min-width: 0; } .vi-list p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.vi-why { padding-left: 12px; border-left: 4px solid #E5A93A; } .vi-why.hard { border-left-color: var(--red); } .vi-why p { margin: 0 0 6px; }
+.vi-price { display: block; color: var(--muted); font-size: 14px; } .vi-price.look b { color: var(--amber); } .vi-price.hard b { color: var(--red); }
