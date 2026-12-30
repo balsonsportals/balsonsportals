@@ -54,6 +54,10 @@
   const SPANS = [['month', 'This month'], ['week', 'Last 7 days'], ['last', 'Last month'], ['all', 'Whole project'], ['', 'Own days']];
   function span(kind) { const t = today(), m = t.slice(0, 7); return kind === 'month' ? [m + '-01', t] : kind === 'week' ? [E.addDays(t, -6), t] : kind === 'last' ? [E.addMonths(m, -1) + '-01', E.monthEnd(E.addMonths(m, -1))] : kind === 'all' ? [firstDay(), t] : null; }
   const firstDay = () => once('first', () => ['moves', 'expenses', 'back'].flatMap(k => book()[k].filter(r => !r.before && r.status !== 'Cancelled').map(r => r.date)).sort()[0] || today());
+  /** The days of a time that an average is taken of. Days before the first entry do not count, otherwise the average of the first month is far too low. */
+  const daysOf = (a, b) => { const f = firstDay(), from = a < f && f <= b ? f : a; return E.daysFrom(from, b) + 1; };
+  /** The gateway makes the cash box itself. Without it the first loading of this device is not finished. */
+  const loaded = () => Object.values(wallets()).length > 0;
   const spanHtml = (id, value) => S.pick(id, 'Time', SPANS, value) + U.field(id + '-a', 'From', { type: 'date' }) + U.field(id + '-b', 'To', { type: 'date' });
   /** Connects the three fields. read() gives [from, to]. */
   function spanOf(id, redraw) {
@@ -66,5 +70,5 @@
   /** Places for signatures under a paper. */
   const places = list => '<div style="display:grid;grid-template-columns:repeat(' + list.length + ',1fr);gap:24px;margin-top:54px;page-break-inside:avoid">' + list.map(x => '<div style="border-top:1px solid #334155;padding-top:4px;font-size:10px;color:#334155">' + esc(x) + '</div>').join('') + '</div>';
 
-  Object.assign(T, { places: places, today: today, day: day, rs: rs, whole: whole, book: book, once: once, sums: sums, wallets: wallets, wallet: wallet, walletName: walletName, balance: balance, active: active, walletPick: walletPick, closed: closed, alerts: alerts, shops: shops, real: real, often: often, present: present, short: short, numberOf: numberOf, byRec: byRec, byKey: byKey, isClosed: isClosed, isOpen: isOpen, contents: contents, open: open, files: files, bill: bill, BILL: BILL, billTag: billTag, stateOf: stateOf, expenseCell: expenseCell, walletCell: walletCell, paidFrom: paidFrom, way: way, signed: signed, takeBack: takeBack, spanHtml: spanHtml, spanOf: spanOf, span: span, firstDay: firstDay, bars: bars });
+  Object.assign(T, { daysOf: daysOf, loaded: loaded, places: places, today: today, day: day, rs: rs, whole: whole, book: book, once: once, sums: sums, wallets: wallets, wallet: wallet, walletName: walletName, balance: balance, active: active, walletPick: walletPick, closed: closed, alerts: alerts, shops: shops, real: real, often: often, present: present, short: short, numberOf: numberOf, byRec: byRec, byKey: byKey, isClosed: isClosed, isOpen: isOpen, contents: contents, open: open, files: files, bill: bill, BILL: BILL, billTag: billTag, stateOf: stateOf, expenseCell: expenseCell, walletCell: walletCell, paidFrom: paidFrom, way: way, signed: signed, takeBack: takeBack, spanHtml: spanHtml, spanOf: spanOf, span: span, firstDay: firstDay, bars: bars });
 })(self);

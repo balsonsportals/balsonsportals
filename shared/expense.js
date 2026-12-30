@@ -184,6 +184,8 @@
     return out.sort(function (a, b) { return byTime(a.rec, b.rec); });
   }
   /** Days with entries that are not closed, oldest first. */
+  /** Why nothing can be entered for a day up to this one. */
+  function closedText(last, today) { return last >= today ? 'Today is closed already. Enter it tomorrow with the date of tomorrow. The day of the bill has a field of its own.' : 'The days up to ' + last.split('-').reverse().join('-') + ' are closed. Use the date of today. The day of the bill has a field of its own.'; }
   function openDays(book) { const last = closedUntil(book), m = {}; ['moves', 'expenses', 'back'].forEach(function (n) { all(book, n).forEach(function (r) { if (r.date > last && !r.before && r.status !== 'Cancelled' && !r._refused) m[r.date] = 1; }); }); return Object.keys(m).sort(); }
   /** Why this day cannot be closed now, or ''. */
   function closeProblem(book, day, today) {
@@ -265,7 +267,9 @@
     return out;
   }
   /** The last count of a wallet that did not fit, when no later count did: [{ count, wallet }]. */
-  function countsOff(book) { const last = {}, w = wallets(book); all(book, 'counts').filter(function (c) { return c.status !== 'Cancelled' && !c._refused; }).sort(byTime).forEach(function (c) { last[c.walletId] = c; }); return Object.keys(last).filter(function (k) { return P(last[k].difference); }).map(function (k) { return { count: last[k], wallet: w[k] || {} }; }); }
+  /** What a count and the books differ by. Less than one rupee is no difference, because there is no coin for it. */
+  function gap(counted, should) { return Math.abs(counted - should) < 100 ? 0 : counted - should; }
+  function countsOff(book) { const last = {}, w = wallets(book); all(book, 'counts').filter(function (c) { return c.status !== 'Cancelled' && !c._refused; }).sort(byTime).forEach(function (c) { last[c.walletId] = c; }); return Object.keys(last).filter(function (k) { return gap(P(last[k].difference), 0); }).map(function (k) { return { count: last[k], wallet: w[k] || {} }; }); }
 
   /** What needs a look, the most urgent first: [{ key, level: bad or warn, title, text, count, go }]. go: the screen that shows it. */
   function alerts(book, today) {
@@ -295,7 +299,7 @@
 
   const E = { FUND: FUND, LIMITS: LIMITS, ENDS: ENDS, ASKS: ASKS, WORDS: WORDS, CATEGORY: CATEGORY, MOST_LINES: MOST_LINES, OLD_DAYS: OLD_DAYS, UNCLOSED_DAYS: UNCLOSED_DAYS, FEW: FEW, FORECAST_DAYS: FORECAST_DAYS, P: P, R: R, idOf: idOf, counted: counted, addDays: addDays, daysFrom: daysFrom, monthEnd: monthEnd, addMonths: addMonths, tight: tight, sameShop: sameShop, rupees: rupees, byTime: byTime, isFund: isFund,
     wallets: wallets, closedUntil: closedUntil, limit: limit, cleanLines: cleanLines, itemOf: itemOf, linesOf: linesOf, turned: turned, details: details, unitPrice: unitPrice, flows: flows, balances: balances, lowest: lowest, sums: sums, lots: lots, paidBack: paidBack, owedList: owedList, look: look, filesOf: filesOf, billState: billState, usual: usual, questions: questions, answerOf: answerOf, open: open, entriesOf: entriesOf, openDays: openDays, closeProblem: closeProblem, dueList: dueList,
-    spending: spending, total: total, group: group, forecast: forecast, budgets: budgets, unitCosts: unitCosts, unusual: unusual, savings: savings, check: check, countsOff: countsOff, alerts: alerts };
+    spending: spending, total: total, group: group, forecast: forecast, budgets: budgets, unitCosts: unitCosts, unusual: unusual, savings: savings, check: check, countsOff: countsOff, gap: gap, closedText: closedText, alerts: alerts };
   if (typeof module === 'object' && module.exports) module.exports = E;
   root.BALSONS_EXPENSE = E;
 })(typeof globalThis === 'object' ? globalThis : this);
