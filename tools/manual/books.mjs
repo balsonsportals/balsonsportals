@@ -1,4 +1,4 @@
-/* Makes the two manual PDFs and the four quick-cards in help/. Run it after shots.mjs, or after a change of a help text.
+/* Makes the two manual PDFs and the quick-cards in help/. Run it after shots.mjs, or after a change of a help text.
  * Use: node tools/manual/books.mjs
  * tools/manual/made.json keeps a mark of what each PDF was made from. A test compares it, so that an old PDF is never published with a new help. */
 import { createHash } from 'node:crypto';
@@ -32,7 +32,7 @@ async function main() {
     await p.route('**/*', r => { const f = r.request().url().slice(base.length); return f ? r.fulfill({ contentType: 'image/webp', body: readFileSync(join(HOME, f)) }) : r.fulfill({ contentType: 'text/html', body: html }); });
     await p.goto(base); await p.evaluate(() => document.fonts.ready);
     // A PDF keeps a JPEG as it is. Other pictures would be stored without loss, several times larger.
-    await p.evaluate(async () => { for (const i of document.querySelectorAll('figure img')) { await i.decode(); const b = await createImageBitmap(i), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0); i.src = URL.createObjectURL(await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.8))); await i.decode(); } }).catch(e => { throw new Error(file + ': ' + e.message); });
+    await p.evaluate(async () => { for (const i of document.querySelectorAll('figure img')) { await i.decode(); const b = await createImageBitmap(i), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0); i.src = URL.createObjectURL(await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.72))); await i.decode(); } }).catch(e => { throw new Error(file + ': ' + e.message); });
     const out = join(HOME, 'help', file), print = () => p.pdf({ path: out, preferCSSPageSize: true, printBackground: true, tagged: true, outline: true, ...options });
     await print(); return { p, out, print };
   };
@@ -50,6 +50,6 @@ async function main() {
   await Promise.all([...Object.keys(BOOKS).map(book), ...Object.keys(CARDS).map(async s => { const c = await paper(cardHtml(s), CARDS[s].file); const over = await c.p.evaluate(() => Array.from(document.querySelectorAll('.card')).filter(x => x.scrollHeight > x.clientHeight + 1).length); if (over) throw new Error(CARDS[s].file + ': the text is longer than the card'); await c.p.close(); })]);
   await browser.close();
   writeFileSync(join(HOME, 'tools', 'manual', 'made.json'), JSON.stringify(sources(), null, 1) + '\n');
-  console.log('6 PDFs in ' + Math.round((Date.now() - start) / 1000) + ' s');
+  console.log(Object.keys(sources()).length + ' PDFs in ' + Math.round((Date.now() - start) / 1000) + ' s');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

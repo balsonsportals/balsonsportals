@@ -11,7 +11,7 @@
 .ex-form .ex-amount input { text-align: right; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ex-more summary { min-height: 44px; padding: 11px 0; font-weight: 600; color: var(--c-900); cursor: pointer; } .ex-more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 12px; }
 .ex-del { justify-self: start; } .ex-under { align-items: center; margin: 0; }
-.ex-there { color: #1E6B3A; font-weight: 600; } .ex-ownbox { padding: 12px 14px; border-left: 4px solid #B26B00; background: var(--amber-bg, #FFF6E5); border-radius: 0 8px 8px 0; }
+.ex-there { color: #1E6B3A; font-weight: 600; } .ex-ownbox { padding: 12px 14px; border-left: 4px solid var(--c-100); background: var(--c-50); border-radius: 0 8px 8px 0; } .ex-ownbox:has(.warn) { border-color: #B26B00; background: var(--amber-bg, #FFF6E5); }
 .ex-save { min-width: 160px; } .ex-form > .bp-btn { justify-self: start; } .ex-form > :empty { display: none; } .ex-form > .bp-field, .ex-form .bp-two .bp-field, .ex-form > div > .bp-field { margin: 0; } .ex-form .bp-note { margin: 0; }
 .ex-answer { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
 .ex-ask { padding: 14px 0; border-bottom: 1px solid var(--line); } .ex-ask:last-child { border-bottom: 0; padding-bottom: 0; } .ex-ask h3 { margin: 0 0 8px; font-size: 16px; }

@@ -6,7 +6,7 @@
   const esc = B.paper.esc, when = B.paper.when, $ = U.$, tag = W.tag, num = n => typeof n === 'number' ? n.toLocaleString('en-IN') : String(n === undefined ? '' : n);
   const live = t => R.list(t).filter(r => r.status !== 'Cancelled' && !r._refused), days = d => Math.round((Date.parse(d) - Date.parse(C.todayIndia())) / 86400000);
   const TYPES = { Employees: ['Worker', 'Workers', 'hr'], Contractors: ['Contractor', 'Contractors', 'gate'], Tools: ['Tool', 'Tools', 'store'], Challans: ['Challan', 'Challans', 'challan'], Purchase_Orders: ['Order', 'Orders', 'purchase'], Vendors: ['Vendor', 'Vendors', 'purchase'], Vault: ['Vault', 'Vaults', 'vault'] };
-  const MORE = { Visitors: ['Visitor', 'name', 'passNo', ['company', 'host'], 'gate'], Vehicles: ['Vehicle', 'vehicle', 'vehicleEntryId', ['driver', 'purpose'], 'gate'] };
+  const MORE = { Visitors: ['Visitor', 'name', 'passNo', ['company', 'host'], 'gate'], Vehicles: ['Vehicle', 'vehicle', 'vehicleEntryId', ['driver', 'purpose'], 'gate'], Expenses: ['Expense', 'item', 'expenseId', ['shop', 'billNo'], 'expense'], Wallets: ['Wallet', 'name', 'walletId', ['empId'], 'wallet'] };
   const RANK = { ok: 0, warn: 1, bad: 2 };
 
   /** The dates of the Expiry Radar as flags, so that the radar and the Dossier can never differ. Returns (table, recordId, label) => flags. */
@@ -38,14 +38,14 @@
       add('Purchase_Orders', o, o.orderId, Y.vendorName(o.vendorId), [lines.map(l => l.description.split(',')[0]).slice(0, 2).join(', ') + (lines.length > 2 ? ' and ' + (lines.length - 2) + ' more' : ''), P.dmy(o.date)].filter(Boolean).join(', '), Y.state(o), flags, lines.map(l => l.itemId + ' ' + l.description + ' ' + l.requirementId).join(' '));
     });
     live('Vendors').forEach(v => { const over = live('Vendor_Bills').filter(b => b.vendorId === v.vendorId && Q.owed(b) > 0 && b.dueDate < C.todayIndia()).length; add('Vendors', v, v.vendorId, v.name, v.goods || '', [v.status === 'Active' ? 'ok' : 'warn', v.status], over ? [['bad', over + (over === 1 ? ' bill' : ' bills') + ' overdue']] : [], [v.contact, v.gstin].join(' ')); });
-    D.SEATS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
+    D.DEPARTMENTS.forEach(d => { const mine = docs.filter(x => x.department === d), n = mine.flatMap(x => due('Vault_Documents', x.recordId)).length; add('Vault', { recordId: d, department: d }, 'VAULT-' + d.toUpperCase(), D.LABEL[d] + ' vault', mine.length + ' documents in ' + Object.keys(D.VAULTS[d].folders).length + ' folders', ['ok', 'Active'], n ? [['warn', n + ' documents expired or due in 30 days']] : [], ''); });
     return out;
   }
 
   /** The search box of the menu: the kinds above, and also visitors and vehicles. An exact number comes first. */
   function search(text) {
     const t = text.trim().toLowerCase(), out = buildUnifiedDossierRecords().filter(x => W.matches(t, x.text));
-    Object.entries(MORE).forEach(([table, m]) => live(table).forEach(r => { if (W.matches(t, r[m[2]], r[m[1]], ...m[3].map(n => r[n]))) out.push({ table: table, rec: r, id: r[m[2]], title: r[m[1]], type: m[0] }); }));
+    Object.entries(MORE).forEach(([table, m]) => live(table).reverse().forEach(r => { if (W.matches(t, r[m[2]], r[m[1]], ...m[3].map(n => r[n]))) out.push({ table: table, rec: r, id: r[m[2]], title: r[m[1]] + (table === 'Expenses' ? [r.shop && ', ' + r.shop, ', \u20b9\u00a0' + W.money(r.total)].filter(Boolean).join('') : ''), type: m[0] }); }));
     const score = x => String(x.id).toLowerCase() === t ? 0 : String(x.id).toLowerCase().startsWith(t) || String(x.title).toLowerCase().startsWith(t) ? 1 : 2;
     return out.map((x, i) => [score(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   }
@@ -116,6 +116,7 @@
   /** Records without a page of their own open the record that they belong to. */
   const PARENT = { Compliance: ['Employees', 'empId', 'empId'], Work_Orders: ['Contractors', 'contractorId', 'contractorId'], Loans: ['Tools', 'itemId', 'itemId'], Challan_Items: ['Challans', 'ref', 'ref'], Purchase_Order_Lines: ['Purchase_Orders', 'orderId', 'orderId'], Vendor_Bills: ['Purchase_Orders', 'orderId', 'orderId'], Vendor_Payments: ['Purchase_Orders', 'orderId', 'orderId'], Agency_Drafts: null };
   function open(tableName, recordId) {
+    if (tableName === 'Expenses' || tableName === 'Wallets') { const r = R.list(tableName).find(q => q.recordId === recordId); if (r) root.location.href = 'expense.html#' + MORE[tableName][4] + ':' + (tableName === 'Wallets' ? r.walletId || '@' + recordId : recordId); return; }      // they have a page of their own
     let x = null;
     const up = PARENT[tableName], child = up && live(tableName).find(r => r.recordId === recordId);
     if (up) { const p = child && R.find(up[0], up[1], child[up[2]]); if (p) { tableName = up[0]; recordId = p.recordId; } }

@@ -576,7 +576,7 @@ function health_() {
 }
 /** Opens every vault folder once and checks that the main folder is still private. */
 function testVault_() {
-  const lines = D.SEATS.map(function (dep) {
+  const lines = D.DEPARTMENTS.map(function (dep) {
     let bad = '';
     try { [dep].concat(Object.keys(D.VAULTS[dep].folders).map(function (k) { return dep + '.' + k; })).forEach(function (k) { if (folder_(k).isTrashed()) throw fail_('X', 'A folder is in the Drive bin.'); }); } catch (err) { bad = err.code ? err.message : 'A folder cannot be opened.'; }
     return { department: dep, ok: !bad, detail: bad || 'All ' + Object.keys(D.VAULTS[dep].folders).length + ' folders open' };
