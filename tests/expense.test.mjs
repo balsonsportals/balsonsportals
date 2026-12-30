@@ -205,6 +205,13 @@ test('EXP-07 a cash count works out the difference, asks for its reason, and nev
   for (const bad of [{ 300: 1 }, { 500: 1.5 }, { 500: -1 }, { 2000: 1 }]) no(count(bad, { reason: 'Test it' }), /how many notes/); no(count({ 500: 1 }, { walletId: BANK }), /bank cannot be counted/); no(count({}, { book: 5 }), /filled by the system/); assert.ok(E.alerts(book(g), TODAY).some(a => a.key === 'count' && /Rs 234 missing/.test(a.text))); no(change(g, 'Cash_Counts', r.key, { counted: 5 }), /cannot be changed/); assert.equal(count({ 500: 2, 200: 1, 20: 1, 10: 1, 2: 2 }).state, 'saved'); assert.ok(!E.alerts(book(g), TODAY).some(a => a.key === 'count')); assert.ok(w);
 });
 
+// Found on TEST in real Google, 30 Dec 2026: 25 paise in the books asked for a reason at every count, and a closed today was told to use the date of today.
+test('EXP-07, EXP-12 paise are no difference of a count, and after closing today the answer says when to go on', () => {
+  const g = readyGoogle(); move(g, 'Money received', '', CASH, 1000); assert.equal(one(g, 'Expenses', 'create', spend(CASH, 'Tea & Snacks', 100.25)).state, 'saved'); const count = (notes, more = {}) => one(g, 'Cash_Counts', 'create', { date: TODAY, walletId: CASH, notes, ...more });
+  const r = count({ 500: 1, 200: 2 }); assert.equal(r.state, 'saved', r.error); assert.deepEqual([r.record.counted, r.record.book, r.record.difference], [900, 899.75, 0]); assert.ok(!E.alerts(book(g), TODAY).some(a => a.key === 'count')); no(count({ 500: 1, 200: 1, 100: 1, 50: 1, 20: 2, 5: 1, 2: 1, 1: 1 }), /differ by Rs 1\.75. Write the reason/);
+  const c = step(g, { step: 'close', day: TODAY }); assert.ok(c.ok, c.error); no(one(g, 'Expenses', 'create', spend(CASH, 'Lunch', 10)), /Today is closed already. Enter it tomorrow/);
+});
+
 test('EXP-14, EXP-17 regular payments and limits: due days, paid once, budgets, and a limit keeps its start day', () => {
   const g = readyGoogle(), m = TODAY.slice(0, 7); move(g, 'Money received', '', CASH, 90000); const id = make(g, 'admin', 'Regular_Payments', { item: 'Room Rent', place: 'Room 4', amount: 6000, dueDay: 31, startMonth: E.addMonths(m, -1) }).key; no(one(g, 'Regular_Payments', 'create', { item: 'Room Rent', place: 'x', dueDay: 32, startMonth: m }), /1 to 31/); no(one(g, 'Regular_Payments', 'create', { item: 'Room Rent', place: 'x', dueDay: 5, startMonth: '2027' }), /month/);
   const due = E.dueList(book(g), E.monthEnd(m)); assert.deepEqual(due.map(x => [x.month, x.due, !!x.paid]), [[E.addMonths(m, -1), E.monthEnd(E.addMonths(m, -1)), false], [m, E.monthEnd(m), false]]); assert.ok(E.alerts(book(g), TODAY).some(a => a.key === 'due'));

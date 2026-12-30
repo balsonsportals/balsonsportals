@@ -31,7 +31,7 @@ function coming_(c) { const r = Object.assign({ recordId: c.code, createdAt: '' 
 function wallet_(book, id, what) { const w = E.wallets(book)[id]; if (!id || !w || w.status === 'Cancelled') refuse_((what || 'The wallet') + ' ' + text_(id, 40) + ' was not found.', 'BAD_INPUT'); if (w.status !== 'Active') refuse_('The wallet of ' + w.name + ' is closed. Open it again first.'); return w; }
 /** An entry of a closed day stands for ever. today: a new day must be free too. */
 function dayFree_(book, day, reason) {
-  const last = E.closedUntil(book); if (day <= last) refuse_('The days up to ' + last + ' are closed. Use the date of today. The day of the bill has a field of its own.', 'DAY_CLOSED');
+  const last = E.closedUntil(book); if (day <= last) refuse_(E.closedText(last, C.todayIndia()), 'DAY_CLOSED');
   if (E.daysFrom(day, C.todayIndia()) > E.OLD_DAYS && text_(reason, 500).length < 3) refuse_('This entry is older than ' + E.OLD_DAYS + ' days. Write why it comes so late.', 'BAD_INPUT');
 }
 function rowFree_(book, rec) {
@@ -228,8 +228,8 @@ function checkCashCount_(c) {
     serverOnly_(c, ['book', 'difference']); delete c.data.counted; const w = wallet_(book, r.walletId); if (w.kind === 'Bank / UPI') refuse_('Money in the bank cannot be counted.', 'BAD_INPUT'); if (r.date <= E.closedUntil(book)) refuse_('This day is closed. Count for today.', 'DAY_CLOSED');
     const n = r.notes && typeof r.notes === 'object' && !Array.isArray(r.notes) ? r.notes : {}, clean = {}; let sum = 0;
     Object.keys(n).forEach(function (k) { const v = C.clean({ type: 'n' }, n[k]); if (v === '' || v === 0) return; if (XNOTES.indexOf(Number(k)) === -1 || !(v > 0 && v % 1 === 0 && v < 100000)) refuse_('Write how many notes and coins of each kind there are.', 'BAD_INPUT'); clean[k] = v; sum += Number(k) * v * 100; });
-    const should = E.balances(E.flows(book, r.date))[r.walletId] || 0; Object.assign(c.data, { notes: clean, counted: E.R(sum), book: E.R(should), difference: E.R(sum - should) });
-    if (sum !== should && text_(r.reason, 500).length < 3) refuse_('The count and the books differ by ' + E.rupees(Math.abs(sum - should)) + '. Write the reason.', 'BAD_INPUT');
+    const should = E.balances(E.flows(book, r.date))[r.walletId] || 0; Object.assign(c.data, { notes: clean, counted: E.R(sum), book: E.R(should), difference: E.R(E.gap(sum, should)) });
+    if (E.gap(sum, should) && text_(r.reason, 500).length < 3) refuse_('The count and the books differ by ' + E.rupees(Math.abs(sum - should)) + '. Write the reason.', 'BAD_INPUT');
   }
   changed_(['Cash_Counts']);
 }
