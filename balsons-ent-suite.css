@@ -11,6 +11,7 @@
 [data-portal="gate"] { --c-900: #1A4C93; --c-800: #123A74; --c-600: #2F66B5; --c-500: #4A7FCC; --c-100: #D8E4F7; --c-50: #EEF3FB; }
 [data-portal="store"] { --c-900: #00697A; --c-800: #00505E; --c-600: #028096; --c-500: #0396AF; --c-100: #D3ECF0; --c-50: #EAF6F8; }
 [data-portal="purchase"] { --c-900: #7A3F1D; --c-800: #5C2E13; --c-600: #96552F; --c-500: #AD6A42; --c-100: #F0DACB; --c-50: #F8EDE4; }
+[data-portal="expense"] { --c-900: #4B5A14; --c-800: #37430D; --c-600: #677A22; --c-500: #7F9333; --c-100: #E4EAC9; --c-50: #F4F7E8; }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--font); }

@@ -31,7 +31,7 @@ const ACTIONS = {
   askPurchase: ['any', askPurchase_, true], fillNeeded: ['any', fillNeeded_, true], toolMoves: ['any', toolMoves_, false],
   orderStep: ['any', orderStep_, true], workDone: ['any', workDone_, true], billStep: ['any', billStep_, true], readPaper: ['any', readPaper_, false], boughtBefore: ['any', boughtBefore_, true], purchaseLog: ['purchase', storeLog_, false], purchaseExport: ['purchase', purchaseExport_, true],
   gateDay: ['any', gateDay_, false], gateExport: ['gate', gateExport_, true],
-  expenseStep: ['admin', expenseStep_, true],
+  expenseStep: ['admin', expenseStep_, true], expenseLog: ['admin', expenseLog_, false], expenseExport: ['admin', expenseExport_, true],
   seats: ['admin', seatList_, false], saveSeat: ['admin', saveSeat_, true], unlockSeat: ['admin', unlockSeat_, true], endSeat: ['admin', endSeat_, true],
   health: ['admin', health_, false], auditLog: ['admin', auditLog_, false], checkAudit: ['admin', checkAudit_, false],
   decide: ['admin', decide_, true], testVault: ['admin', testVault_, false], monthlySummary: ['admin', monthlySummary_, false], personExport: ['admin', personExport_, true], personErase: ['admin', personErase_, true], adminExport: ['admin', adminExport_, true],

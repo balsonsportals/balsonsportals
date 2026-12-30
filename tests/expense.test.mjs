@@ -252,3 +252,14 @@ test('An older environment gets the new database, the vault and the site fund by
 test('LIVE gets the cash box and the bank, and no invented record', () => {
   const g = createGoogle({ environment: 'LIVE' }); g.run('setupFreshEnvironment()'); assert.deepEqual(g.table('Wallets').map(w => w.name), ['Cash box', 'Bank / UPI']); for (const t of TABLES.filter(x => x !== 'Wallets' && D.TABLES[x].key)) assert.equal(g.table(t).length, 0, t); assert.match(g.logs.join('\n'), /EVERY LINE PASSED/);
 });
+
+test('EXP-17 the log shows every change with old value, new value and reason, and the backup holds every table', () => {
+  const g = readyGoogle({ purchase: true }); move(g, 'Money received', '', CASH, 1000); const x = pay(g, CASH, 'Lunch', 100);
+  assert.equal(change(g, 'Expenses', x, { lines: [{ item: 'Lunch', amount: 120, persons: 4 }], total: 120 }, { reason: 'Typed wrong' }).state, 'saved'); drop(g, 'Expenses', x, 'Not ours');
+  const r = g.as('admin', 'expenseLog', { from: TODAY, to: TODAY }); assert.ok(r.ok, r.error); assert.equal(r.more, 0);
+  const mine = r.rows.filter(h => h.key === x); assert.deepEqual(mine.map(h => h.operation), ['cancel', 'update', 'create']); assert.equal(mine[0].reason, 'Not ours');
+  assert.deepEqual(mine[1].changes.find(c => c[0] === 'Total'), ['Total', '100', '120']); assert.match(mine[1].changes.find(c => c[0] === 'Items')[2], /Lunch, Rs 120, 4 persons/); assert.ok(!r.rows.some(h => h.table === 'Expense_Lines'));
+  assert.equal(g.as('admin', 'expenseLog', { from: day(-3), to: day(-1) }).rows.length, 0);
+  const f = g.as('admin', 'expenseExport', { code: code() }).file; assert.deepEqual(Object.keys(f.tables).sort(), TABLES.slice().sort()); assert.equal(f.tables.Expenses[0].expenseId, x);
+  for (const seat of ['hr', 'gate', 'store', 'purchase']) for (const a of ['expenseLog', 'expenseExport']) no(g.as(seat, a, { code: code() }), /not allowed/);
+});

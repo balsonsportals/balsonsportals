@@ -285,3 +285,30 @@ function expenseCheck_() {
 }
 /** Lines for the morning e-mail. */
 function expenseDigest_() { return expenseOpen_() ? E.alerts(books_()).map(function (a) { return '  ' + a.title + ': ' + a.text; }) : []; }
+
+// ---------------------------------------------------------------------------
+// What was done, and a copy of everything
+// ---------------------------------------------------------------------------
+const X_LOG_MOST = 1500;
+/** A value of the history in words. */
+function xWords_(table, name, v) {
+  if (v === '' || v === undefined || v === null) return ''; if (v === true) return 'Yes'; if (v === false) return 'No'; if (typeof v !== 'object') return String(v);
+  if (name === 'lines' && Array.isArray(v)) return v.map(function (l) { return [l.item, E.rupees(E.P(l.amount)), E.details(l)].filter(String).join(', '); }).join('; ');
+  if (name === 'answers') return Object.keys(v).map(function (k) { return v[k].how + ': ' + v[k].why; }).join('; ');
+  return Array.isArray(v) ? v.join(', ') : Object.keys(v).map(function (k) { return k + ': ' + v[k]; }).join(', ');
+}
+/** Every change of the days b.from to b.to, the newest first: { rows: [{ time, operator, table, operation, key, reason, changes: [[heading, old, new]] }], more }. What the script wrote as a follow-up is left out. */
+function expenseLog_(b) {
+  const from = C.clean({ type: 'd' }, b.from), to = C.clean({ type: 'd' }, b.to), day = function (t) { return new Date(Date.parse(t) + 19800000).toISOString().slice(0, 10); }, names = {}, tables = Object.keys(XPARTS).map(function (k) { return XPARTS[k]; }).filter(function (t) { return D.TABLES[t].db === 'expense'; });
+  const keyOf = function (t, id) { if (!names[t]) { names[t] = {}; const keys = column_(t, D.TABLES[t].key); column_(t, 'recordId').forEach(function (r, i) { names[t][r] = keys[i]; }); } return names[t][id] || ''; };
+  const all = rows_(D.HISTORY('expense')).filter(function (h) { const d = day(h.madeAt || h.savedAt); return tables.indexOf(h.table) !== -1 && String(h.reason).indexOf('Because of ') !== 0 && h.seat !== SYSTEM_.seat && (!from || d >= from) && (!to || d <= to); }).reverse();
+  return { more: Math.max(0, all.length - X_LOG_MOST), rows: all.slice(0, X_LOG_MOST).map(function (h) {
+    return { time: h.madeAt || h.savedAt, operator: h.operator, table: h.table, operation: h.operation, key: keyOf(h.table, h.recordId), reason: h.reason || '', changes: Object.keys(h.changes || {}).filter(function (k) { return D.field(h.table, k); }).slice(0, 30).map(function (k) { const v = h.changes[k], pair = h.operation !== 'create' && Array.isArray(v) && v.length === 2; return [D.field(h.table, k).heading, pair ? text_(xWords_(h.table, k, v[0]), 300) : '', text_(xWords_(h.table, k, pair ? v[1] : v), 300)]; }) };
+  }) };
+}
+function expenseExport_(b, me) {
+  const out = {}, list = Object.keys(D.TABLES).filter(function (t) { return D.TABLES[t].db === 'expense'; });
+  list.forEach(function (t) { const names = D.TABLES[t].fields.map(function (f) { return f.name; }).concat('recordId', 'createdAt', 'operator'); out[t] = rows_(t).map(function (r) { const x = {}; names.forEach(function (n) { if (r[n] !== '') x[n] = r[n]; }); return x; }); });
+  audit_(me, 'EXPORT', 'Expense backup', list.length + ' tables');
+  return { file: { system: 'BALSONS v2027', kind: 'Expense backup', environment: ENVIRONMENT, savedAt: now_(), tables: out } };
+}
