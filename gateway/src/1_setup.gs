@@ -109,6 +109,8 @@ function restoreOneBackup() {
     BOOKS_ = {}; SHEETS_ = {};
     // Devices drop their copy and load again. Waiting entries on them stay and are sent.
     setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1));
+    setProp_('RESTORED_' + db, Date.now());                      // older backups say nothing about the records that are in use now
+    if (prop_('SHEETS_ON')) { sheetTriggers_(db); addTab_(db); }
     if (db === 'admin') {
       keep.forEach(function (c) {                              // a number given out after the backup is never given out again
         const now = rows_('Counters').filter(function (x) { return x.series === c.series; })[0];
@@ -131,6 +133,7 @@ function restoreOneBackup() {
 // ---------------------------------------------------------------------------
 function dailyBackup() {
   try { job_('Old registrations', eraseOld_); } catch (err) { /* noted as a failed job; the backup is made all the same */ }
+  try { job_('Sheets and portals', sheetsBeforeBackup_); } catch (err) { /* the same */ }
   return job_('Backup', backupAll_);
 }
 function dailyDigest() {

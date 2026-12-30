@@ -78,6 +78,8 @@ function checkLines_() {
     const newest = backupsOf_('admin')[0];
     return [!old.length, old.length ? 'no copy from the last 30 hours of ' + old.map(function (d) { return DB_NAME[d]; }).join(', ') : newest.getName().replace('Backup_Admin_', 'the last four copies are of ')];
   });
+  line('Records as the portals wrote them', sheetsAgree_);
+  line('Typing in Google Sheets', sheetsState_);
   line('Waiting entries', function () {
     const on = [], late = [];
     D.SEATS.forEach(function (d) { const s = json_('SYNC_' + d, null); if (!s || !s.waiting) return; on.push(d + ' ' + s.waiting); if (Date.now() - s.at > 24 * HOUR) late.push(d + ' has ' + s.waiting + ', last contact ' + Utilities.formatDate(new Date(s.at), ZONE, 'yyyy-MM-dd HH:mm')); });
