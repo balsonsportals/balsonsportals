@@ -27,7 +27,7 @@ test('NEW-01, R-OF-02 First run: setup code, own PIN, and then the device check 
   await p.waitForFunction(() => document.querySelectorAll('#tests .ok, #tests .bad').length === 6, null, { timeout: 40000 });
   assert.deepEqual(await p.$$eval('#tests .bad', x => x.map(e => e.parentElement.textContent)), []);
   await p.click('#audit'); await p.waitForFunction(() => /complete/.test(document.querySelector('#cloud-msg').textContent));
-  await p.click('#backup'); await p.waitForFunction(() => /4 databases copied/.test(document.querySelector('#cloud-msg').textContent));
+  await p.click('#backup'); await p.waitForFunction(() => /5 databases copied/.test(document.querySelector('#cloud-msg').textContent));
   assert.deepEqual(d.errors, []); assert.deepEqual(d.outside, [], 'R-OF-02 nothing is loaded from outside');
   await d.ctx.close();
 });

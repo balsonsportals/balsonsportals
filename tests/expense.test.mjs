@@ -263,3 +263,9 @@ test('EXP-17 the log shows every change with old value, new value and reason, an
   const f = g.as('admin', 'expenseExport', { code: code() }).file; assert.deepEqual(Object.keys(f.tables).sort(), TABLES.slice().sort()); assert.equal(f.tables.Expenses[0].expenseId, x);
   for (const seat of ['hr', 'gate', 'store', 'purchase']) for (const a of ['expenseLog', 'expenseExport']) no(g.as(seat, a, { code: code() }), /not allowed/);
 });
+test('R-EX-01, R-NF-06 a year with 5,000 expenses and 1,000 bills of Purchase is looked through in a moment', () => {
+  const at = n => new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString().slice(0, 10), items = ['Lunch', 'Petrol/Diesel', 'Tea & Snacks', 'Drinking Water Jars', 'Stationery'], N = 5000, list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const year = { wallets: [{ recordId: 'c', walletId: 'WLT-001', kind: 'Cash box', name: 'Cash box', status: 'Active' }], moves: [{ recordId: 'm', moveId: 'M', date: at(0), kind: 'Opening balance', from: '', to: 'WLT-001', amount: 9000000, status: 'Noted' }], advances: [], back: [], counts: [], closed: [], limits: [], regular: [], docs: [], workers: [], vendors: [],
+    bills: list(1000, i => ({ recordId: 'b' + i, billId: 'B' + i, vendorId: 'V' + i % 9, billNo: 'X' + i, billDate: at(i % 364), total: 4000 + i, status: 'Passed' })), expenses: list(N, i => ({ recordId: 'e' + i, expenseId: 'EXP-' + String(i).padStart(5, '0'), date: at(1 + Math.floor(i * 362 / N)), walletId: 'WLT-001', total: 300 + i % 97, own: 0, status: 'Noted', item: items[i % 5], shop: 'Sample ' + i % 40, billNo: 'N' + i, lines: [{ item: items[i % 5], amount: 300 + i % 97, persons: 20, litres: 10 }] })) };
+  const start = performance.now(); E.alerts(year, at(364)); const ms = performance.now() - start; assert.ok(ms < 3000, Math.round(ms) + ' ms');
+});

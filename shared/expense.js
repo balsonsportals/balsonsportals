@@ -139,14 +139,19 @@
       linesOf(e).forEach(function (l) { const u = unitPrice(l); if (u) push(price, l.item + ' ' + u[1], [e.date, u[0], e]); });
     });
     const v = {}; all(book, 'vendors').forEach(function (x) { v[x.vendorId] = x; });
-    const look = { files: files, prints: prints, days: days, cash: cash, numbers: numbers, regular: regular, price: price, real: real, bills: all(book, 'bills').filter(function (b) { return b.status !== 'Cancelled'; }).map(function (b) { const x = v[b.vendorId] || {}; return { rec: b, shop: x.name, gstin: x.gstin, billNo: b.billNo, date: b.billDate, total: b.total }; }) };
+    const bills = all(book, 'bills').filter(function (b) { return b.status !== 'Cancelled'; }).map(function (b) { const x = v[b.vendorId] || {}; return { rec: b, shop: x.name, gstin: x.gstin, billNo: b.billNo, date: b.billDate, total: b.total }; }), billOf = {}, byId = {};
+    bills.forEach(function (b) { push(billOf, 'n' + tight(b.billNo), b); push(billOf, 'd' + b.date, b); }); real.forEach(function (e) { if (e.expenseId) byId[e.expenseId] = e; });
+    const look = { billOf: billOf, byId: byId, files: files, prints: prints, days: days, cash: cash, numbers: numbers, regular: regular, price: price, real: real };
     Object.defineProperty(book, '_look', { value: look, enumerable: false }); return look;
   }
   const filesOf = function (book, e) { const f = look(book).files; return (f[e.expenseId] || []).concat(e.recordId ? f['@' + e.recordId] || [] : []); };
   /** here, not needed, no bill (a reason is given), unreadable or missing. */
   function billState(book, e) { return e.badBill ? 'unreadable' : filesOf(book, e).length ? 'here' : e.before || e.reversalOf || e.total < limit(book, 'Bill needed from', e.date) ? 'not needed' : e.noBill ? 'no bill' : 'missing'; }
   /** The average price of an item in the four weeks before a day: { average, count }, or null with fewer than five entries. */
-  function usual(book, item, unit, day, but) { const from = addDays(day, -BACK_DAYS), l = (look(book).price[item + ' ' + unit] || []).filter(function (x) { return x[0] >= from && x[0] < day && x[2] !== but; }); return l.length < FEW ? null : { average: l.reduce(function (n, x) { return n + x[1]; }, 0) / l.length, count: l.length }; }
+  function usual(book, item, unit, day, but) { const from = addDays(day, -BACK_DAYS), l = [], all = look(book).price[item + ' ' + unit] || []; let low = 0, high = all.length;
+    while (low < high) { const mid = (low + high) >> 1; if (all[mid][0] < from) low = mid + 1; else high = mid; }      // the list stands in the order of the days
+    for (; low < all.length && all[low][0] < day; low++) if (all[low][2] !== but) l.push(all[low]);
+    return l.length < FEW ? null : { average: l.reduce(function (n, x) { return n + x[1]; }, 0) / l.length, count: l.length }; }
   /** What Admin should look at in one expense: [{ key, kind, title, text }]. The key names the other record, so that an answer is only about that one. */
   function questions(book, e) {
     if (!counted(e) || e.before || e.reversalOf || e.reversedBy) return [];
@@ -155,8 +160,10 @@
     const seen = {};
     (L.days[e.date + ' ' + P(e.total)] || []).filter(earlier).forEach(function (x) { if (!(sameShop(x, e) || (!tight(x.shop) && !tight(e.shop) && x.item === e.item && x.walletId === e.walletId))) return; seen[x.recordId] = 1; put('same:' + x.recordId, 'same', 'Looks like the same bill', name(x) + ' has the same shop, day and amount.'); });
     if (e.billNo) (L.numbers[tight(e.billNo)] || []).filter(earlier).forEach(function (x) { if (!seen[x.recordId] && P(x.total) === P(e.total)) { seen[x.recordId] = 1; put('same:' + x.recordId, 'same', 'Looks like the same bill', name(x) + ' has the same bill number and amount.'); } });
-    filesOf(book, e).forEach(function (d) { if (d.fingerprint) L.prints[d.fingerprint].forEach(function (o) { const x = o.reference !== d.reference && L.real.filter(function (y) { return y.expenseId === o.reference; })[0]; if (x && !seen[x.recordId] && earlier(x)) { seen[x.recordId] = 1; put('same:' + x.recordId, 'same', 'The same photo', 'The same photo stands at ' + name(x) + '.'); } }); });
-    L.bills.forEach(function (b) {
+    filesOf(book, e).forEach(function (d) { if (d.fingerprint) L.prints[d.fingerprint].forEach(function (o) { const x = o.reference !== d.reference && L.byId[o.reference]; if (x && !seen[x.recordId] && earlier(x)) { seen[x.recordId] = 1; put('same:' + x.recordId, 'same', 'The same photo', 'The same photo stands at ' + name(x) + '.'); } }); });
+    // Only a bill with the same number or of the same day can be the same one.
+    const near = []; [e.billNo ? 'n' + tight(e.billNo) : '', 'd' + e.date, 'd' + (e.billDate || e.date)].forEach(function (k) { (k && L.billOf[k] || []).forEach(function (b) { if (near.indexOf(b) === -1) near.push(b); }); });
+    near.forEach(function (b) {
       const no = !!e.billNo && tight(b.billNo) === tight(e.billNo), shop = sameShop(b, e), day = b.date === (e.billDate || e.date) || b.date === e.date, sum = P(b.total) === P(e.total);
       if (shop && no && C.financialYear(b.date) === C.financialYear(e.billDate || e.date) || shop && day && sum || no && day && sum) put('purchase:' + b.rec.recordId, 'purchase', 'This bill may stand in Purchase too', 'Purchase has bill ' + b.billNo + ' of ' + (b.shop || 'a vendor') + ', ' + rupees(P(b.total)) + ', as ' + b.rec.billId + '. One bill must count once only.');
     });

@@ -163,7 +163,7 @@ test('ADM-15, ADM-19 to ADM-21 vault: add, filter, edit in the row, archive with
   assert.equal(g.table('Vault_Documents').length, 2); await p.selectOption('#va-exp', 'expired'); assert.match(await box().innerText(), /Old permit/); assert.doesNotMatch(await box().innerText(), /New permit/); await p.selectOption('#va-exp', '');
   await a.says(async () => { await a.row('#va-list', 'New permit').locator('.bp-cell').first().click(); await p.fill('#c-title', 'Better permit'); await p.keyboard.press('Enter'); }, /was saved/); assert.equal(last(g, 'Vault_Documents').title, 'Better permit');
   await W.step(a.row('#va-list', 'Old permit'), 'text=Delete'); await p.fill('#w-why', 'Replaced'); await a.save(/was saved/); assert.doesNotMatch(await box().innerText(), /Old permit/); await p.selectOption('#va-exp', 'archive'); assert.match(await box().innerText(), /Old permit/);
-  await p.click('#va-test'); await p.waitForSelector('.ad-check'); assert.equal(await p.locator('.ad-check .bad').count(), 0); assert.equal(await p.locator('.ad-check .ok').count(), 6); await a.end();
+  await p.click('#va-test'); await p.waitForSelector('.ad-check'); assert.equal(await p.locator('.ad-check .bad').count(), 0); assert.equal(await p.locator('.ad-check .ok').count(), 7); await a.end();
 });
 
 test('NEW-02, ADM-14, R-AC-01, R-AC-07 seats: disable, unlock, new first PIN and own PIN', async () => {
@@ -200,7 +200,7 @@ test('ADM-03, ADM-09, ADM-12, ADM-13, NEW-36 system: idle time, backup, connecti
 test('R-AD-03, DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, print and Expiry Radar', async () => {
   const a = await admin({}, g => seed(g, 'gate', ['Vehicles', { vehicle: 'OD02ZT4455', timeIn: new Date().toISOString() }])), { p, g } = a;
   await p.fill('#find', 'BHLS-OR-D-001'); await p.waitForSelector('#hits button'); assert.match(await p.textContent('#hits button >> nth=0'), /BHLS-OR-D-001/); await p.fill('#find', 'zt4455'); await p.waitForFunction(() => /Vehicle/.test(document.querySelector('#hits').textContent)); await p.keyboard.press('Escape'); assert.ok(await p.isHidden('#hits'));
-  await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(4 + 1 + 2 + 0 + 5)); assert.equal(await count('tbd'), '1');
+  await a.go('dossier'); const count = k => p.textContent(`#do-chips [data-k="${k}"] b`); assert.equal(await count('all'), String(4 + 1 + 2 + 0 + 6)); assert.equal(await count('tbd'), '1');
   await p.click('#do-chips [data-k=tbd]'); const tbd = await p.innerText('#do-list'); assert.match(tbd, /SAMPLE-002[^]*TBD/); assert.doesNotMatch(tbd, /No stock/); await p.click('#do-chips [data-k=Employees]'); await W.step(a.row('#do-list', 'BHLS-OR-D-001'), 'button'); await p.waitForSelector('#do-print');
   const n = () => g.table('Audit_Log').filter(x => /PRIVATE/.test(x.action)).length, had = n(); await p.click('#do-reveal'); await p.waitForFunction(() => !document.querySelector('#do-reveal')); assert.equal(n(), had + 1); await p.click('#do-print'); assert.match(await a.paper(), /360° DOSSIER[^]*Reference DOS-BHLS-OR-D-001Printed|360° DOSSIER[^]*Reference DOS-BHLS-OR-D-001\s+Printed/i);
   const [f] = await Promise.all([p.waitForEvent('download'), p.click('#do-csv')]); assert.match(readFileSync(await f.path(), 'utf8'), /BHLS-OR-D-001/);
