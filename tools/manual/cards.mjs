@@ -1,4 +1,4 @@
-/* The four pocket quick-cards. One A4 sheet gives four cards of A6: English on page 1 and Hindi on page 2. All four are the same, so either way of two-sided printing fits. */
+/* The five pocket quick-cards. One A4 sheet gives four cards of A6: English on page 1 and Hindi on page 2. All of them are the same, so either way of two-sided printing fits. */
 import { esc, fonts, logo, pictures } from './page.mjs';
 
 /* [English title, English text, Hindi title, Hindi text] */
@@ -27,7 +27,14 @@ export const CARDS = {
     ['Order', 'Compare quotes, Make the order, Send to Admin.', 'ऑर्डर', 'Compare quotes, Make the order, फिर Send to Admin।'],
     ['After the approval', 'Send the paper to the vendor. Then press Mark as sent.', 'स्वीकृति के बाद', 'विक्रेता को कागज़ भेजें। फिर Mark as sent दबाएँ।'],
     ['Late goods', 'Deliveries, Late, Remind. Send the message.', 'देर से आने वाला सामान', 'Deliveries, Late, Remind। संदेश भेजें।'],
-    ['Bill', 'Enter a bill as on the paper. Red line: do not pay it in full.', 'बिल', 'Enter a bill में कागज़ जैसा भरें। लाल लाइन: पूरा भुगतान न करें।']] }
+    ['Bill', 'Enter a bill as on the paper. Red line: do not pay it in full.', 'बिल', 'Enter a bill में कागज़ जैसा भरें। लाल लाइन: पूरा भुगतान न करें।']] },
+  expense: { file: 'BALSONS_v2027_Quick_Card_Expense.pdf', title: ['Expense', 'खर्च'], sub: ['Every day, only for Admin', 'हर दिन, केवल Admin के लिए'], rows: [
+    ['Expense', 'New expense. Item, amount, payer, photo. Save.', 'खर्च', 'New expense। चीज़, रकम, किसने दिया, फ़ोटो। Save।'],
+    ['Give money', 'Give money. Person, amount, purpose, date. Let the person sign.', 'पैसा देना', 'Give money। व्यक्ति, रकम, काम, तारीख। हस्ताक्षर लें।'],
+    ['Settle', 'Enter each bill with this person under Paid from. The rest: Money returned.', 'हिसाब लेना', 'हर बिल लिखें, Paid from में वही व्यक्ति। बाकी: Money returned।'],
+    ['Count the cash', 'Count cash. Type notes and coins. Save.', 'नकद गिनना', 'Count cash। नोट और सिक्के लिखें। Save the count।'],
+    ['Close the day', 'Approval Centre. Answer the questions, then It is right: close.', 'दिन बंद करना', 'Approval Centre। सवालों के जवाब दें, फिर It is right: close।']],
+    last: ['PIN locked or forgotten?', 'Ask the owner of the Google account. Never tell your PIN to anyone.', 'PIN लॉक है या भूल गए?', 'Google खाते के मालिक से कहें। अपना PIN किसी को न बताएँ।'] }
 };
 const LOOK = `
 @page { size: A4; margin: 0; } *, *::before, *::after { box-sizing: border-box; } body { margin: 0; color: #0F2A31; font-family: Inter, "Noto Sans Devanagari", sans-serif; }
@@ -39,6 +46,6 @@ h2 { margin: 0; font-size: 13pt; line-height: 1.2; color: var(--c); } li p, .las
 .last { margin-top: 2.4mm; background: #F1F4F6; border-radius: 2.4mm; padding: 1.8mm 3mm; } .last h2 { font-size: 11.5pt; } .last p + h2 { margin-top: 1mm; } footer { margin-top: 1.4mm; font-size: 7.5pt; color: #4C6168; display: flex; justify-content: space-between; }
 [lang=hi] h2 { line-height: 1.35; } [lang=hi] li p, [lang=hi] .last p { line-height: 1.38; font-size: 10.6pt; }`;
 export function cardHtml(seat) {
-  const c = CARDS[seat], side = i => { const l = i ? 'hi' : 'en', card = '<section class="card" lang="' + l + '"><header><div><h1>' + esc(c.title[i]) + '</h1><p>' + esc(c.sub[i]) + '</p></div><img src="' + logo() + '" alt="BALSONS"></header><ol>' + c.rows.map((r, n) => '<li><b>' + (n + 1) + '</b><div><h2>' + esc(r[i * 2]) + '</h2><p>' + esc(r[i * 2 + 1]) + '</p></div></li>').join('') + '</ol><div class="last">' + LAST.map(r => '<h2>' + esc(r[i * 2]) + '</h2><p>' + esc(r[i * 2 + 1]) + '</p>').join('') + '</div><footer><span>BALSONS v2027, JTRWF Project</span><span>' + pictures().version + '</span></footer></section>'; return '<div class="sheet">' + card.repeat(4) + '<i class="cut v" style="top:0"></i><i class="cut v" style="bottom:0"></i><i class="cut v" style="top:145.5mm"></i><i class="cut h" style="left:0"></i><i class="cut h" style="right:0"></i><i class="cut h" style="left:102mm"></i></div>'; };
-  return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>BALSONS v2027 Quick-Card ' + esc(c.title[0]) + '</title><style>' + fonts() + ':root { --c: ' + { hr: '#6D2F63', gate: '#1A4C93', store: '#00697A', purchase: '#7A3F1D' }[seat] + '; }' + LOOK + '</style></head><body>' + side(0) + side(1) + '</body></html>\n';
+  const c = CARDS[seat], side = i => { const l = i ? 'hi' : 'en', card = '<section class="card" lang="' + l + '"><header><div><h1>' + esc(c.title[i]) + '</h1><p>' + esc(c.sub[i]) + '</p></div><img src="' + logo() + '" alt="BALSONS"></header><ol>' + c.rows.map((r, n) => '<li><b>' + (n + 1) + '</b><div><h2>' + esc(r[i * 2]) + '</h2><p>' + esc(r[i * 2 + 1]) + '</p></div></li>').join('') + '</ol><div class="last">' + (c.last ? [LAST[0], c.last] : LAST).map(r => '<h2>' + esc(r[i * 2]) + '</h2><p>' + esc(r[i * 2 + 1]) + '</p>').join('') + '</div><footer><span>BALSONS v2027, JTRWF Project</span><span>' + pictures().version + '</span></footer></section>'; return '<div class="sheet">' + card.repeat(4) + '<i class="cut v" style="top:0"></i><i class="cut v" style="bottom:0"></i><i class="cut v" style="top:145.5mm"></i><i class="cut h" style="left:0"></i><i class="cut h" style="right:0"></i><i class="cut h" style="left:102mm"></i></div>'; };
+  return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>BALSONS v2027 Quick-Card ' + esc(c.title[0]) + '</title><style>' + fonts() + ':root { --c: ' + { hr: '#6D2F63', gate: '#1A4C93', store: '#00697A', purchase: '#7A3F1D', expense: '#4B5A14' }[seat] + '; }' + LOOK + '</style></head><body>' + side(0) + side(1) + '</body></html>\n';
 }

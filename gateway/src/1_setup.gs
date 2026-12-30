@@ -6,7 +6,9 @@ const ZONE = 'Asia/Kolkata';
 const IS_TEST = ENVIRONMENT !== 'LIVE';
 const TAG = IS_TEST ? ' (TEST)' : '';
 const SETUP_CODE_HOURS = 24;
-const DB_NAME = { admin: 'Admin', hr: 'HR', gate: 'Gate', store: 'Store' };
+const DB_NAME = { admin: 'Admin', hr: 'HR', gate: 'Gate', store: 'Store', expense: 'Expense' };
+/* A script of 2027.26 or older has these four. The first request of a newer one makes the others. */
+const FIRST_DBS = ['admin', 'hr', 'gate', 'store'];
 
 /** Creates everything this environment needs. Safe to run again: it finds what exists and continues from the first unfinished step. */
 function setupFreshEnvironment() {
@@ -31,7 +33,7 @@ function setupFreshEnvironment() {
       const root = ensureFolder_('root', null, 'BALSONS v2027 Vault' + TAG, made), n = vaultFolders_(root, made);
       ensureFolder_('databases', root, 'Databases', made);
       checkPrivate_(root);
-      return D.SEATS.length + ' vaults with ' + n + ' folders, private to this account. ' + root.getUrl();
+      return D.DEPARTMENTS.length + ' vaults with ' + n + ' folders, private to this account. ' + root.getUrl();
     });
     D.DATABASES.forEach(function (db) {
       step('4. ' + DB_NAME[db] + ' database', function () {
@@ -41,6 +43,7 @@ function setupFreshEnvironment() {
     });
     step('4. Write and read check in Google Sheets', sheetSelfTest_);
     step('5. Starting settings', function () { return startingSettings_(made); });
+    step('5. Site fund of the Expense Portal', function () { return fundWallets_() + ' new, the cash box and the bank'; });
     if (IS_TEST) step('5. Invented sample records (TEST only)', function () { return sampleRecords_(made); });
     step('5. Check codes of the ID cards', function () { return cardCodes_() + ' added'; });
     step('5. Papers of the workers for the Gate', function () { return allPapers_('papers-' + D.VERSION, SYSTEM_) + ' noted'; });
@@ -87,14 +90,14 @@ function resetAdminPin() {
 
 /**
  * Puts a backup of one database back in use, and compares every table with the counts noted when the backup was made.
- * TEST: the newest one of the Gate database, unless the script property RESTORE_DB says admin, hr or store, and RESTORE_FILE names another backup.
+ * TEST: the newest one of the Gate database, unless the script property RESTORE_DB says admin, hr, store or expense, and RESTORE_FILE names another backup.
  * LIVE: only when the owner has named the database and the backup and typed the words of the day, see chosenBackup_.
  * The database that was in use is kept in the Databases folder under the name "Before restore".
  */
 function restoreOneBackup() {
   checkOwner_();
   const db = prop_('RESTORE_DB') || 'gate';
-  if (D.DATABASES.indexOf(db) === -1) throw new Error('RESTORE_DB must be admin, hr, gate or store.');
+  if (D.DATABASES.indexOf(db) === -1) throw new Error('RESTORE_DB must be admin, hr, gate, store or expense.');
   const text = withLock_(function () {
     const backup = chosenBackup_(db);
     const keep = db === 'admin' ? rows_('Counters') : [];
@@ -165,7 +168,7 @@ function jobResult_(name, result, detail) {
 function backupAll_() {
   const stamp = Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd_HHmm');
   const folder = folder_('admin.backups');
-  // The lock keeps entries out while the four copies are made, so that they belong together.
+  // The lock keeps entries out while the copies are made, so that they belong together.
   const names = withLock_(function () {
     return D.DATABASES.map(function (db) {
       const counts = {};
@@ -219,9 +222,10 @@ function digest_() {
   body = body.concat(part('AT OR BELOW THE REORDER LEVEL', low.map(function (t) { return '  ' + t.itemId + ' ' + t.name + ': ' + t.qty + ' ' + t.uom + ', reorder level ' + t.minPar; })));
   body = body.concat(part('COUNT NOT CONFIRMED (TBD)', tbd.map(function (t) { return '  ' + t.itemId + ' ' + t.name; })));
   body = body.concat(part('FAILED JOBS', failed.map(function (j) { return '  ' + j.job + ': ' + j.detail; })));
+  const money = expenseDigest_(); body = part('EXPENSE PORTAL', money).concat(body);
   if (!body.length) return { detail: 'Nothing to report, no e-mail sent', emailed: false, items: 0 };
   MailApp.sendEmail(OWNER_EMAIL, 'BALSONS' + TAG + ' daily digest ' + C.todayIndia(), body.join('\n') + '\nOpen the portal for details. This e-mail is sent by the BALSONS gateway.');
-  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs' + (asked.length ? ', ' + asked.length + ' orders to approve' : '') + (bought.bills.length ? ', ' + bought.bills.length + ' bills to decide' : ''), emailed: true, items: items.length };
+  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs' + (asked.length ? ', ' + asked.length + ' orders to approve' : '') + (bought.bills.length ? ', ' + bought.bills.length + ' bills to decide' : '') + (money.length ? ', ' + money.length + ' of Expense' : ''), emailed: true, items: items.length };
 }
 // ---------------------------------------------------------------------------
 // Set-up helpers
@@ -245,7 +249,7 @@ function ensureFolder_(key, parent, name, made) {
   setJson_('FOLDERS', ids);
   return f;
 }
-/** The vault of every seat with its folders. Returns the number of folders. */
+/** The vault of every department with its folders. Returns the number of folders. */
 function vaultFolders_(root, made) {
   let n = 0;
   Object.keys(D.VAULTS).forEach(function (dep) {
@@ -290,7 +294,7 @@ function ensureDatabase_(db, made) {
   book.getSheets().forEach(function (s) { if (names.indexOf(s.getName()) === -1 && s.getLastRow() === 0) book.deleteSheet(s); });
   return names.length;
 }
-function oldTables_() { return prop_('SCHEMA') !== D.VERSION && D.DATABASES.every(function (d) { return prop_('DB_' + d); }); }
+function oldTables_() { return prop_('SCHEMA') !== D.VERSION && FIRST_DBS.every(function (d) { return prop_('DB_' + d); }); }
 /** After an update of this script the vaults and databases get their new folders, tables and columns at the first request, before anything is read or written. */
 function upgrade_() {
   if (oldTables_()) withLock_(function () {
@@ -298,12 +302,14 @@ function upgrade_() {
     vaultFolders_(ensureFolder_('root', null, 'BALSONS v2027 Vault' + TAG, []), []);
     D.DATABASES.forEach(function (db) { ensureDatabase_(db, []); });
     SpreadsheetApp.flush();
-    startingSettings_([]);
+    startingSettings_([]); const fund = fundWallets_();
     const samples = IS_TEST ? sampleRecords_([]) : '', cards = cardCodes_();
     allPapers_('papers-' + D.VERSION, SYSTEM_);
     D.DATABASES.forEach(function (db) { setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1)); });      // a seat may now read other fields: every device loads its records once more
+    let typing = '';
+    if (prop_('SHEETS_ON') && fund) try { sheetTriggers_('expense'); addTab_('expense'); } catch (err) { console.error(err && err.stack || String(err)); typing = ', run sheetsOn once more for Expense'; }
     setProp_('SCHEMA', D.VERSION);
-    audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (samples ? ', ' + samples : ''));
+    audit_(SYSTEM_, 'DATABASES_UPDATED', D.VERSION, cards + ' card codes' + (fund ? ', Expense made' : '') + typing + (samples ? ', ' + samples : ''));
   });
 }
 /** Gives a check code to every worker who has none yet. */

@@ -139,7 +139,7 @@ test('R-AD-01 Admin and the departments work on the same records, in both direct
 });
 
 test('SHR-14, SHR-15, SHR-16, R-AD-06 Admin runs the audit check, the digest and the backup by hand', async () => {
-  const g = readyGoogle(), a = await on(g, 'admin'), { p } = a; await a.go('radar'); await p.click('#ra-mail'); await a.toast(/digest was sent|Nothing/); assert.equal(g.mails.length, 1); assert.match(g.mails[0].subject, /daily digest/); await a.go('system'); await p.click('#sy-backup'); await p.waitForFunction(() => /4 databases copied/.test(document.querySelector('#sy-msg').textContent)); await p.click('#sy-audit'); await p.waitForFunction(() => /complete|intact|nothing/i.test(document.querySelector('#sy-msg').textContent) && !/copied/.test(document.querySelector('#sy-msg').textContent));
+  const g = readyGoogle(), a = await on(g, 'admin'), { p } = a; await a.go('radar'); await p.click('#ra-mail'); await a.toast(/digest was sent|Nothing/); assert.equal(g.mails.length, 1); assert.match(g.mails[0].subject, /daily digest/); await a.go('system'); await p.click('#sy-backup'); await p.waitForFunction(() => /5 databases copied/.test(document.querySelector('#sy-msg').textContent)); await p.click('#sy-audit'); await p.waitForFunction(() => /complete|intact|nothing/i.test(document.querySelector('#sy-msg').textContent) && !/copied/.test(document.querySelector('#sy-msg').textContent));
   for (const x of ['DIGEST_RUN', 'BACKUP_RUN']) assert.equal(g.table('Audit_Log').filter(r => r.action === x && r.seat === 'admin').length, 1); await a.end();
 });
 

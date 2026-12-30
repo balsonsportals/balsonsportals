@@ -129,8 +129,8 @@ test('R-VI-04 Deleted rows, moved columns and values changed while nobody watche
 });
 
 test('R-VI-04 Typing can be switched on again, off, and stays on after a backup was put back', () => {
-  const g = readyGoogle({ sheets: true }), n = () => g.triggers.filter(t => t.on).length; assert.equal(n(), 8); g.run('sheetsOn()'); assert.equal(n(), 8);
-  assert.equal(JSON.parse(g.run('JSON.stringify(sheetsState_())'))[0], true); const old = g.props.DB_gate; g.run('restoreOneBackup()'); assert.notEqual(g.props.DB_gate, old); assert.equal(n(), 8); assert.equal(JSON.parse(g.run('JSON.stringify(sheetsState_())'))[0], true); clean(g);
+  const g = readyGoogle({ sheets: true }), n = () => g.triggers.filter(t => t.on).length; assert.equal(n(), 10); g.run('sheetsOn()'); assert.equal(n(), 10);
+  assert.equal(JSON.parse(g.run('JSON.stringify(sheetsState_())'))[0], true); const old = g.props.DB_gate; g.run('restoreOneBackup()'); assert.notEqual(g.props.DB_gate, old); assert.equal(n(), 10); assert.equal(JSON.parse(g.run('JSON.stringify(sheetsState_())'))[0], true); clean(g);
   g.triggers.splice(g.triggers.findIndex(t => t.on), 1); assert.equal(JSON.parse(g.run('JSON.stringify(sheetsState_())'))[0], false);
   g.run('sheetsOff()'); assert.equal(n(), 0); assert.equal(g.triggers.length, 2); assert.equal(g.sheet('store', 'ADD A RECORD'), undefined);
   const id = tool(g, { bin: 'A1' }); assert.equal(type(g, 'Tools', at(g, 'Tools', 'itemId', id), 'bin', 'Q'), null);

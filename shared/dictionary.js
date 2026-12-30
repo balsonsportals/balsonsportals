@@ -16,9 +16,10 @@
 (function (root) {
   'use strict';
 
-  /* Five seats work with four databases. Purchase has a seat and a vault of its own, and its records stand in the Store database. */
-  const DATABASES = ['admin', 'hr', 'gate', 'store'], SEATS = DATABASES.concat('purchase');
-  const LABEL = { admin: 'Admin', hr: 'HR', gate: 'Main Gate', store: 'Store', purchase: 'Purchase' };
+  /* Five seats and five databases, but not the same ones. Purchase has a seat and a vault of its own, and its records stand in the Store database.
+   * Expense has a database and a vault of its own, and no seat: only Admin opens it (Document 09). */
+  const DATABASES = ['admin', 'hr', 'gate', 'store', 'expense'], SEATS = ['admin', 'hr', 'gate', 'store', 'purchase'], DEPARTMENTS = SEATS.concat('expense');
+  const LABEL = { admin: 'Admin', hr: 'HR', gate: 'Main Gate', store: 'Store', purchase: 'Purchase', expense: 'Expense' };
 
   // Every record also has these. recordId is the code made by the device when the entry was first saved.
   const STANDARD = [
@@ -42,6 +43,17 @@
     BUY_UNITS = UNITS.concat(['BAG', 'CUM', 'CFT', 'SQM', 'RFT', 'TRIP', 'HOUR', 'DAY', 'MONTH', 'JOB']), BUY_FOR = ['Site work', 'Admin', 'HR', 'Main Gate', 'Store', 'Camp', 'Other'];
   const ORDER_KINDS = ['Goods', 'Hire', 'Repair or testing', 'Service'], TAX_KINDS = ['CGST and SGST', 'IGST', 'No GST'], BILL_PAPERS = ['Tax invoice', 'Bill without GST', 'Quotation', 'Proforma invoice', 'Delivery challan', 'Estimate'];
   const ID_PROOFS = ['Driving licence', 'Voter ID', 'Aadhaar card', 'PAN card', 'Passport', 'Company ID', 'Other'];
+  /* The locked list of the Expense Portal: 5 categories and 23 items. It changes only with the owner's written word and a new version. */
+  const EXPENSE_LIST = {
+      'Food & Welfare': ['Breakfast', 'Lunch', 'Dinner/Mess', 'Tea & Snacks', 'Drinking Water', 'Drinking Water Jars', 'Employee Welfare'],
+      'Accommodation': ['Room Rent', 'Electricity Charges', 'Accommodation Maintenance'],
+      'Transportation': ['Local Travel', 'Auto/Taxi', 'Bus/Train Tickets', 'Employee Transportation', 'Petrol/Diesel', 'Toll Charges', 'Vehicle Maintenance'],
+      'Site Administration': ['Stationery', 'Mobile Recharge', 'Internet Charges', 'Police Verification', 'Documentation Charges'],
+      'Miscellaneous': ['Local Market Purchases'] },
+    EXPENSE_ITEMS = Object.keys(EXPENSE_LIST).reduce(function (l, c) { return l.concat(EXPENSE_LIST[c]); }, []),
+    WALLET_KINDS = ['Cash box', 'Bank / UPI', 'Person'],
+    MONEY_KINDS = ['Money received', 'Money given', 'Transfer', 'Money returned', 'Money sent back', 'Moved to HR', 'Opening balance'],
+    LIMIT_KINDS = ['Bill needed from', 'Local market bill up to', 'Days to settle an advance', 'Low balance of the site fund', 'Low balance of a wallet', 'Price rise in percent', 'Cash to one person on one day', 'Budget for a month'];
   /* What stands on a Gate entry. */
   const GATE_CATEGORIES = ['Tools', 'Equipment', 'Returnable', 'Consumables'], GATE_CONDITIONS = ['OK', 'Damaged', 'Short Qty'], VEHICLE_TYPES = ['Truck', 'Trailer', 'Pickup / Tempo', 'Crane / Hydra', 'Car / SUV', 'Two-Wheeler'];
 
@@ -72,11 +84,11 @@
       f('rateId', 's', 'Rate No'), f('name', 's', 'Rate Name', REQ), f('value', 'n', 'Value', REQ), f('startDate', 'd', 'Start Date', REQ), f('source', 'l', 'Source'), f('confirmedBy', 's', 'Confirmed By'),
       status(['Draft', 'Confirmed', 'Cancelled'])] },
     Vault_Documents: { db: 'admin', key: 'documentId', series: 'DOC', rowSeat: 'department', fields: [
-      f('documentId', 's', 'Document No'), f('department', 's', 'Department', { one: SEATS, req: true }), f('folder', 's', 'Folder'), f('title', 's', 'Title', REQ), f('category', 's', 'Category'),
+      f('documentId', 's', 'Document No'), f('department', 's', 'Department', { one: DEPARTMENTS, req: true }), f('folder', 's', 'Folder'), f('title', 's', 'Title', REQ), f('category', 's', 'Category'),
       f('reference', 's', 'Reference'), f('fileId', 's', 'Drive File', { secret: true }), f('fileName', 's', 'File Name'), f('fileType', 's', 'File Type'), f('fileSize', 'n', 'File Size'), f('expiry', 'd', 'Expiry'), f('note', 'l', 'Note'),
-      status(['Active', 'Cancelled'])] },
+      status(['Active', 'Cancelled']), late('fingerprint', 's', 'Fingerprint Of The File')] },
     Sign_Offs: { db: 'admin', key: 'signOffNo', series: 'SIGN', rowSeat: 'department', fields: [
-      f('signOffNo', 's', 'Sign-off No'), f('department', 's', 'Department', { one: SEATS, req: true }), f('documentType', 's', 'Document Type'), f('reference', 's', 'Reference', REQ), f('signer', 's', 'Signer', REQ), f('signerRole', 's', 'Signer Role'),
+      f('signOffNo', 's', 'Sign-off No'), f('department', 's', 'Department', { one: DEPARTMENTS, req: true }), f('documentType', 's', 'Document Type'), f('reference', 's', 'Reference', REQ), f('signer', 's', 'Signer', REQ), f('signerRole', 's', 'Signer Role'),
       f('summary', 'l', 'What Was Signed'), f('signedAt', 't', 'Signed At'), f('fileId', 's', 'Drive File', { secret: true }), status(['Signed', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- HR database
@@ -219,7 +231,44 @@
     Kits: { db: 'store', key: 'kitId', series: 'KIT', fields: [f('kitId', 's', 'Kit No'), f('name', 's', 'Kit Name', REQ), f('kitItems', 'j', 'Kit Items'), status(['Active', 'Cancelled'])] },
     HSE_Gaps: { db: 'store', key: 'gapId', series: 'GAP', fields: [
       f('gapId', 's', 'Safety Item No'), f('gapItem', 's', 'Item', REQ), f('qty', 'n', 'Quantity'), f('promoted', 's', 'Added As'), status(['Open', 'Added', 'Cancelled']),
-      late('area', 's', 'Area'), late('spec', 's', 'Specification'), late('uom', 's', 'Unit', { one: UNITS }), late('trigger', 's', 'Why Needed'), late('priority', 's', 'Priority')] }
+      late('area', 's', 'Area'), late('spec', 's', 'Specification'), late('uom', 's', 'Unit', { one: UNITS }), late('trigger', 's', 'Why Needed'), late('priority', 's', 'Priority')] },
+    // ---------------------------------------------------------------- Expense. No seat owns these tables, so no seat but Admin can read or write them.
+    /* The site fund and the people who hold money. The first two records, the cash box and the bank, are made by the script. The balance is worked out and stands in no field. */
+    Wallets: { db: 'expense', key: 'walletId', series: 'WLT', fields: [
+      f('walletId', 's', 'Wallet No'), f('name', 's', 'Name', REQ), f('kind', 's', 'Kind', { one: WALLET_KINDS, start: 'Person', req: true }), f('empId', 's', 'Employee ID', { link: 'Employees' }), f('role', 's', 'Role'), f('phone', 's', 'Mobile', { check: 'mobile' }), f('lowLimit', 'm', 'Low Balance'), f('note', 'l', 'Note'), status(['Active', 'Closed', 'Cancelled'])] },
+    /* Every movement that is not an expense. from and to are wallets. An empty from is the company or the old register, an empty to is the company or HR. The words of the kind say which. */
+    Money_Moves: { db: 'expense', key: 'moveId', series: 'MNY', fields: [
+      f('moveId', 's', 'Entry No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('kind', 's', 'Kind', { one: MONEY_KINDS, req: true }), f('from', 's', 'From', { link: 'Wallets' }), f('to', 's', 'To', { link: 'Wallets' }), f('amount', 'm', 'Amount', and(REQ, { signed: true })), status(['Noted', 'Cancelled']), f('reversalOf', 's', 'Reversal Of', { link: 'Money_Moves' }), f('reversedBy', 's', 'Reversed By', { link: 'Money_Moves' }),
+      f('purpose', 'l', 'Purpose'), f('dueDate', 'd', 'To Settle By'), f('reference', 's', 'Reference'), f('lateReason', 'l', 'Why Entered Late'), f('note', 'l', 'Note')] },
+    /* One for each amount that comes into the hands of a person. What is settled and what is open is worked out. */
+    Advances: { db: 'expense', key: 'advanceId', series: 'SAD', fields: [
+      f('advanceId', 's', 'Advance No'), f('moveId', 's', 'Entry No', and(REQ, { link: 'Money_Moves' })), f('walletId', 's', 'Wallet', and(REQ, { link: 'Wallets' })), f('date', 'd', 'Given On', REQ), f('amount', 'm', 'Amount', REQ), f('purpose', 'l', 'Purpose'), f('dueDate', 'd', 'To Settle By'), f('note', 'l', 'Note'), status(['Noted', 'Cancelled'])] },
+    /* total: what was spent. own: the part that the person of the wallet paid from the own pocket. The rest came out of the wallet.
+     * lines: [{ item, qty, unit, rate, amount, persons, vehicle, litres, room, month, meterFrom, meterTo, from, to, empId, note }]. answers: { question: { how, why, by, at, of } }. before: an old total from the time before the portal. */
+    Expenses: { db: 'expense', key: 'expenseId', series: 'EXP', fields: [
+      f('expenseId', 's', 'Expense No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('walletId', 's', 'Paid From', { link: 'Wallets' }), f('total', 'm', 'Total', and(REQ, { signed: true })), f('own', 'm', 'From Own Money', { signed: true, start: 0 }), status(['Noted', 'Not accepted', 'Cancelled']), f('before', 'b', 'Before The Portal'), f('reversalOf', 's', 'Reversal Of', { link: 'Expenses' }), f('reversedBy', 's', 'Reversed By', { link: 'Expenses' }),
+      f('item', 's', 'Item', { one: EXPENSE_ITEMS.concat('Several items'), req: true }), f('shop', 's', 'Shop Or Person'), f('gstin', 's', 'GSTIN Of The Shop', { check: 'gstin' }), f('billNo', 's', 'Bill No'), f('billDate', 'd', 'Bill Date', { check: 'notFuture' }), f('method', 's', 'Paid By', { one: ['Cash', 'UPI', 'Bank transfer', 'Card'], start: 'Cash' }), f('lines', 'j', 'Items'),
+      f('noBill', 'l', 'Why There Is No Bill'), f('badBill', 'b', 'Bill Cannot Be Read'), f('regularId', 's', 'Regular Payment', { link: 'Regular_Payments' }), f('regularMonth', 's', 'For The Month', { check: 'month' }), f('lateReason', 'l', 'Why Entered Late'), f('note', 'l', 'Note'), f('answers', 'j', 'Answers To Questions')] },
+    /* The lines of the expenses, one row each, for reading and filtering in Google Sheets. The script writes them. */
+    Expense_Lines: { db: 'expense', internal: true, key: 'lineId', series: 'EXL', fields: [
+      f('lineId', 's', 'Expense Line No'), f('expenseId', 's', 'Expense No', { link: 'Expenses' }), f('line', 'n', 'Line'), f('date', 'd', 'Date'), f('category', 's', 'Category'), f('item', 's', 'Item'), f('qty', 'n', 'Quantity', { signed: true }), f('unit', 's', 'Unit'), f('rate', 'm', 'Rate'), f('amount', 'm', 'Amount', { signed: true }), f('persons', 'n', 'Persons', { signed: true }), f('vehicle', 's', 'Vehicle'), f('room', 's', 'Room'), f('month', 's', 'For The Month'),
+      f('details', 'l', 'Details'), status(['Noted', 'Not accepted', 'Cancelled'])] },
+    /* Own money that is paid back. expenses: the expense numbers in it. The amount is worked out. */
+    Reimbursements: { db: 'expense', key: 'reimbursementId', series: 'RMB', fields: [
+      f('reimbursementId', 's', 'Reimbursement No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('from', 's', 'Paid From', and(REQ, { link: 'Wallets' })), f('walletId', 's', 'Person', and(REQ, { link: 'Wallets' })), f('amount', 'm', 'Amount', { signed: true }), status(['Noted', 'Cancelled']), f('reversalOf', 's', 'Reversal Of', { link: 'Reimbursements' }), f('reversedBy', 's', 'Reversed By', { link: 'Reimbursements' }),
+      f('expenses', 'j', 'Expenses', REQ), f('reference', 's', 'Reference'), f('note', 'l', 'Note')] },
+    Regular_Payments: { db: 'expense', key: 'regularId', series: 'RPY', fields: [
+      f('regularId', 's', 'Regular Payment No'), f('item', 's', 'Item', { one: EXPENSE_ITEMS, req: true }), f('place', 's', 'Room, Number Or Place', REQ), f('shop', 's', 'Shop Or Person'), f('amount', 'm', 'Usual Amount'), f('dueDay', 'n', 'Due Day Of The Month', REQ), f('every', 's', 'Every', { one: ['Month', '2 months', '3 months', '6 months', 'Year'], start: 'Month' }), f('startMonth', 's', 'First Month', and(REQ, { check: 'month' })), f('endMonth', 's', 'Last Month', { check: 'month' }),
+      f('walletId', 's', 'Usually Paid From', { link: 'Wallets' }), f('note', 'l', 'Note'), status(['Active', 'Ended', 'Cancelled'])] },
+    /* What counts from a day on. forWhat: all, a category or an item, only for a budget. */
+    Expense_Limits: { db: 'expense', key: 'limitId', series: 'LIM', fields: [
+      f('limitId', 's', 'Limit No'), f('kind', 's', 'Kind', { one: LIMIT_KINDS, req: true }), f('forWhat', 's', 'For', { one: ['All expenses'].concat(Object.keys(EXPENSE_LIST), EXPENSE_ITEMS) }), f('value', 'm', 'Value', REQ), f('startDate', 'd', 'Start Date', REQ), f('note', 'l', 'Note'), status(['Active', 'Cancelled'])] },
+    /* notes: { 500: how many, … }. The script works out the sum, what the books say, and the difference. */
+    Cash_Counts: { db: 'expense', key: 'countId', series: 'CCN', fields: [
+      f('countId', 's', 'Count No'), f('date', 'd', 'Date', and(REQ, { check: 'notFuture' })), f('walletId', 's', 'Wallet', and(REQ, { link: 'Wallets' })), f('notes', 'j', 'Notes And Coins', REQ), f('counted', 'm', 'Counted'), f('book', 'm', 'In The Books'), f('difference', 'm', 'Difference', { signed: true }), f('reason', 'l', 'Reason For The Difference'), status(['Noted', 'Cancelled'])] },
+    /* balances: what every wallet held in the evening. After that no entry of this day or of an earlier day can change. */
+    Closed_Days: { db: 'expense', key: 'day', natural: ['day'], fields: [
+      f('day', 'd', 'Day'), f('entries', 'n', 'Entries'), f('total', 'm', 'Spent', { signed: true }), f('balances', 'j', 'Balances In The Evening'), f('note', 'l', 'Note'), f('closedAt', 't', 'Closed At')] }
   };
 
   function movement(partyField, partyHeading) {
@@ -249,6 +298,7 @@
     ITEM: { text: '{CAT}-', digits: 3, by: 'category', letters: { 'Hardware & Fasteners': 'HF', 'Lifting & Rigging Equipment': 'LR', 'Power Tools & Equipment': 'PT', 'Measuring & Testing Instruments': 'MT', 'Cables & Connectivity': 'CC', 'Consumables & Chemicals': 'CH', 'Safety & PPE': 'SP' } },
     LN: { text: 'LN-', digits: 5 }, RTN: { text: 'RTN-', digits: 5 }, RFQ: { text: 'BHLS-RFQ-{FY}-', digits: 4 }, PRQ: { text: 'BHLS-PRQ-{FY}-', digits: 4 }, ACC: { text: 'ACC-', digits: 5 }, CNT: { text: 'CNT-', digits: 4 }, QTN: { text: 'QTN-', digits: 4 }, RNT: { text: 'RNT-', digits: 4 }, KIT: { text: 'KIT-', digits: 3 }, GAP: { text: 'GAP-', digits: 3 },
     VEN: { text: 'VEN-', digits: 3 }, BUY: { text: 'BUY-', digits: 4 }, SRQ: { text: 'BHLS-SRQ-{FY}-', digits: 4 }, PO: { text: 'BHLS-PO-{FY}-', digits: 4 }, POL: { text: 'POL-', digits: 5 }, VB: { text: 'BHLS-VB-{FY}-', digits: 4 }, VP: { text: 'BHLS-VP-{FY}-', digits: 4 }, LRN: { text: 'LRN-', digits: 4 },
+    WLT: { text: 'WLT-', digits: 3 }, MNY: { text: 'BHLS-MNY-{FY}-', digits: 4 }, SAD: { text: 'BHLS-SAD-{FY}-', digits: 4 }, EXP: { text: 'BHLS-EXP-{FY}-', digits: 4 }, EXL: { text: 'EXL-', digits: 5 }, RMB: { text: 'BHLS-RMB-{FY}-', digits: 4 }, RPY: { text: 'RPY-', digits: 3 }, LIM: { text: 'LIM-', digits: 3 }, CCN: { text: 'CCN-', digits: 4 },
     RATE: { text: 'RATE-', digits: 3 }, DOC: { text: 'DOC-', digits: 5 }
   };
 
@@ -274,6 +324,7 @@
     gate: { name: 'Main Gate', folders: { challans: '01_Returnable_Challans_v4', inward: '02_Material_Inward_Logs', outward: '03_Material_Outward_Logs', eway: '04_EWay_Bills_and_Photos', daily: '05_Daily_Gate_Reports' } },
     store: { name: 'Store', folders: { tpi: '01_TPI_Certificates', calibration: '02_Calibration_Reports', slips: '03_Issue_and_Return_Slips', labels: '04_Tool_QR_Label_Sheets', audits: '05_Store_Stock_Audits' } },
     purchase: { name: 'Purchase', folders: { quotations: '01_Vendor_Quotations', orders: '02_Purchase_Orders', bills: '03_Vendor_Bills', vendors: '04_Vendor_Files' } },
+    expense: { name: 'Expense', folders: { bills: '01_Bills', vouchers: '02_Vouchers', reports: '03_Monthly_Reports', papers: '04_Supporting_Papers' } },
     admin: { name: 'Admin', folders: { audit: '01_Security_Audit_Logs', backups: '02_Database_Backups', policy: '03_Policy_and_Compliance', executive: '04_Executive_Summaries' } }
   };
 
@@ -305,7 +356,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.26', DATABASES: DATABASES, SEATS: SEATS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS, BILL_PAPERS: BILL_PAPERS,
+  const D = { VERSION: '2027.27', DATABASES: DATABASES, SEATS: SEATS, DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, EXPENSE_LIST: EXPENSE_LIST, EXPENSE_ITEMS: EXPENSE_ITEMS, WALLET_KINDS: WALLET_KINDS, MONEY_KINDS: MONEY_KINDS, LIMIT_KINDS: LIMIT_KINDS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS, BILL_PAPERS: BILL_PAPERS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

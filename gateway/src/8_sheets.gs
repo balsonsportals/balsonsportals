@@ -12,7 +12,7 @@ const ADD_TAB = 'ADD A RECORD', SHEET_ROWS = 500, SHEET_SAVES = 25,      // rows
 const NOT_IN_SHEETS = ['Pay_Runs', 'Pay_Lines', 'Daily_Advances', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Vault_Documents', 'Registrations'];
 function sheetSeat_() { return { seat: 'admin', username: '', operator: 'Owner in Google Sheets', deviceId: 'google-sheets', mode: D.MODES.admin[0] }; }
 
-/** Run by hand: switches the typing in Google Sheets on for all four databases. Safe to run again, for example after a backup was put back. */
+/** Run by hand: switches the typing in Google Sheets on for all databases. Safe to run again, for example after a backup was put back. */
 function sheetsOn() {
   checkOwner_();
   const text = withLock_(function () {
@@ -99,7 +99,7 @@ function alarm_(title, text) {
 
 /** Why a cell of this table cannot be typed over, or ''. */
 function lockedCell_(table, c) {
-  const t = D.TABLES[table];
+  const t = D.TABLES[table]; if (['reversalOf', 'reversedBy'].indexOf(c.name) !== -1) return 'A reversal is made in the Expense Portal.';
   if (t.internal || OPEN_TABLES.indexOf(table) === -1) return 'This sheet is written by the portal only.';
   if (NOT_IN_SHEETS.indexOf(table) !== -1) return 'These records are changed only in the portal.';
   if (!t.fields.some(function (f) { return f.name === c.name; })) return c.heading + ' is filled by the portal.';
@@ -329,7 +329,7 @@ function shape_(db) {
 // ---------------------------------------------------------------------------
 /** The tables that take a new record from this tab: those that Admin may write and that need no list. */
 function addTables_(db) { return tablesOf_(db).filter(function (t) { return OPEN_TABLES.indexOf(t) !== -1 && NOT_IN_SHEETS.indexOf(t) === -1 && !D.TABLES[t].fields.some(function (c) { return c.type === 'j' && c.req; }) && t !== 'Settings'; }); }
-function addFields_(table) { const t = D.TABLES[table]; return t.fields.filter(function (c) { return c.type !== 'j' && c.type !== 't' && !c.secret && !(c.name === t.key && t.series && t.series !== 'ITEM') && c.name !== 'status'; }); }
+function addFields_(table) { const t = D.TABLES[table]; return t.fields.filter(function (c) { return c.type !== 'j' && c.type !== 't' && !c.secret && !(c.name === t.key && t.series && t.series !== 'ITEM') && ['status', 'reversalOf', 'reversedBy'].indexOf(c.name) === -1; }); }
 function addHint_(c) {
   const what = c.one ? 'Choose from the list' : c.type === 'd' ? 'Date, for example 2027-01-31' : c.type === 'b' ? 'YES or NO' : c.type === 'q' ? 'Number, or TBD' : c.type === 'n' || c.type === 'm' ? 'Number' : c.link ? 'The number of a record in ' + [c.link, c.or].filter(Boolean).join(' or ') : '';
   return [c.req ? 'Needed' : '', what].filter(String).join('. ');

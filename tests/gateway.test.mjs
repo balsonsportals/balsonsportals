@@ -8,12 +8,12 @@ const entry = (table, operation, data, more = {}) => ({ code: code(), table, ope
 const saveOne = (g, seat, e) => { const r = g.as(seat, 'save', { entries: [e] }); assert.ok(r.ok, r.error); return r.results[0]; };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-test('R-CL-01 setup creates 4 databases, 5 vaults and the daily jobs, and every line passes', () => {
+test('R-CL-01 setup creates 5 databases, 6 vaults and the daily jobs, and every line passes', () => {
   const g = createGoogle(), report = g.run('setupFreshEnvironment()');
   assert.match(report, /EVERY LINE PASSED/);
   assert.doesNotMatch(report, /FAIL/);
-  assert.equal(Object.values(g.files).filter(f => f.sheets).length, 4);
-  assert.equal(Object.values(g.folders).filter(f => /^0\d_/.test(f.name)).length, 23);
+  assert.equal(Object.values(g.files).filter(f => f.sheets).length, 5);
+  assert.equal(Object.values(g.folders).filter(f => /^0\d_/.test(f.name)).length, 27);
   assert.deepEqual(g.triggers.map(t => [t.fn, t.hour, t.zone]), [['dailyBackup', 1, 'Asia/Kolkata'], ['dailyDigest', 7, 'Asia/Kolkata']]);
   for (const f of Object.values(g.files)) assert.equal(f.parent.name, 'Databases');
   assert.ok(!Object.values(g.files).some(f => f.sheets.some(s => ['Sheet1', 'Setup_Check'].includes(s.name))));
@@ -44,7 +44,7 @@ test('R-CL-02 a run that is stopped anywhere continues without a second copy', (
     g.failAfterWrites = Infinity;
     assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/, 'stopped after ' + stop);
     const books = Object.values(g.files).filter(f => f.sheets && !f.trashed);
-    assert.equal(books.length, 4, 'stopped after ' + stop);
+    assert.equal(books.length, 5, 'stopped after ' + stop);
     assert.equal(new Set(g.table('Employees').map(r => r.recordId)).size, g.table('Employees').length);
     assert.equal(g.table('Employees').length, 4); assert.ok(g.table('Employees').every(e => e.cardCode));
   }
@@ -448,7 +448,7 @@ test('Changes arrive in pages, once each, and start again after a restore', () =
   assert.deepEqual(after.reset, ['gate']); assert.ok(after.rows.length > 0);
 });
 
-test('SHR-16, R-CL-05 backup of all four databases with counts, restore of each one, and no number used again', () => {
+test('SHR-16, R-CL-05 backup of all five databases with counts, restore of each one, and no number used again', () => {
   const g = readyGoogle();
   saveOne(g, 'gate', entry('Visitors', 'create', visitor()));
   g.run('dailyBackup()');
