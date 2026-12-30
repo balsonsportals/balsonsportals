@@ -4,7 +4,7 @@
   'use strict';
   const B = root.BALSONS, S = B.storage, X = B.session, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS;
   const BATCH = 25, EVERY = 30000;                                    // a change of another department is here within a minute
-  let tables = {}, waiting = [], unreadable = 0, busy = null, next = null, again = false, lastSync = 0, lastError = '', index = {};
+  let tables = {}, waiting = [], unreadable = 0, busy = null, next = null, again = false, receiving = 0, lastSync = 0, lastError = '', index = {};
   const changed = () => { index = {}; X.emit('records'); };
   const seat = () => X.me().seat;
 
@@ -271,7 +271,8 @@
     const mine = next = (async () => {
       try { await send(); } finally { next = null; }
       if (lastError) return false;
-      try { await receive(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { changed(); }
+      receiving++;
+      try { await receive(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { receiving--; changed(); }
     })();
     return mine;
   }
@@ -292,8 +293,9 @@
   }
   function watch() {
     root.addEventListener('online', () => { if (X.me()) sync(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && X.me()) sync(); });
-    setInterval(() => { if (X.me() && X.connected() && navigator.onLine !== false && (!document.hidden || waiting.length)) sync(); }, EVERY);
+    // A first load can take longer than one turn of the clock. While it runs, the clock does not start a second one beside it.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && X.me() && !receiving) sync(); });
+    setInterval(() => { if (!receiving && X.me() && X.connected() && navigator.onLine !== false && (!document.hidden || waiting.length)) sync(); }, EVERY);
   }
   function status() {
     const w = waiting.filter(q => q.state === 'waiting'), oldest = waiting.length ? Date.parse(waiting[0].at) : 0;

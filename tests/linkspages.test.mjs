@@ -109,6 +109,13 @@ test('SHR-05 the scanner tells each portal what the other departments know', asy
   const { d, p } = await on(g, 'admin'); assert.match(await ask(p, FITTER), /4 tool/); assert.match(await ask(p, FITTER), /at the gate|inside/i); assert.match(await ask(p, 'HF-001'), /Test wrench[^]*Stock: 6 EA/); assert.match(await ask(p, ref), /Partially Returned[^]*Still to come: 3 NOS Test jack/); await end(d);
   const h = await on(g, 'hr'); assert.match(await ask(h.p, FITTER), /4 tool/); await end(h.d);
 });
+// Found by the full-year test on a slow machine of GitHub: the clock of 30 seconds started a second loading beside a first one that still ran, and every record was asked for twice.
+test('R-NF-03 while records are still being loaded, the clock does not start a second loading beside it', async () => {
+  const g = readyGoogle(), { d, p } = await on(g, 'gate'); let asked = 0; const real = g.post; g.post = b => { if (JSON.parse(b).action === 'changes') asked++; return real(b); }; d.slow = { changes: 1200 };
+  const back = () => p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  const first = p.evaluate(() => window.BALSONS.records.sync()); await p.waitForTimeout(400); await back(); await p.waitForTimeout(200); await back(); await first; await p.waitForTimeout(1500); assert.equal(asked, 1);
+  await back(); await p.waitForTimeout(1500); assert.equal(asked, 2, 'afterwards it looks for changes as before'); g.post = real; await end(d);
+});
 // Found in the Phase 7 trial in real Google: an entry took 5 to 17 seconds, because the operator also waited for log events, files and the other seat of the same browser.
 test('R-OF-02 a slow Google does not hold the operator up: quick answer at the Gate, nothing sent twice, and a late refusal is shown', async () => {
   const g = readyGoogle(), { d, p } = await on(g, 'gate'), visitor = async name => { await go(p, 'home'); await go(p, 'visitors'); await p.fill('#v-form [name=name]', name); await p.fill('#v-form [name=host]', 'Test Host'); await p.evaluate(() => { document.querySelector('#bp-toast') && document.querySelector('#bp-toast').remove(); }); const t = Date.now(); await p.click('#v-form [type=submit]'); const h = await p.waitForFunction(() => /safe|saved|accepted/.test((document.querySelector('#bp-toast') || {}).innerText || '') && document.querySelector('#bp-toast').innerText); return [await h.jsonValue(), Date.now() - t]; };
