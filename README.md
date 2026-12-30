@@ -65,6 +65,22 @@ Google reads the photo of a bill in the account of the script. This is set up on
 3. Run `tryReading` at once and allow "Connect to an external service". Until that is done the daily jobs do not run. The script uses it for one address only, the text of its own reading in Google Drive: `Drive.Files.export` of the service gives no more than the first 1,000 letters.
 4. It says "The reading of bills works." Then make the new version.
 
+## Typing in Google Sheets
+
+The owner of the Google account may type in the databases. Every edit goes through the same checks, history and audit log as an entry of Admin (`gateway/src/8_sheets.gs`). It is off until it is switched on, once for each script, by hand:
+
+1. Open a portal once after the new version was made, so that the tables are of this version.
+2. Run `sheetsOn`. It needs no new permission. It watches the four databases and gives each of them the tab "ADD A RECORD".
+3. `sheetsOff` takes both away again. Run `sheetsOn` once more when the daily check says that a database is not watched.
+
+- One cell or a paste: the old value is put back first, then the new one is saved through the checks. At most 25 rows are saved and 500 rows are put back at once. What is refused leaves a note on the cell.
+- A new record: only on the tab "ADD A RECORD", never below a table.
+- Closed for typing: record numbers, technical columns, PINs, sign-ins, history, audit log, payroll months, contract bills and advances, files, and lists inside a cell.
+- Google cannot forbid the owner of a file to delete rows, move columns or sort. The portal cannot put these back. It sends an e-mail at once, and every night before the backup it compares all records with the last backup and the history. It corrects nothing silently.
+- The databases stay shared with nobody. An edit by any other person is refused and reported.
+
+So far this was tried only in the imitation of Google.
+
 ## Rules
 
 - Every field is defined once, in `shared/dictionary.js`. The gateway and the pages read it from there.
