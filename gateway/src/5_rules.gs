@@ -236,7 +236,8 @@ function checkChallanItem_(c) {
 // ---- Admin
 function checkDocument_(c) {
   if (c.operation === 'create') refuse_('Add a document with its file or its Drive link.', 'BAD_INPUT');
-  serverOnly_(c, ['fileName', 'fileType', 'fileSize']);
+  serverOnly_(c, ['fileName', 'fileType', 'fileSize', 'fingerprint']);
+  if (c.rec.department === 'expense') { if (c.data.reference !== undefined) fixed_(c, ['reference'], 'A file stays with its expense. Cancel it and add it to the other one.'); if (c.operation === 'cancel') billFree_(c.rec); }
   fixed_(c, ['department'], 'A document stays in the vault of its department. Add it again in the other vault.');
   if (c.data.folder && !Object.prototype.hasOwnProperty.call(D.VAULTS[c.rec.department].folders, c.data.folder)) refuse_('Choose a folder of this vault.', 'BAD_INPUT');
 }

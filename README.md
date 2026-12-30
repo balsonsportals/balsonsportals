@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** all five portals. LIVE is open since 27 December 2026 and runs 2027.25. 2027.26 is new: the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). It goes to TEST first. Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before. A script without the service "Drive API" works as before, and the page then asks for the figures to be typed. 2027.25 corrects the reading of long bills (see "Reading of bills").
+**State:** all five portals. LIVE is open since 27 December 2026 and runs 2027.25. 2027.27 is new: the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). It goes to TEST first. Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before. A script without the service "Drive API" works as before, and the page then asks for the figures to be typed. 2027.25 corrects the reading of long bills (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
