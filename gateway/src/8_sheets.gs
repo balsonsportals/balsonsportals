@@ -190,7 +190,7 @@ function manyCells_(e, sh, table, db, cols, rows, a, b, wrong, past) {
     return 'Press Ctrl+Z now. ' + (t.internal ? 'This sheet is written by the portal only.' : 'At most ' + SHEET_ROWS + ' rows can be checked at once.');
   }
   if (!past) { alarm_('Several cells were changed', where + '. There is no backup yet to compare with.'); return 'Press Ctrl+Z now. Without a backup several cells cannot be checked. Change one cell at a time.'; }
-  const now = rowsAt_(table, rows), extra = [], put = [], ask = [], lost = [];
+  const now = rowsAt_(table, rows), extra = [], put = [], moved = [], ask = [], lost = [];
   now.forEach(function (rec) {
     const id = whole ? past.idAt(table, rec._row) : rec.recordId, truth = id ? past.record(table, id) : null;
     if (!id) { extra.push(rec._row); return; }
@@ -206,11 +206,11 @@ function manyCells_(e, sh, table, db, cols, rows, a, b, wrong, past) {
     if (unknown.length && (whole || differs)) { lost.push(rec._row); if (whole) return; }
     if (whole || renew) rec.rev = nextRev_(db);                  // the change number itself is not in the history, so the record gets a new one and goes to its portals once more
     if (differs || whole || renew) put.push(rec);
-    if (differs && !whole) ask.push({ rec: rec, data: data });
+    if (differs && !whole) ask.push({ rec: rec, data: data }); else if (differs) moved.push(rec._row);
   });
   if (put.length) { updateRows_(table, put); delete ENDS_[table]; }
   const saved = [], refused = [];
-  if (whole && put.length) refused.push([put[0]._row, 'Whole rows are not deleted, moved or pasted here. Cancel a record in the portal, with a reason.']);
+  if (moved.length) refused.push([moved[0], 'Whole rows are not deleted, moved or pasted here. Cancel a record in the portal, with a reason.']);
   ask.forEach(function (x, n) {
     const names = Object.keys(x.data), shut = wrong || names.map(function (k) { return lockedCell_(table, D.field(table, k) || cols.filter(function (c) { return c.name === k; })[0]); }).filter(Boolean)[0];
     if (shut) { refused.push([x.rec._row, shut]); return; }
@@ -218,11 +218,12 @@ function manyCells_(e, sh, table, db, cols, rows, a, b, wrong, past) {
     try { const r = saveSheet_(table, rowAt_(table, x.rec._row), x.data); if (r.state === 'saved') { saved.push(r.key); note_(sh, x.rec._row, a + 1, ''); } else refused.push([x.rec._row, 'Another change is waiting for a decision.']); }
     catch (err) { if (!err.code) throw err; refused.push([x.rec._row, err.message]); }
   });
+  if (whole && !moved.length) put.forEach(function (r) { note_(sh, r._row, a + 1, ''); });      // Ctrl+Z after a deleted or cleared row
   refused.slice(0, 50).forEach(function (r) { note_(sh, r[0], a + 1, r[1]); });
   if (extra.length) dropRows_(sh, table, extra);
   if (refused.length) audit_(sheetSeat_(), 'SHEET_EDIT_REFUSED', table, C.many(refused.length, 'row') + ' put back');
   if (lost.length) alarm_('An edit could not be put back', where + ', row ' + lost.slice(0, 10).join(', ') + '. A private value in it was changed since the last backup, so the portal does not know it.');
-  return [saved.length && 'Saved: ' + C.many(saved.length, 'record') + '.', refused.length && 'Not saved: ' + C.many(refused.length, 'row') + '. ' + refused[0][1], extra.length && 'New records are not typed below the table. Use the tab ' + ADD_TAB + '.', lost.length && 'Press Ctrl+Z for row ' + lost.slice(0, 5).join(', ') + '.'].filter(Boolean).join(' ');
+  return [saved.length && 'Saved: ' + C.many(saved.length, 'record') + '.', whole && put.length && !moved.length && 'Nothing is lost: ' + C.many(put.length, 'row') + (put.length === 1 ? ' stands' : ' stand') + ' as before.', refused.length && 'Not saved: ' + C.many(refused.length, 'row') + '. ' + refused[0][1], extra.length && 'New records are not typed below the table. Use the tab ' + ADD_TAB + '.', lost.length && 'Press Ctrl+Z for row ' + lost.slice(0, 5).join(', ') + '.'].filter(Boolean).join(' ');
 }
 
 // ---------------------------------------------------------------------------

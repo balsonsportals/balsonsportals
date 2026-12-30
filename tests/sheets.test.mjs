@@ -81,6 +81,9 @@ test('R-VI-01 Several cells at once: each row is checked, what is refused comes 
   const w = g.typeCells('store', 'Tools', r, col('Tools', 'category'), [['Bad'], [v(1).category], ['']]); assert.match(w, /Not saved: 2 rows/); assert.equal(v(0).category, 'Hardware & Fasteners'); assert.equal(v(2).category, 'Hardware & Fasteners'); clean(g);
   const wide = D.columns('Tools').length, was = [0, 1, 2].map(i => JSON.stringify({ ...v(i), rev: 0 }));
   assert.match(g.typeCells('store', 'Tools', r, 1, Array.from({ length: 3 }, () => Array(wide).fill(''))), /Whole rows/); assert.deepEqual([0, 1, 2].map(i => JSON.stringify({ ...v(i), rev: 0 })), was); clean(g);
+  // Ctrl+Z after a row was deleted: Google tells of a whole row that was typed, and it is right again
+  const sh = g.sheet('store', 'Tools'), back = sh.getRange(r, 1, 1, wide).getValues(); assert.notEqual(sh.getRange(r, 1).getNote() || '', '');
+  const undo = g.typeCells('store', 'Tools', r, 1, back); assert.match(undo, /Nothing is lost: 1 row stands as before/); assert.doesNotMatch(undo, /Not saved/); assert.equal(sh.getRange(r, 1).getNote() || '', ''); assert.equal(JSON.stringify({ ...v(0), rev: 0 }), was[0]); clean(g);
   assert.match(g.typeCells('store', 'Tools', r, col('Tools', 'version'), [[1, 1], [1, 1]]), /Not saved/); clean(g);
   assert.match(g.typeCells('admin', 'Audit_Log', 2, 1, [[1, 2], [3, 4]]), /Ctrl\+Z/); assert.ok(g.mails.some(m => /protected sheet/i.test(m.subject)));
 });
