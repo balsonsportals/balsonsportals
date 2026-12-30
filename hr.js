@@ -29,7 +29,7 @@
   const statusTag = e => tag(e.status === 'Active' ? 'ok' : e.status === 'Hold' ? 'warn' : 'done', e.status) + (tools(e.empId) ? ' ' + tag('bad', 'Hold Exit: ' + tools(e.empId) + ' tool' + (tools(e.empId) === 1 ? '' : 's')) : '');
 
   // ---- Photos come through the gateway, a few at a time, and stay in memory only
-  const faces = {}; let asking = false;
+  const faces = {}; let asking = false, missed = null;
   async function photos(ids, table) {
     const want = ids.filter(id => id && faces[id] === undefined);
     for (let i = 0; i < want.length && X.connected(); i += 12) { const part = want.slice(i, i + 12), r = await X.call('photos', { table: table || '', ids: part }); part.forEach(id => { faces[id] = r.photos[id] || ''; }); }
@@ -39,8 +39,10 @@
   function showFaces(el, table) {
     const boxes = Array.from(el.querySelectorAll('[data-face]')), fill = () => boxes.forEach(b => { const f = faces[b.dataset.face]; if (f && b.isConnected) b.innerHTML = '<img src="' + esc(f) + '" alt="">'; });
     fill();
-    if (asking || !boxes.some(b => faces[b.dataset.face] === undefined)) return;
-    asking = true; photos(boxes.map(b => b.dataset.face), table).then(fill, () => {}).finally(() => { asking = false; });
+    if (!boxes.some(b => faces[b.dataset.face] === undefined)) return;
+    if (asking) { missed = [el, table]; return; }                      // drawn again while photos are on their way: it is filled when they are here
+    asking = true; let ok = false;
+    photos(boxes.map(b => b.dataset.face), table).then(() => { fill(); ok = true; }, () => {}).finally(() => { const m = missed; asking = false; missed = null; if (ok && m && m[0].isConnected) showFaces(...m); });
   }
   const face = (id, name) => '<div class="hr-face" data-face="' + esc(id || '') + '">' + esc(String(name || '?').split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()) + '</div>';
 

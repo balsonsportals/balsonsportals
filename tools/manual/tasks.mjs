@@ -46,7 +46,8 @@ export function person(p, g, seat) {
     value: async (near, title, value) => { const x = await first([p.locator('tr').filter({ hasText: near }).locator('[title="Change ' + title + '"]')]); if (!x) throw new Error('the value "' + title + '" beside "' + near + '" cannot be clicked'); await x.click(); const i = p.locator('.bp-editing input, .bp-editing select, .bp-editing textarea').first(); if (await i.evaluate(e => e.tagName) === 'SELECT') await i.selectOption({ label: value }); else await i.fill(String(value)); await i.press('Enter'); await p.waitForTimeout(150); },
     row: (table, test) => g.table(table).find(test),
     /** The server has it. */
-    kept: async (what, test) => { const end = Date.now() + 15000; while (!test()) { if (Date.now() > end) throw new Error('the server did not get it: ' + what); await p.waitForTimeout(80); } },
+    kept: async (what, test) => { const end = Date.now() + 15000, here = () => { try { return test(); } catch (e) { return false; } };      // on a slow machine the record is not there yet
+      while (!here()) { if (Date.now() > end) throw new Error('the server did not get it: ' + what); await p.waitForTimeout(80); } },
     file: async press => { const [f] = await Promise.all([p.waitForEvent('download'), press()]); return f.suggestedFilename(); },
     seat
   };

@@ -3,7 +3,7 @@ import { ask, boughtBefore, row, spending } from './data.mjs';
 
 const signin = async (a, x) => {
   await a.fill('Username', a.seat === 'admin' ? 'chief' : a.seat + '.desk');                       // 1
-  await a.fill('Name of the person on duty', x.name);                                               // 2
+  await a.fill('Person on duty', x.name);                                               // 2
   for (const n of a.g.pins[a.seat]) await a.press(n);                                               // 3
   await a.press('Sign in'); await a.see('Waiting for you');                                         // 4
 };

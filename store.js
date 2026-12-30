@@ -54,7 +54,7 @@
   const plusDays = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10);
 
   // ---------------------------------------------------------------- Pictures: the photo that the store took, from the vault, a few at a time and kept in memory only. Without one: the typical picture of the tool.
-  const faces = {}; let asking = false;
+  const faces = {}; let asking = false, missed = null;
   const photoOf = () => { const m = {}; live('Vault_Documents').forEach(d => { if (d.department === 'store' && d.category === 'Item photo') m[d.reference] = d.recordId; }); return m; };
   const letters = t => esc(String(t.itemId || '').split('-')[0].slice(0, 3)), typicalTag = '<span class="st-typical">Typical picture</span>';
   /** The picture of an item, to press for a larger one. An item without a picture shows the letters of its code. */
@@ -70,9 +70,10 @@
     el.querySelectorAll('.st-face > img').forEach(i => { i.onerror = () => { i.parentNode.textContent = i.parentNode.dataset.letters; }; });
     const have = now().photo, boxes = Array.from(el.querySelectorAll('[data-face]')).filter(b => have[b.dataset.face]), key = b => have[b.dataset.face];
     const fill = () => boxes.forEach(b => { if (faces[key(b)] && b.isConnected) b.innerHTML = '<img src="' + esc(faces[key(b)]) + '" alt="">'; }); fill();
-    const want = boxes.filter(b => faces[key(b)] === undefined); if (asking || !want.length || !X.connected()) return;
-    asking = true;
-    (async () => { for (let i = 0; i < want.length; i += 12) { const part = want.slice(i, i + 12), r = await X.call('photos', { table: 'Tools', ids: part.map(b => b.dataset.face) }); part.forEach(b => { faces[key(b)] = r.photos[b.dataset.face] || ''; }); fill(); } })().catch(() => {}).finally(() => { asking = false; });
+    const want = boxes.filter(b => faces[key(b)] === undefined); if (!want.length || !X.connected()) return;
+    if (asking) { missed = el; return; }                               // drawn again while pictures are on their way: it is filled when they are here
+    asking = true; let ok = false;
+    (async () => { for (let i = 0; i < want.length; i += 12) { const part = want.slice(i, i + 12), r = await X.call('photos', { table: 'Tools', ids: part.map(b => b.dataset.face) }); part.forEach(b => { faces[key(b)] = r.photos[b.dataset.face] || ''; }); fill(); } ok = true; })().catch(() => {}).finally(() => { const m = missed; asking = false; missed = null; if (ok && m && m.isConnected) showFaces(m); });
   }
   /** One file for an item: a picture, a certificate or another paper. */
   function addFile(t, kind) {
