@@ -59,7 +59,7 @@
   function takeBack(table, r) {
     const id = numberOf(table, r), sum = E.P(table === 'Expenses' ? r.total : r.amount);
     if (!isClosed(r)) { W.cancel(table, r, 'The day is still open, so the entry is cancelled. It stays in the log with your reason.'); return; }
-    W.ask('Take ' + id + ' back?', 'The day ' + P.dmy(r.date) + ' is closed. A reversal of ' + rs(sum) + ' is made with the date of today. Both entries stay visible for ever. Enter it again afterwards if only a figure was wrong.', 'Make the reversal', async why => { const a = await S.direct('expenseStep', { step: 'reverse', table: table, recordId: r.recordId, reason: why }); return id + ' was taken back with ' + a.rows[0].rec[D.TABLES[table].key] + '.'; });
+    W.ask('Take ' + id + ' back?', 'The day ' + P.dmy(r.date) + ' is closed. A reversal of ' + rs(sum) + ' is made with the date of today. Both entries stay visible for ever. Enter it again afterwards if only a figure was wrong.', 'Make the reversal', async why => { const a = await S.direct('expenseStep', { step: 'reverse', table: table, recordId: r.recordId, reason: why }); return id + ' was taken back with ' + a.rows[0][1][D.TABLES[table].key] + '.'; });
   }
   /** Choosing days: from and to, with the usual spans. o: { value } */
   const SPANS = [['month', 'This month'], ['week', 'Last 7 days'], ['last', 'Last month'], ['all', 'Whole project'], ['', 'Own days']];

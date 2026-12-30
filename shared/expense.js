@@ -97,7 +97,7 @@
   function lowest(list, wallet, from) {
     const day = {}; let sum = 0, low = null;
     list.forEach(function (f) { if (f.from === wallet) day[f.date] = (day[f.date] || 0) - f.paise; if (f.to === wallet) day[f.date] = (day[f.date] || 0) + f.paise; });
-    const days = Object.keys(day).sort();
+    const days = Object.keys(day).sort(); if (!days.length || days[0] > from) low = { paise: 0, date: from };      // before the first entry there was nothing
     days.forEach(function (d, i) { sum += day[d]; if ((d >= from || i === days.length - 1 || days[i + 1] > from) && (!low || sum < low.paise)) low = { paise: sum, date: d < from ? from : d }; });
     return low || { paise: 0, date: from };
   }
@@ -150,7 +150,7 @@
   /** What Admin should look at in one expense: [{ key, kind, title, text }]. The key names the other record, so that an answer is only about that one. */
   function questions(book, e) {
     if (!counted(e) || e.before || e.reversalOf || e.reversedBy) return [];
-    const L = look(book), out = [], mine = e.recordId, put = function (key, kind, title, text) { out.push({ key: key, kind: kind, title: title, text: text }); }, earlier = function (x) { return x.recordId !== mine && byTime(x, e) < 0 || x.recordId !== mine && byTime(x, e) === 0 && String(x.recordId) < String(mine); }, name = function (x) { return x.expenseId || 'an entry that waits to be sent'; };
+    const L = look(book), out = [], mine = e.recordId, put = function (key, kind, title, text) { out.push({ key: key, kind: kind, title: title, text: text }); }, earlier = function (x) { return x.recordId !== mine && byTime(x, e) < 0 || x.recordId !== mine && byTime(x, e) === 0 && String(x.expenseId || '~' + x.recordId) < String(e.expenseId || '~' + mine); }, name = function (x) { return x.expenseId || 'an entry that waits to be sent'; };
     if (billState(book, e) === 'missing') put('bill', 'bill', 'The bill is missing', 'From ' + rupees(P(limit(book, 'Bill needed from', e.date))) + ' on a bill is needed. Add its photo, or write why there is none.');
     const seen = {};
     (L.days[e.date + ' ' + P(e.total)] || []).filter(earlier).forEach(function (x) { if (!(sameShop(x, e) || (!tight(x.shop) && !tight(e.shop) && x.item === e.item && x.walletId === e.walletId))) return; seen[x.recordId] = 1; put('same:' + x.recordId, 'same', 'Looks like the same bill', name(x) + ' has the same shop, day and amount.'); });
