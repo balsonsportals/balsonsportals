@@ -76,9 +76,11 @@ test('Words that look like a page stay words: a vendor, an item, a reason and a 
   await b.p.click('.bp-win header button'); for (const k of ['purchase', 'rates', 'trend', 'orders', 'bills', 'twins', 'gst', 'score', 'ageing', 'savings', 'risk', 'summary']) { await a.go('reports:v-' + k); await clean(a, 'report ' + k); await b.go('report:v-' + k); await clean(b, 'Admin report ' + k); }
   await a.end(); await b.end();
 });
+const PRICE = /(?<![\w-])731(?![\w-])/;      // the price as a value, not three digits inside a random record code
 test('R-VI-10 no other department gets a price, a finding or a learned rule, and its reports hold none', async () => {
   const g = open(), v = T.vendor(g), w = goods(g, { vendorId: v, rate: 731 }); T.bill(g, w.id, [[w.line, 11, 731, 18]], { billNo: 'SECRET-9' }); T.make(g, 'purchase', 'Learned_Rules', { kind: 'Item', vendorId: v, words: 'SMPL HMR', name: 'Sample hammer', unit: 'NOS' });
-  for (const s of ['gate', 'store', 'hr']) { const t = JSON.stringify(g.as(s, 'changes', { since: {} })); assert.doesNotMatch(t, /Vendor_Bills|Learned_Rules|SECRET-9|SMPL HMR|Vendor_Payments/, s); if (s !== 'store') assert.doesNotMatch(t, /731/, s); }
+  for (const s of ['gate', 'store', 'hr']) { const t = JSON.stringify(g.as(s, 'changes', { since: {} })); assert.doesNotMatch(t, /Vendor_Bills|Learned_Rules|SECRET-9|SMPL HMR|Vendor_Payments/, s); if (s !== 'store') assert.doesNotMatch(t, PRICE, s); }
+  assert.match(JSON.stringify(g.as('purchase', 'changes', { since: {} })), PRICE, 'the same search finds the price where it may stand');
   const a = await portal(g, 'store'); await a.go('reports'); assert.equal(await a.p.locator('.st-reports button').count(), 5, 'the vendor reports belong to Purchase and Admin'); assert.equal(await a.p.evaluate(() => !!(window.BALSONS_VENDOR || window.BALSONS.insight)), false); await a.end();
 });
 test('Every new screen on a phone: nothing is wider than the screen, and each key is large enough', async () => {
