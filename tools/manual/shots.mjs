@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import * as W from '../../tests/browser.mjs';
 import { HOME } from '../assemble.mjs';
-import { AADHAAR, CAR, CRANE, FACE, FITTER, ENGINEER, MOBILE, MONTH, boughtBefore, day, papers, site } from './data.mjs';
+import { AADHAAR, CAR, CRANE, FACE, FITTER, ENGINEER, MOBILE, MONTH, addRecordTab, boughtBefore, day, papers, site, vendorYear } from './data.mjs';
 
 const OUT = join(HOME, 'help', 'pictures'), LIST = join(HOME, 'help', 'pictures.js'), require = createRequire(import.meta.url), D = require('../../shared/dictionary.js');
 const PAGE = { admin: 'index.html', hr: 'hr.html', gate: 'gate.html', store: 'store.html', purchase: 'purchase.html' };
@@ -24,7 +24,7 @@ const pen = (sel, path = [[20, 60], [60, 20], [80, 80], [130, 40], [170, 70], [2
 const FIRST = ['7', '3', '9', '2', '6', '4'].join('');                      // a first PIN of the invented site
 
 /** The page of one order or bill of the invented site, by its state. See buying() in data.mjs. */
-const order = state => g => 'order:' + g.table('Purchase_Orders').find(o => o.orderId === g.orders[state]).recordId, wrongBill = g => 'bill:' + g.table('Vendor_Bills').find(b => b.billId === g.orders.bill).recordId;
+const order = state => g => 'order:' + g.table('Purchase_Orders').find(o => o.orderId === g.orders[state]).recordId, wrongBill = g => 'bill:' + g.table('Vendor_Bills').find(b => b.billId === g.orders.bill).recordId, toolsCentre = g => 'vendor:' + g.table('Vendors').find(v => v.name === 'Sample Tools Centre').vendorId, twin = g => 'bill:' + g.table('Vendor_Bills').find(b => b.billNo === 'ST/I005').recordId;
 
 /** Gives the three invented papers to the page and waits until they are read. */
 const scan = async (p, g) => { await p.setInputFiles('#rd-add', await papers(p.context().browser(), g)); await p.waitForFunction(() => document.querySelectorAll('#rd-list tr[data-i]').length === 3 && document.querySelector('#rd-busy').hidden); };
@@ -54,6 +54,7 @@ export const SHOTS = {
     challan: [{ at: 'challan', do: async p => { await p.locator('#ch-rows [data-d]').first().fill('Sample beam'); await p.locator('#ch-rows [data-q]').first().fill('2'); await p.fill('#f-vehicle', CAR); await p.fill('#ch-receiver-name', 'Sample Fabrication Works'); await p.fill('#ch-receiver-address', 'Plot 5, Sample Estate'); }, mark: [[1, '#ch-pass-box'], [2, ...F('f-type', 'f-vehicle', 'f-expectedBack')], [3, ...F('ch-receiver-name', 'ch-sender-gstin')], [4, '#ch-rows'], [5, '#ch-form [type=submit]']] }],
     store: [{ at: 'store', mark: [[1, '#st-tiles'], [2, '#st-add [type=submit]'], [2, '#st-issue [type=submit]'], [3, '#ga-list']] }, { at: 'store', mark: [[4, '#st-list tr[data-i] [data-k="2"]']], low: 260 }],
     approvals: [{ at: 'approvals', mark: [[1, '#ap-pay .ad-asks h3 >> nth=0', '#ap-pay .ad-asks'], [2, '#ap-pay button:has-text("Details")'], [3, '#ap-pay button:has-text("Approve")'], [4, '#ap-pay button:has-text("Return")'], [5, '#ap-bill button:has-text("Details")', '#ap-bill button:has-text("Return")']], low: 40 }, { at: 'approvals', do: click('#ap-pay button:has-text("Details")'), mark: [[2, '.bp-win > div > *', '.bp-win > div > :last-child']], box: WIN }],
+    findings: [{ own: vendorYear, at: 'approvals', mark: [[1, '#ap-grave .ad-ask >> nth=0'], [2, '#ap-grave [data-k=see] >> nth=0', '#ap-grave [data-k=ok] >> nth=0'], [3, '#ap-grave [data-k=hold] >> nth=0'], [4, '#ap-rules .ad-ask >> nth=0']], side: { 2: 'under', 3: 'under' } }, { own: vendorYear, at: 'approvals', do: all(click('#ap-grave [data-k=ok]'), fill({ 'gd-0': 'Two trucks on the same day' })), mark: [[2, '.bp-win form']], box: WIN }],
     rates: [{ at: 'rates', mark: [[1, '#rt-add']], low: 200 }, { at: 'rates', do: click('#rt-add'), mark: [[2, ...F('w-name', 'w-value')], [2, ...F('w-startDate')], [3, ...F('w-source')], [3, ...F('w-confirmedBy')], [4, ...F('w-status')], [4, '.bp-win [type=submit]']], box: WIN }],
     vault: [{ at: 'vault', do: click('#va-list [data-rest]'), mark: [[1, '#va-add'], [2, ...F('va-find', 'va-dep', 'va-exp')], [3, '#va-list tr[data-i] button:has-text("Open")', '#va-list tr[data-i] button:has-text("Edit")'], [4, '#va-list tr[data-i] button:has-text("Delete")'], [5, '#va-test']] }],
     radar: [{ at: 'radar', mark: [[1, '#ra-tiles'], [2, ...F('ra-group', 'ra-kind')], [3, '#ra-list [data-a="0"]'], [4, '#ra-mail']] }],
@@ -62,6 +63,7 @@ export const SHOTS = {
     seats: [{ at: 'seats', do: async p => { await p.waitForSelector('#se-list [data-do=pin]'); }, mark: [[1, '#se-list'], [2, '#se-list [data-do=pin]'], [4, '#se-list [data-do=off]'], [4, '#se-list [data-do=end]'], [5, '#se-pin']] }],
     audit: [{ at: 'audit', do: async p => { await p.click('#au-form [type=submit]'); await p.waitForSelector('#au-list tr td'); }, mark: [[1, ...F('au-seat', 'au-user', 'au-action', 'au-from', 'au-to', 'au-find')], [2, '#au-form [type=submit]'], [3, '#au-check'], [4, '#au-csv', '#au-json']], low: 200 }],
     person: [{ at: 'person', do: fill({ 'pc-who': FITTER, 'pc-why': 'Asked in person on 12 Dec' }), mark: [[2, ...F('pc-who', 'pc-why', 'pc-pin'), '#pe-copy [type=submit]'], [3, ...F('px-who', 'px-why', 'px-pin', 'px-word')], [4, '#pe-erase [type=submit]']] }],
+    sheets: [{ sheet: true, wide: 900, mark: [[3, '#cB4'], [3, '#cB5'], [3, '#cB9']], side: { 3: 'left' }, box: 'table' }],
     system: [{ at: 'system', do: async p => { await p.waitForFunction(() => document.querySelector('#sy-health').innerText.length > 40); }, mark: [[1, '#sy-refresh'], [2, '#sy-health'], [3, '#sy-backup'], [4, ...F('sy-min')], [5, ...F('sy-pct')], [6, '#sy-test']] }]
   },
   hr: {
@@ -141,11 +143,14 @@ export const SHOTS = {
     deliveries: [{ at: 'deliveries', mark: [[3, '[data-for=dl-show] [data-value=gate]'], [4, '[data-for=dl-show] [data-value=none]'], [1, '#dl-list tr[data-i] >> nth=0'], [2, '#dl-list button:has-text("Remind") >> nth=0']], side: { 2: 'left', 3: 'under', 4: 'under' } }, { at: 'deliveries', do: click('#dl-list button:has-text("Remind")'), mark: [[2, '#ms-text', '#ms-wa', '#ms-mail']], box: WIN }],
     bills: [{ at: order('short'), do: async p => { await p.click('#or-bill'); await p.fill('#nb-no', 'STC/2260'); await p.fill('#nb-q0', '5'); }, mark: [[2, ...F('nb-no', 'nb-date'), '.bp-win .bu-rates'], [2, ...F('nb-file')]], box: WIN }, { at: wrongBill, mark: [[3, '.bu-check tr.bad'], [4, '#bi-pass', '#bi-note'], [5, '#bi-hold']], side: { 5: 'under' } }],
     readbills: [{ at: 'readbills', do: scan, mark: [[1, '[for=rd-add]'], [2, '#rd-next']], low: 330 }, { at: 'readbills', do: all(scan, click('#rd-next')), mark: [[3, '.rd-see'], [3, '#rd-form .bp-two >> nth=0'], [4, '.bp-field:has(#rd-order)'], [4, '.bp-field:has(#rd-paid)'], [4, '.rd-came'], [5, '#rd-f [type=submit]']], side: { 5: 'under' } }],
+    findings: [{ own: vendorYear, at: wrongBill, mark: [[1, '.vi-list'], [2, '#bi-pass'], [4, '#bi-hold', '#bi-edit']], side: { 2: 'under', 4: 'under' } }, { own: vendorYear, at: wrongBill, do: all(click('#bi-pass'), fill({ 'pd-0': 'The rest is not paid' })), mark: [[2, '.bp-win .vi-why']], box: WIN }, { own: vendorYear, at: twin, mark: [[3, '#bi-top .bp-note >> nth=0', '.vi-list']] }],
+    rules: [{ own: vendorYear, at: 'rules', mark: [[2, '#ru-list tr[data-i] [data-k="4"], #ru-list tr[data-i] td:nth-child(5)'], [4, '[data-for=ru-show]'], [4, '#ru-list tr[data-i] .act >> nth=0']], side: { 2: 'under', 4: 'under' } }],
     after: [{ own: boughtBefore, at: 'pay', mark: [[3, '#py-old tr[data-i] >> nth=0'], [4, '[data-for=py-which] [data-value=ref]']], side: { 4: 'under' } }, { own: boughtBefore, at: g => 'order:' + g.table('Purchase_Orders').at(-1).recordId, mark: [[1, '#or-top']] }],
     pay: [{ at: 'pay', mark: [[1, '#py-list tr[data-i] >> nth=0'], [2, '#py-list button:has-text("Note a payment")']], side: { 2: 'left' } }, { at: 'pay', do: async p => { await p.click('#py-list button:has-text("Note a payment")'); await p.fill('#py-ref', 'UTR-SAMPLE-7'); }, mark: [[2, ...F('py-date', 'py-amount')], [3, ...F('py-tds')], [2, ...F('py-ref')]], box: WIN }, { at: order('approved'), mark: [[4, '#or-advance']], side: { 4: 'under' }, low: 20 }],
     vendors: [{ at: 'vendors', do: click('#v-list tr:has-text("Tools Centre") [data-rest]'), mark: [[1, '#v-new'], [3, '#v-list [data-go^="vendor:"] >> nth=0'], [4, '#v-list tr:has-text("Tools Centre") button:text-is("Block")']], side: { 4: 'left' } }, { at: 'vendors', do: click('#v-list tr:has-text("Tools Centre") button:has-text("Edit")'), mark: [[1, '.bp-win .bp-field:has([name=gstin])'], [2, '.bp-win .bp-field:has([name=size])']], box: WIN }],
+    vendor360: [{ own: vendorYear, at: toolsCentre, mark: [[1, '#ve-top .ad-tiles, #ve-top > :last-child'], [2, '#ve-now .bp-card >> nth=0'], [2, '#ve-now .bp-card >> nth=1'], [4, '[data-for=ve-part] [data-value=papers]']], side: { 4: 'under' } }, { own: vendorYear, at: toolsCentre, do: all(click('[data-for=ve-part] [data-value=items]'), p => p.locator('#ve-items tr:has-text("Impact socket 32") button:has-text("Prices")').click()), mark: [[3, '.vi-trend']], box: WIN }],
     spending: [{ at: 'spending', mark: [[1, ...F('sp-month', 'sp-vendor')], [2, '#sp-tiles'], [4, '#sp-csv'], [4, '#sp-vendors'], [3, '#sp-what']] }],
-    reports: [{ at: 'reports', do: p => p.waitForFunction(() => /1\.|\(/.test(document.querySelector('#rp-list').innerText)), mark: [[2, ...F('rp-status', 'rp-part', 'rp-vendor', 'rp-month')], [3, '#rp-print', '#rp-csv']], low: 420 }],
+    reports: [{ at: 'reports', mark: [[1, '.st-reports']] }, { at: 'reports:procurement', do: p => p.waitForFunction(() => /1\.|\(/.test(document.querySelector('#rp-list').innerText)), mark: [[2, ...F('rp-status', 'rp-part', 'rp-vendor', 'rp-month')], [3, '#rp-print', '#rp-csv']], low: 420 }],
     log: [{ at: 'log', do: async p => { await p.waitForSelector('#lg-list tr[data-i]'); await p.fill('#lg-find', 'PO-26-27-0002'); }, mark: [[2, ...F('lg-find')]], low: 300 }],
     data: [{ at: 'data', mark: [[2, '#d-save']] }]
   }
@@ -184,6 +189,7 @@ async function take(world, seat, topic, i, shot) {
   p.setDefaultTimeout(6000);
   try {
     if (shot.form) await p.waitForSelector('#name');
+    else if (shot.sheet) { await p.goto('about:blank'); await p.setContent(addRecordTab(world.g)); }
     else if (!shot.out) {
       if (shot.first) world.g.as('admin', 'saveSeat', { seat: who, pin: FIRST });
       await W.signIn(p, world.g, who, shot.first ? FIRST : world.g.pins[who], { admin: 'Site Admin', hr: 'Meena Example', gate: 'Bikash Example', store: 'Kavita Example', purchase: 'Rohit Example' }[who]); if (!shot.first) { await W.open(p); await W.settled(p); if (shot.at && !shot.open) await p.evaluate(x => { location.hash = x; }, typeof shot.at === 'function' ? shot.at(world.g) : shot.at); }

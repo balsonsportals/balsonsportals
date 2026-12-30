@@ -2,7 +2,7 @@
  * What was read stands in a form, a person checks it, and only that is saved. The pictures stay in the memory of this page until then. */
 (function (root) {
   'use strict';
-  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, O = B.orders, T = B.buy, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE, I = root.BALSONS_INVOICE;
+  const B = root.BALSONS, X = B.session, R = B.records, U = B.ui, W = B.work, P = B.docs, S = B.shell, O = B.orders, T = B.buy, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, K = root.BALSONS_STOCK, Q = root.BALSONS_PURCHASE, I = root.BALSONS_INVOICE, V = root.BALSONS_VENDOR, N = B.insight;
   const esc = B.paper.esc, $ = U.$, tag = W.tag, card = S.card, button = S.button, num = S.num, rupees = T.rupees, now = T.now, doc = root.document;
   const LIB = 'libs/reading/', LONG = 2400, HEAVY = 1.9 * 1024 * 1024 * 4 / 3, MOST = 40, FILES = 'image/*,application/pdf';
   /** papers: [{ id, code, pages: [{ url, width, height, text, codes, failed }], r: what was read, v: the form, saved }] */
@@ -82,13 +82,34 @@
   const ours = () => [O.buyer().gstin, P.letterhead().gstin].filter(Boolean), vendorOf = g => g ? now().vendors.find(v => v.vendorId && v.gstin === g) : null, sameBill = (vendorId, no, day) => no && day ? now().bills.find(b => b.vendorId === vendorId && I.same(b.billNo) === I.same(no) && C.financialYear(b.billDate) === C.financialYear(day)) : null;
   const openOrders = () => S.newest(now().orders.filter(o => o.orderId && !o.after && Q.WITH_GOODS.includes(o.status)), 'orderId');
   const EMPTY = () => ({ name: '', hsn: '', qty: '', unit: 'NOS', rate: '', gst: '', itemId: '', like: '', note: '' });
+  /**
+   * Fills in what the portal has learned, from rules that Admin has approved. A rule fills a form and nothing else: every field stays open for a correction, and the form names the rule.
+   * What a person typed is never replaced.
+   */
+  function learned(p) {
+    const v = p.v, rules = now().rules; if (!rules.length) return; const own = p.typed || {};
+    if (!v.vendorId && !own.vendorId && !p.r.gstin.v && p.r.seller.v) { const r = V.rule(rules, 'Vendor', '', p.r.seller.v); if (r) { v.vendorId = r.vendorId; p.by = r.ruleId; } }
+    if (!v.vendorId) return; const b = V.rule(rules, 'Bill', v.vendorId, '');
+    if (b) { if (b.taxKind && !v.taxKind) { v.taxKind = b.taxKind; p.byTax = b.ruleId; } if (b.paper && !v.paper) { v.paper = b.paper; p.byPaper = b.ruleId; } }
+    v.lines.forEach(l => { if (l.hand || l.rule || !l.read) return; const r = V.rule(rules, 'Item', v.vendorId, l.read); if (!r) return; l.rule = r.ruleId; if (r.itemId && T.item(r.itemId)) l.itemId = l.like = r.itemId; if (r.name) l.name = r.name; if (r.unit && !l.unit) l.unit = r.unit; if (r.hsn && !l.hsn) l.hsn = r.hsn; });
+  }
+  /** What a person corrected becomes a proposal. It does nothing before Admin has approved it. Returns how many were made. */
+  async function propose(p, source) {
+    const v = p.v, r = p.r, all = R.list('Learned_Rules').filter(x => x.status !== 'Cancelled' && !x._refused), out = [], seen = {}, has = (kind, words) => all.some(x => x.kind === kind && (kind === 'Vendor' || x.vendorId === v.vendorId) && (kind === 'Bill' || V.tight(x.words) === V.tight(words))), put = d => out.push(['Learned_Rules', 'create', Object.assign({ vendorId: v.vendorId, source: source || '' }, d)]);
+    if (!p.pages.length) return 0;
+    if (!r.gstin.v && V.tight(r.seller.v).length > 4 && !p.by && !has('Vendor', r.seller.v)) put({ kind: 'Vendor', words: r.seller.v });
+    if (!has('Bill') && ((!r.kind && v.taxKind) || (!r.paper && v.paper)) && !p.byTax && !p.byPaper) put(Object.assign({ kind: 'Bill' }, !r.kind && v.taxKind ? { taxKind: v.taxKind } : {}, !r.paper && v.paper ? { paper: v.paper } : {}));
+    if (!v.order) v.lines.forEach(l => { const key = V.tight(l.read), name = String(l.name).trim(); if (key.length < 4 || l.rule || seen[key] || has('Item', l.read) || !(l.itemId || V.tight(name) !== key || (!l.unitRead && l.unit && l.hand))) return; seen[key] = true; put(Object.assign({ kind: 'Item', words: l.read }, l.itemId ? { itemId: l.itemId } : {}, l.itemId && V.tight(name) === key ? {} : { name: name }, l.unit ? { unit: l.unit } : {}, String(l.hsn).trim() ? { hsn: String(l.hsn).trim() } : {})); });
+    if (!out.length) return 0; const a = await R.saveAll(out.slice(0, 20)); for (const x of a) if (x.state === 'refused') await R.remove(x.code, true); return a.filter(x => x.state !== 'refused').length;
+  }
+  const learnedText = n => n ? ' ' + S.plural(n, 'correction was', 'corrections were') + ' proposed to Admin as a rule.' : '', factsOf = p => p.pages.length ? V.facts({ irn: p.r.irn, buyer: p.r.buyer.v, seller: p.r.gstin.v }) : '';
   /** Reads the texts of the pages into the form. What a person typed at the head of the form before stays. */
   function understand(p) {
     const mine = p.typed || {}, was = p.v || {}, r = p.r = I.read({ texts: p.pages.map(x => x.text || ''), codes: p.pages.flatMap(x => x.codes), ours: ours(), vendors: now().vendors, today: T.today() }), v = vendorOf(r.gstin.v), found = I.orderOf(r, openOrders(), v && v.vendorId), items = T.active();
     p.v = { vendorId: v ? v.vendorId : '', billNo: r.billNo.v, billDate: r.billDate.v, paper: D.BILL_PAPERS.includes(r.paper) ? r.paper : '', taxKind: r.kind || '', total: r.total.v, kind: 'Goods', order: found.order && found.how !== 'only' ? found.order.recordId : '', paid: '', came: false, note: '',
-      lines: r.items.map(x => { const t = x.name ? I.like(x.name, items) : null; return { name: x.name, hsn: x.hsn, qty: x.qty, unit: D.BUY_UNITS.includes(x.unit) ? x.unit : '', rate: K.paise(x.rate * (1 - x.disc / 100)), gst: x.gst, itemId: '', like: t ? t.itemId : '', note: x.disc ? num(x.rate) + ' less ' + num(x.disc) + ' %' : '' }; }) };
+      lines: r.items.map(x => { const t = x.name ? I.like(x.name, items) : null; return { read: x.name || '', unitRead: x.unit, name: x.name, hsn: x.hsn, qty: x.qty, unit: D.BUY_UNITS.includes(x.unit) ? x.unit : '', rate: K.paise(x.rate * (1 - x.disc / 100)), gst: x.gst, itemId: '', like: t ? t.itemId : '', note: x.disc ? num(x.rate) + ' less ' + num(x.disc) + ' %' : '' }; }) };
     Object.keys(mine).forEach(k => { p.v[k] = was[k]; });
-    if (!p.v.lines.length) p.v.lines.push(EMPTY()); p.typed = mine; return p;
+    if (!p.v.lines.length) p.v.lines.push(EMPTY()); p.typed = mine; p.by = p.byTax = p.byPaper = ''; learned(p); return p;
   }
   const made = pages => understand({ id: X.uid(), code: X.uid(), file: X.uid(), pages: pages, saved: '' });
   const byDay = (a, b) => String(a.v.billDate || '9').localeCompare(String(b.v.billDate || '9')) || String(a.v.billNo).localeCompare(String(b.v.billNo)), waiting = () => papers.filter(p => !p.saved).sort(byDay), get = id => papers.find(p => p.id === id);
@@ -147,6 +168,8 @@
     if (r.clash) out.push(['bad', '<b>' + esc(r.clash) + '.</b> Compare with the paper.']);
     if (r.buyer.v && own.length && !own.includes(r.buyer.v)) out.push(['bad', '<b>The bill is made out to another GST number</b>, ' + esc(r.buyer.v) + '. BALSONS can claim the GST only on a bill with ' + esc(own[0]) + '. Ask the vendor for a corrected bill.']);
     if (v.paper && v.paper !== D.BILL_PAPERS[0]) out.push(['warn', '<b>This is no tax invoice.</b> The GST on it can normally be claimed only with a tax invoice. Ask the vendor for it. The bill keeps the mark "Tax invoice missing" until it is here.']);
+    V.unusual(now().book, v).forEach(t => out.push(['warn', esc(t)]));
+    const used = [...new Set([p.by, p.byTax, p.byPaper].concat(v.lines.map(l => l.rule)).filter(Boolean))]; if (used.length) out.push(['', '<b>Filled in from ' + S.plural(used.length, 'learned rule') + '</b>, approved by Admin: ' + esc(used.join(', ')) + '. Compare with the paper all the same.']);
     if (pg.missing.length) out.push(['bad', '<b>Page ' + pg.missing.join(', ') + ' of ' + pg.of + ' is missing.</b> Add it below the picture.']);
     if (pg.twice.length) out.push(['warn', 'Page ' + pg.twice.map(i => i + 1).join(', ') + ' stands here twice and was read once.']);
     if (pg.strange.length) out.push(['warn', 'Page ' + pg.strange.map(x => x.at + 1).join(', ') + ' carries another bill number and was not read into this form.']);
@@ -163,7 +186,7 @@
   function lineHtml(l, i) {
     const t = l.like && T.item(l.like);
     return '<li data-row="' + i + '"><b class="rd-n">' + (i + 1) + '</b>' + input(i, 'name', l, 'Item', ' maxlength="300"') + input(i, 'hsn', l, 'HSN', ' maxlength="20" inputmode="numeric"') + input(i, 'qty', l, 'Quantity') + '<label class="rd-unit"><span>Unit</span><select data-i="' + i + '" data-l="unit"' + (l.unit ? '' : ' class="rd-gap"') + '>' + (l.unit ? [] : ['']).concat(D.BUY_UNITS).map(u => '<option' + (u === l.unit ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></label>' + input(i, 'rate', l, 'Rate (\u20b9)') + input(i, 'gst', l, 'GST %') + '<output class="rd-sum" data-sum="' + i + '"></output><button type="button" class="bp-link rd-del" data-del="' + i + '" aria-label="Remove item ' + (i + 1) + '">Remove</button>' +
-      (l.note || t ? '<div class="rd-more">' + (l.note ? '<span class="bp-muted">On the paper: ' + esc(l.note) + '</span>' : '') + (t ? '<label><input type="checkbox" data-i="' + i + '" data-same' + (l.itemId ? ' checked' : '') + '><span>This is our item <b>' + esc(t.name) + '</b>' + (t.spec ? ', ' + esc(Q.forVendor(t.spec).slice(0, 60)) : '') + ' <span class="bp-num">' + esc(t.itemId) + '</span></span></label>' : '') + '</div>' : '') + '</li>';
+      '<div class="rd-more rd-was" data-price="' + i + '" hidden></div>' + (l.note || t || l.rule ? '<div class="rd-more">' + (l.rule ? '<span>' + tag('run', 'Rule ' + l.rule) + ' <span class="bp-muted">read as: ' + esc(l.read) + '</span></span>' : '') + (l.note ? '<span class="bp-muted">On the paper: ' + esc(l.note) + '</span>' : '') + (t ? '<label><input type="checkbox" data-i="' + i + '" data-same' + (l.itemId ? ' checked' : '') + '><span>This is our item <b>' + esc(t.name) + '</b>' + (t.spec ? ', ' + esc(Q.forVendor(t.spec).slice(0, 60)) : '') + ' <span class="bp-num">' + esc(t.itemId) + '</span></span></label>' : '') + '</div>' : '') + '</li>';
   }
   function form(p) {
     const v = p.v, r = p.r, orders = openOrders().filter(o => !v.vendorId || o.vendorId === v.vendorId), field = (k, label, html, m) => '<div class="bp-field"><label for="rd-' + k + '">' + esc(label) + '</label>' + html + (m || '') + '</div>', text = (k, label, more, f) => field(k, label, '<input id="rd-' + k + '" data-k="' + k + '" autocomplete="off" value="' + esc(v[k]) + '"' + (more || '') + '>', marks(p, k, f)), choose = (k, label, list, m) => field(k, label, '<select id="rd-' + k + '" data-k="' + k + '">' + list.map(o => { const x = Array.isArray(o) ? o : [o, o]; return '<option value="' + esc(x[0]) + '"' + (x[0] === v[k] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>', m), old = !v.order;
@@ -179,7 +202,7 @@
   }
   function live(p) {                                                    // what follows from the figures while a person types
     const x = sums(p), a = $('rd-alerts'); a.innerHTML = alerts(p).map(n => '<div class="bp-note ' + n[0] + '" style="margin-bottom:10px">' + n[1] + '</div>').join('');
-    p.v.lines.forEach((l, i) => { const o = doc.querySelector('[data-sum="' + i + '"]'), y = lineOf(l); if (o) o.textContent = y.qty === '' || y.rate === '' ? '' : rupees(Q.lineSum(y, '').amount); });
+    p.v.lines.forEach((l, i) => { const o = doc.querySelector('[data-sum="' + i + '"]'), y = lineOf(l); if (o) o.textContent = y.qty === '' || y.rate === '' ? '' : rupees(Q.lineSum(y, '').amount); const w = doc.querySelector('[data-price="' + i + '"]'), n = y.rate > 0 && (y.itemId || y.name) && !p.v.order ? N.priceNote(V.price(now().book, { itemId: y.itemId, description: y.name, unit: y.unit, rate: y.rate }, { kind: p.v.kind }, p.v.billDate), T.vendorName) : ''; if (w) { w.innerHTML = n; w.hidden = !n; } });
     const t = $('rd-fits'); if (!t) return; const words = 'The items come to ' + rupees(x.t.value) + ' and ' + rupees(x.t.tax) + ' GST: <b>' + rupees(x.t.total) + '</b>.'; t.className = 'bp-note ' + (x.fits ? 'good' : 'bad');
     t.innerHTML = words + (x.off === null ? ' Enter the total that stands on the paper.' : x.fits ? ' It fits the paper' + (x.off ? ', with ' + rupees(Math.abs(x.off)) + ' rounded ' + (x.off < 0 ? 'down' : 'up') : '') + '.' : ' <b>The paper says ' + rupees(x.total) + ', that is ' + rupees(Math.abs(x.off)) + (x.off > 0 ? ' more' : ' less') + '.</b> ' + (x.off > 0 ? 'Is an item missing, or freight? Add it as an item.' : 'Is an item here twice, or a discount missing?'));
   }
@@ -187,7 +210,7 @@
     open: (el, id) => {
       const p = get(id); if (!p) { el.innerHTML = '<div class="bp-note warn">This paper is not open any more. <button type="button" class="bp-link" data-go="readbills">Scan bills</button></div>'; return; }
       if (p.saved) { S.run('bill:' + p.saved); return; }
-      if (!p.v.vendorId) { const v = vendorOf(p.r.gstin.v); if (v) p.v.vendorId = v.vendorId; }
+      if (!p.v.vendorId) { const v = vendorOf(p.r.gstin.v); if (v) p.v.vendorId = v.vendorId; } if (!p.typed.taxKind) learned(p);
       const again = () => { const y = root.scrollY; el.innerHTML = '<section class="bp-card"><div class="ad-cardhead"><h2>Check the bill <button type="button" class="hr-q" data-go="help:readbills" aria-label="Help about checking a bill">?</button></h2></div><div class="bp-note" id="rd-busy" role="status"' + (work ? '' : ' hidden') + '>' + busyText() + '</div><div class="' + (p.pages.length ? 'rd-two' : '') + '" id="rd-form">' + picture(p) + '<div>' + form(p) + '</div></div></section>'; wire(); live(p); root.scrollTo(0, y); };
       const reread = async fn => { if (work) return; work = { done: 0, all: 1 }; $('rd-busy').hidden = false; $('rd-busy').textContent = 'Reading\u2026'; try { await fn(); } catch (e) { U.toast(S.problem(e)); } finally { work = null; } if (S.arg() === id) again(); };
       function wire() {
@@ -201,7 +224,7 @@
         if ($('rd-all')) $('rd-all').onchange = e => { const u = e.target.value; if (!u) return; p.v.lines.forEach(l => { if (!l.unit) l.unit = u; }); again(); };
         on('rd-line', () => { const g = p.v.lines.map(l => l.gst); p.v.lines.push(Object.assign(EMPTY(), { gst: g.length && g.every(x => x === g[0]) ? g[0] : '' })); again(); const n = el.querySelector('[data-row="' + (p.v.lines.length - 1) + '"] input'); if (n) n.focus(); }); on('rd-back', () => S.run('readbills'));
         f.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { p.v.lines.splice(Number(b.dataset.del), 1); if (!p.v.lines.length) p.v.lines.push(EMPTY()); again(); } });
-        f.addEventListener('input', e => { const x = e.target, d = x.dataset; if (d.same !== undefined) p.v.lines[d.i].itemId = x.checked ? p.v.lines[d.i].like : ''; else if (d.l) { p.v.lines[d.i][d.l] = x.value; x.classList.toggle('rd-gap', !x.value && d.l !== 'hsn'); } else if (x.id === 'rd-came') p.v.came = x.checked; else if (d.k) { p.v[d.k] = x.value; p.typed[d.k] = true; const m = x.parentNode.querySelector('small[class^="rd-"]'); if (m) m.remove(); if (['vendorId', 'order'].includes(d.k)) { again(); return; } } live(p); });
+        f.addEventListener('input', e => { const x = e.target, d = x.dataset; if (d.same !== undefined) { p.v.lines[d.i].itemId = x.checked ? p.v.lines[d.i].like : ''; p.v.lines[d.i].hand = true; } else if (d.l) { p.v.lines[d.i][d.l] = x.value; if (['name', 'unit', 'hsn'].includes(d.l)) p.v.lines[d.i].hand = true; x.classList.toggle('rd-gap', !x.value && d.l !== 'hsn'); } else if (x.id === 'rd-came') p.v.came = x.checked; else if (d.k) { p.v[d.k] = x.value; p.typed[d.k] = true; const m = x.parentNode.querySelector('small[class^="rd-"]'); if (m) m.remove(); if (['vendorId', 'order'].includes(d.k)) { learned(p); again(); return; } } live(p); });
         U.onSubmit(f, f.querySelector('.bp-msg'), () => p.v.order ? toOrder(p) : save(p));
       }
       redo = again; again();
@@ -216,18 +239,18 @@
     const lines = v.lines.filter(l => [l.name, l.hsn, l.qty, l.rate].some(x => String(x).trim() !== '')).map(lineOf); need(lines.length, '[data-l="name"]', 'Enter at least one item.');
     v.lines.forEach((l, i) => { if (![l.name, l.hsn, l.qty, l.rate].some(x => String(x).trim() !== '')) return; const y = lineOf(l), at0 = k => '[data-i="' + i + '"][data-l="' + k + '"]', n = 'Item ' + (i + 1) + ': '; need(y.name, at0('name'), n + 'enter its name.'); need(y.qty > 0, at0('qty'), n + 'enter the quantity.'); need(y.unit, at0('unit'), n + 'choose the unit.'); need(y.rate > 0, at0('rate'), n + 'enter the rate.'); need(y.gst !== '' && y.gst >= 0, at0('gst'), n + 'enter the GST.'); });
     const x = sums(p); need(x.total > 0, 'rd-total', 'Enter the total that stands on the paper.'); need(x.fits, 'rd-total', 'The items and the total on the paper do not fit together. Correct what is shown in red.'); need(v.paid, 'rd-paid', 'Say whether the bill is paid already.'); need(v.came, 'rd-came', 'Confirm that the goods were bought and have come.');
-    const a = await S.direct('boughtBefore', { code: p.code, data: { vendorId: v.vendorId, kind: v.kind, billNo: String(v.billNo).trim(), billDate: v.billDate, paper: v.paper, taxKind: v.taxKind, total: x.total, lines: lines, note: v.note, paid: v.paid === 'yes', came: v.came, file: p.pages.length ? p.file : '' } });
-    p.saved = a.billRecord; const say = a.key + ' and bill ' + a.bill + ' were saved. Admin approves the order.';
+    const a = await S.direct('boughtBefore', { code: p.code, data: { vendorId: v.vendorId, kind: v.kind, billNo: String(v.billNo).trim(), billDate: v.billDate, paper: v.paper, taxKind: v.taxKind, total: x.total, lines: lines, note: v.note, paid: v.paid === 'yes', came: v.came, file: p.pages.length ? p.file : '', facts: factsOf(p) } });
+    p.saved = a.billRecord; let taught = 0; try { taught = await propose(p, a.bill); } catch (e) { root.console.warn('No rule was proposed: ' + e.message); } const say = a.key + ' and bill ' + a.bill + ' were saved. Admin approves the order.' + learnedText(taught);
     if (p.pages.length) { try { await R.upload(await fileOf(p), info(p, a.bill), p.file); } catch (e) { U.toast(say + ' The picture could not be kept. Add it on the page of the bill.'); done(p); return; } }
     U.toast(say); done(p);
   }
-  const info = (p, ref) => ({ folder: 'bills', category: 'Vendor bill', title: 'Bill ' + String(p.v.billNo).trim() + ' of ' + T.vendorName(p.v.vendorId), reference: ref });
+  const info = (p, ref) => ({ department: 'purchase', folder: 'bills', category: 'Vendor bill', title: 'Bill ' + String(p.v.billNo).trim() + ' of ' + T.vendorName(p.v.vendorId), reference: ref });
   /** The pictures leave the memory, and the next paper by date opens. */
   function done(p) { p.pages.forEach(x => { x.text = ''; }); const next = waiting()[0]; S.run(next ? 'readbill:' + next.id : 'readbills'); root.scrollTo(0, 0); }
   /** The bill belongs to an order: the same window as for typing a bill, filled with what was read. */
   async function toOrder(p) {
     head(p); const o = T.byRec('Purchase_Orders', p.v.order), rows = T.billable(o).map(x => Object.assign({ hsn: (T.linesOf(o).find(l => l.lineId === x.ref) || {}).hsn || '' }, x)), v = p.v;
-    setTimeout(() => T.newBill(o, null, { billNo: String(v.billNo).trim(), billDate: v.billDate, paper: v.paper, total: v.total, note: v.note, fit: I.fit(p.r, rows), file: p.pages.length ? () => fileOf(p) : null, saved: id => { p.saved = id; } }), 0);
+    setTimeout(() => T.newBill(o, null, { billNo: String(v.billNo).trim(), billDate: v.billDate, paper: v.paper, total: v.total, note: v.note, fit: I.fit(p.r, rows), file: p.pages.length ? () => fileOf(p) : null, facts: factsOf(p), saved: id => { p.saved = id; propose(p, '').catch(() => {}); } }), 0);
   }
   Object.assign(T, { papersWaiting: () => waiting().length, pdfOf: pdfOf });
 })(self);

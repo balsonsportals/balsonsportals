@@ -226,13 +226,15 @@ function giveKey_(table, rec, me) {
   if (!rec[t.key]) throw fail_('BAD_INPUT', D.field(table, t.key).heading + ' is needed.');
   if (column_(table, t.key).indexOf(rec[t.key]) !== -1) throw fail_('IN_USE', D.field(table, t.key).heading + ' ' + text_(rec[t.key], 80) + ' is already in use.');
 }
+/** The number that the server gave stands in the history too, so that a row can be made again from it. */
+function withKey_(table, rec, data) { const x = Object.assign({}, data), t = D.TABLES[table]; if (!t.natural) x[t.key] = rec[t.key]; return x; }
 /** Adds a record after its checks. Returns the stored record. */
 function insert_(table, data, code, me, madeAt) {
   const rec = {};
   D.TABLES[table].fields.forEach(function (c) { rec[c.name] = c.start !== undefined && (data[c.name] === undefined || data[c.name] === '') ? c.start : C.clean(c, data[c.name]); });
   refuseBad_(C.validate(table, rec));
   giveKey_(table, rec, me);
-  return store_(table, rec, Object.assign({}, data), 'create', code, me, '', madeAt);
+  return store_(table, rec, withKey_(table, rec, data), 'create', code, me, '', madeAt);
 }
 /** Writes the record first and the history second. If the script stops in between, the entry code in the record shows that it was saved. */
 function store_(table, rec, changes, operation, code, me, reason, madeAt) {
@@ -277,7 +279,7 @@ function insertMany_(table, list, me, reason, madeAt) {
   });
   const first = append_(table, recs);
   recs.forEach(function (r, i) { r._row = first + i; });
-  append_(D.HISTORY(t.db), recs.map(function (r, i) { return historyLine_(table, r, Object.assign({}, list[i].data), 'create', r.entryCode, me, reason, madeAt); }));
+  append_(D.HISTORY(t.db), recs.map(function (r, i) { return historyLine_(table, r, withKey_(table, r, list[i].data), 'create', r.entryCode, me, reason, madeAt); }));
   return recs;
 }
 /** list: [{ rec, data }]. Records without a real change are left alone. Returns the changed records. */

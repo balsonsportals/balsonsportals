@@ -109,17 +109,17 @@
     const all = []; lines.forEach((l, i) => { const m = ANY_DAY.exec(l); if (m && !NOT_DAY.test(l.slice(0, m.index)) && !NOT_DAY.test(l.slice(m.index, m.index + 20))) { const d = after(i, ANY_DAY); if (good(d)) all.push(d); } });
     return all.sort().pop() || '';                                       // the order is dated before the invoice
   }
-  /** Both GST numbers. ours: the number of BALSONS, known: the numbers of the vendors in the list. */
-  function parties(lines, ours, known) {
-    const seen = []; let head = '';
+  /** Both GST numbers. own: the numbers of BALSONS, never the vendor's. list: the vendors of the list, as records or as numbers. */
+  function parties(lines, own, list) {
+    const ours = [].concat(own || []).filter(Boolean), known = (list || []).map(v => v && v.gstin || v).filter(g => typeof g === 'string' && !ours.includes(g)), seen = []; let head = '';
     lines.forEach(l => {
       const who = /\b(?:buyer|bill(?:ed)?\s*to|ship(?:ped)?\s*to|consignee|party|customer|receiver|m\/s)\b/i.exec(l);
       [...l.matchAll(/(?<![a-z0-9])[a-z0-9]{15}(?![a-z0-9])/gi)].forEach(m => { const g = gstin(m[0]); if (g && !seen.some(s => s.g === g)) seen.push({ g: g, buyer: !!who && who.index < m.index || head === 'buyer' }); if (g) head = ''; });
       if (who) head = /[a-z0-9]{15}/i.test(l) ? '' : 'buyer';
     });
-    const us = seen.find(s => s.g === ours), them = seen.filter(s => s.g !== ours), listed = them.filter(s => known.includes(s.g)), from = them.filter(s => !s.buyer), to = them.filter(s => s.buyer);
+    const us = seen.find(s => ours.includes(s.g)), them = seen.filter(s => !ours.includes(s.g)), listed = them.filter(s => known.includes(s.g)), from = them.filter(s => !s.buyer), to = them.filter(s => s.buyer);
     const seller = listed.length === 1 ? { v: listed[0].g, is: 'sure' } : from.length === 1 ? { v: from[0].g, is: 'check' } : us && them.length === 1 ? { v: them[0].g, is: 'check' } : NONE;
-    return { gstin: seller, buyer: us ? { v: ours, is: 'sure' } : to.length === 1 && to[0].g !== seller.v ? { v: to[0].g, is: 'check' } : NONE };
+    return { gstin: seller, buyer: us ? { v: us.g, is: 'sure' } : to.length === 1 && to[0].g !== seller.v ? { v: to[0].g, is: 'check' } : NONE };
   }
   /** Our order numbers on the paper, and short numbers that stand beside the word order. */
   function orders(text) {
@@ -145,7 +145,7 @@
     return '';
   }
   /**
-   * o: { texts: [the words of each page], codes: [texts of QR codes], ours, vendors: [GSTIN], today }
+   * o: { texts: [the words of each page], codes: [texts of QR codes], ours: [GSTIN], vendors: [records or GSTIN], today }
    * { gstin, buyer, billNo, billDate, amount, tax, total, seller: each { v, is }, kind, rate, orders, irn, paper: 'Quotation' and the like, code: the QR code was read, clash, items, whole: the items make the value, pages: { given, of, missing, strange } }
    */
   function read(o) {

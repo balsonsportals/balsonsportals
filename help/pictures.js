@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.25",
+ "version": "2027.26",
  "files": {
   "common": {
    "signin": [
@@ -57,7 +57,7 @@ self.BALSONS_PICTURES = {
    ],
    "hr": [
     { "file": "admin-hr-1.webp", "w": 316, "h": 1303 },
-    { "file": "admin-hr-2.webp", "w": 822, "h": 284 }
+    { "file": "admin-hr-2.webp", "w": 822, "h": 326 }
    ],
    "gate": [
     { "file": "admin-gate-1.webp", "w": 1118, "h": 1342 },
@@ -73,6 +73,10 @@ self.BALSONS_PICTURES = {
    "approvals": [
     { "file": "admin-approvals-1.webp", "w": 1118, "h": 664 },
     { "file": "admin-approvals-2.webp", "w": 636, "h": 285 }
+   ],
+   "findings": [
+    { "file": "admin-findings-1.webp", "w": 1118, "h": 733 },
+    { "file": "admin-findings-2.webp", "w": 636, "h": 418 }
    ],
    "rates": [
     { "file": "admin-rates-1.webp", "w": 1118, "h": 387 },
@@ -99,6 +103,9 @@ self.BALSONS_PICTURES = {
    ],
    "person": [
     { "file": "admin-person-1.webp", "w": 1118, "h": 589 }
+   ],
+   "sheets": [
+    { "file": "admin-sheets-1.webp", "w": 760, "h": 540 }
    ],
    "system": [
     { "file": "admin-system-1.webp", "w": 1118, "h": 1330 }
@@ -260,7 +267,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-passes-1.webp", "w": 1118, "h": 763 }
    ],
    "gate": [
-    { "file": "store-gate-1.webp", "w": 1118, "h": 759 }
+    { "file": "store-gate-1.webp", "w": 1118, "h": 950 }
    ],
    "certs": [
     { "file": "store-certs-1.webp", "w": 1118, "h": 661 }
@@ -363,6 +370,14 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-readbills-1.webp", "w": 1118, "h": 496 },
     { "file": "purchase-readbills-2.webp", "w": 1118, "h": 1593 }
    ],
+   "findings": [
+    { "file": "purchase-findings-1.webp", "w": 1118, "h": 291 },
+    { "file": "purchase-findings-2.webp", "w": 636, "h": 456 },
+    { "file": "purchase-findings-3.webp", "w": 1118, "h": 469 }
+   ],
+   "rules": [
+    { "file": "purchase-rules-1.webp", "w": 1118, "h": 410 }
+   ],
    "after": [
     { "file": "purchase-after-1.webp", "w": 1118, "h": 471 },
     { "file": "purchase-after-2.webp", "w": 1118, "h": 401 }
@@ -376,11 +391,16 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-vendors-1.webp", "w": 1118, "h": 561 },
     { "file": "purchase-vendors-2.webp", "w": 636, "h": 1144 }
    ],
+   "vendor360": [
+    { "file": "purchase-vendor360-1.webp", "w": 1118, "h": 1120 },
+    { "file": "purchase-vendor360-2.webp", "w": 916, "h": 656 }
+   ],
    "spending": [
     { "file": "purchase-spending-1.webp", "w": 1118, "h": 1104 }
    ],
    "reports": [
-    { "file": "purchase-reports-1.webp", "w": 1118, "h": 756 }
+    { "file": "purchase-reports-1.webp", "w": 1118, "h": 775 },
+    { "file": "purchase-reports-2.webp", "w": 1118, "h": 756 }
    ],
    "log": [
     { "file": "purchase-log-1.webp", "w": 1118, "h": 472 }

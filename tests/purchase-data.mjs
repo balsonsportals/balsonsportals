@@ -39,5 +39,11 @@ export function whole(g, { qty = 10, rate = 100, days, vendorId, item = {}, ...d
 export const arrive = (g, lineId, qty, more = {}) => make(g, 'gate', 'Material_Inward', { date: day(0), party: 'Truck of the vendor', orderLineId: lineId, qty, ...more }).key;
 export const accept = (g, gateRef, data = {}) => make(g, 'store', 'Gate_Acceptance', { gateRef, ...data }).key;
 export const bill = (g, orderId, list, more = {}) => make(g, 'purchase', 'Vendor_Bills', { orderId, billNo: 'A-' + code().slice(0, 6), billDate: day(0), lines: list, ...more }).key;
-export const billStep = (g, id, name = 'pass', more = {}, seat = 'purchase') => { const b = row(g, 'Vendor_Bills', 'billId', id); return g.as(seat, 'billStep', { code: code(), step: name, recordId: b.recordId, version: b.version, ...more }); };
+/** Findings that Purchase itself may decide (no picture, billed too much) are decided here with a reason, unless the test asks for { strict: true }. */
+export const billStep = (g, id, name = 'pass', more = {}, seat = 'purchase') => {
+  const { strict, ...rest } = more, b = row(g, 'Vendor_Bills', 'billId', id), ask = x => g.as(seat, 'billStep', { code: code(), step: name, recordId: b.recordId, version: b.version, ...rest, ...x }), r = ask({});
+  return strict || r.code !== 'FINDINGS' || r.findings.some(f => f.level === 'critical') ? r : ask({ decisions: r.findings.map(f => [f.key, 'Seen in the test']) });
+};
+/** Admin decides about the critical findings of a bill. Then Purchase passes it. */
+export const billSeen = (g, id, reason = 'Admin has compared the papers') => { const r = billStep(g, id, 'pass', { strict: true }); assert.equal(r.code, 'FINDINGS', r.error); return billStep(g, id, 'review', { decisions: r.findings.filter(f => f.level === 'critical').map(f => [f.key, reason]) }, 'admin'); };
 export { day, entry, send, make };
