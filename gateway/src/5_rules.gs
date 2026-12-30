@@ -263,9 +263,9 @@ function idleMinutes_() { return setting_('idleMinutes'); }
 
 /** Admin approves or returns what HR or Purchase has submitted, or opens a locked month again. b.decision: approve, return or reopen. */
 const DECISIONS = {
-  Pay_Runs: { from: 'Submitted', who: 'HR', reopen: function (r, me, why) { return { status: 'Returned', approvedBy: '', lockedAt: '', comment: why }; }, approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
-  Contract_Bills: { from: 'Checked', who: 'HR', approve: function () { return { status: 'Approved' }; }, back: function (r, me, why) { return { status: 'Returned', note: why }; } },
-  Purchase_Orders: { from: 'With Admin', who: 'Purchase', approve: function (r, me, why) { return { status: r.after ? 'Received' : 'Approved', approvedBy: me.operator, approvedAt: now_(), comment: why }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } }
+  Pay_Runs: { from: 'Submitted', who: 'HR', action: 'PAYROLL_LOCKED', reopen: function (r, me, why) { return { status: 'Returned', approvedBy: '', lockedAt: '', comment: why }; }, approve: function (r, me) { return { status: 'Approved', approvedBy: me.operator, lockedAt: now_() }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } },
+  Contract_Bills: { from: 'Checked', who: 'HR', action: 'BILL_APPROVED', approve: function () { return { status: 'Approved' }; }, back: function (r, me, why) { return { status: 'Returned', note: why }; } },
+  Purchase_Orders: { from: 'With Admin', who: 'Purchase', action: 'ORDER_APPROVED', approve: function (r, me, why) { return { status: r.after ? 'Received' : 'Approved', approvedBy: me.operator, approvedAt: now_(), comment: why }; }, back: function (r, me, why) { return { status: 'Returned', comment: why }; } }
 };
 function decide_(b, me) {
   const rule = Object.prototype.hasOwnProperty.call(DECISIONS, b.table) ? DECISIONS[b.table] : null, code = String(b.code || ''), why = text_(b.comment, 500);
@@ -279,6 +279,7 @@ function decide_(b, me) {
   if (Number(b.version) !== rec.version) throw fail_('CLASH', rule.who + ' has changed this record in the meantime. Look at it again before you decide.');
   if (b.decision !== 'approve' && why.length < 3) throw fail_('BAD_INPUT', 'Write what ' + rule.who + ' has to correct.');
   if (b.decision === 'reopen') reopenRun_(rec);
+  if (after) seenByAdmin_(rec, why);
   if (bill) {
     if ((rec.recovery || 0) > recoverable_(rec.contractorId, rec.billId) + 0.001) refuse_('The open advances are smaller now than the recovery on this bill. Return it to HR.');
     const wo = findRow_('Work_Orders', 'workOrderId', rec.workOrderId);
@@ -286,7 +287,7 @@ function decide_(b, me) {
     if (wo && typeof wo.value === 'number' && used + (rec.amount || 0) > wo.value && why.length < 3) throw fail_('OVER_VALUE', 'This bill takes the work order above its value. Give a reason to approve the extra amount.');
   }
   applyChange_(b.table, rec, b.decision === 'approve' ? rule.approve(rec, me, why) : b.decision === 'reopen' ? rule.reopen(rec, me, why) : rule.back(rec, me, why), code, me, why, '');
-  audit_(me, b.decision === 'approve' ? { Pay_Runs: 'PAYROLL_LOCKED', Contract_Bills: 'BILL_APPROVED', Purchase_Orders: 'ORDER_APPROVED' }[b.table] : b.decision === 'reopen' ? 'PAYROLL_REOPENED' : 'RETURNED_TO_' + rule.who.toUpperCase(), rec[t.key], why, code);
+  audit_(me, b.decision === 'approve' ? rule.action : b.decision === 'reopen' ? 'PAYROLL_REOPENED' : 'RETURNED_TO_' + rule.who.toUpperCase(), rec[t.key], why, code);
   if (bill) recoverAdvances_(rec, code, me);
   if (after) afterApproved_(rec, code, me);
   return answer();

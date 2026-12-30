@@ -15,7 +15,7 @@ const toSigned = buf => Array.from(buf, b => (b > 127 ? b - 256 : b));
 const iter = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
 
 class Sheet {
-  constructor(name) { this.name = name; this.cells = []; this.formats = []; this.maxRows = 1000; this.maxCols = 26; }
+  constructor(name) { this.name = name; this.cells = []; this.formats = []; this.notes = {}; this.rules = {}; this.maxRows = 1000; this.maxCols = 26; }
   getName() { return this.name; }
   getMaxRows() { return this.maxRows; }
   getMaxColumns() { return this.maxCols; }
@@ -25,6 +25,7 @@ class Sheet {
   getLastColumn() { return Math.max(0, ...this.cells.map(r => { let n = (r || []).length; while (n && (r[n - 1] === '' || r[n - 1] === undefined)) n--; return n; })); }
   deleteColumns(from, n) { this.cells.forEach(r => r && r.splice(from - 1, n)); this.maxCols -= n; }
   setFrozenRows() {}
+  deleteRow(r) { if (r > this.maxRows) throw new Error('Out of bounds'); this.cells.splice(r - 1, 1); this.formats.splice(r - 1, 1); this.maxRows--; const n = {}; for (const k in this.notes) { const [a, b] = k.split(',').map(Number); if (a !== r) n[(a > r ? a - 1 : a) + ',' + b] = this.notes[k]; } this.notes = n; }
   getRange(r, c, h = 1, w = 1) {
     if (r < 1 || c < 1 || h < 1 || w < 1 || r + h - 1 > this.maxRows || c + w - 1 > this.maxCols) throw new Error(`Range out of bounds on ${this.name}: ${r},${c},${h},${w}`);
     const sh = this;
@@ -38,7 +39,12 @@ class Sheet {
         return range;
       },
       setNumberFormats(f) { f.forEach((l, i) => l.forEach((v, j) => { (sh.formats[r - 1 + i] ||= [])[c - 1 + j] = v; })); return range; },
-      setFontWeight: () => range
+      setFontWeight: () => range,
+      getValue: () => range.getValues()[0][0], setValue: v => range.setValues(Array.from({ length: h }, () => Array(w).fill(v))), setNumberFormat: f => range.setNumberFormats(Array.from({ length: h }, () => Array(w).fill(f))),
+      clearContent() { for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) if (sh.cells[r - 1 + i]) sh.cells[r - 1 + i][c - 1 + j] = ''; return range; },
+      getSheet: () => sh, getRow: () => r, getColumn: () => c, getNumRows: () => h, getNumColumns: () => w, getA1Notation: () => { const at = (x, y) => { let t = ''; for (; y; y = Math.floor((y - 1) / 26)) t = String.fromCharCode(65 + (y - 1) % 26) + t; return t + x; }; return at(r, c) + (h * w > 1 ? ':' + at(r + h - 1, c + w - 1) : ''); },
+      setNote(t) { sh.notes[r + ',' + c] = t; return range; }, getNote: () => sh.notes[r + ',' + c] || '', clearNote() { delete sh.notes[r + ',' + c]; return range; },
+      setDataValidation(v) { sh.rules[r + ',' + c] = v; return range; }, clearDataValidations() { for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) delete sh.rules[(r + i) + ',' + (c + j)]; return range; }, insertCheckboxes() { sh.rules[r + ',' + c] = 'checkbox'; if (range.getValue() === '') range.setValue(false); return range; }
     };
     return range;
   }
@@ -54,11 +60,11 @@ class Sheet {
     if (/^(true|false)$/i.test(v)) return /^true$/i.test(v);
     return v;
   }
-  clone() { const s = new Sheet(this.name); Object.assign(s, { cells: this.cells.map(r => r && r.slice()), formats: this.formats.map(r => r && r.slice()), maxRows: this.maxRows, maxCols: this.maxCols }); return s; }
+  clone() { const s = new Sheet(this.name); Object.assign(s, { cells: this.cells.map(r => r && r.slice()), formats: this.formats.map(r => r && r.slice()), notes: { ...this.notes }, rules: { ...this.rules }, maxRows: this.maxRows, maxCols: this.maxCols }); return s; }
 }
 
 export function createGoogle({ environment = 'TEST', user = OWNER, openTables = null, firstNumbers = {} } = {}) {
-  const g = { user, props: {}, cache: {}, files: {}, folders: {}, triggers: [], mails: [], logs: [], failAfterWrites: Infinity, writes: 0, clock: 0 };
+  const g = { user, props: {}, cache: {}, files: {}, folders: {}, triggers: [], mails: [], toasts: [], logs: [], failAfterWrites: Infinity, writes: 0, clock: 0 };
   const makeFolder = (name, parent) => {
     const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
       getSharingAccess: () => f.sharing, getEditors: () => [], getViewers: () => [], createFolder: n => makeFolder(n, f),
@@ -70,7 +76,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     g.folders[f.id] = f; return f;
   };
   const makeFile = (name, parent, body) => {
-    const f = { id: newId('file'), name, parent, trashed: false, made: new Date(), getDateCreated: () => f.made, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
+    const f = { id: newId('file'), name, parent, trashed: false, made: new Date(Date.now() + g.clock), getDateCreated: () => f.made, sharing: 'PRIVATE', description: '', ...body, getSharingAccess: () => f.sharing, editors: [], getEditors: () => f.editors, getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + f.id,
       getParents: () => iter([f.parent]), moveTo(p) { f.parent = p; }, getMimeType: () => f.type, getSize: () => (f.bytes || []).length, setDescription(d) { f.description = d; }, getDescription: () => f.description,
       getBlob: () => ({ getName: () => f.name, getContentType: () => f.type, getBytes: () => f.bytes, getDataAsString: () => Buffer.from(f.bytes.map(x => x & 255)).toString('utf8') }),
       makeCopy: (n, p) => makeFile(n, p, f.sheets ? { sheets: f.sheets.map(s => s.clone()) } : { bytes: f.bytes, type: f.type }) };
@@ -80,6 +86,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   const book = file => ({
     getId: () => file.id, setSpreadsheetTimeZone() {}, getSheets: () => file.sheets.slice(), getSheetByName: n => file.sheets.find(s => s.name === n) || null,
     insertSheet(n) { if (file.sheets.some(s => s.name === n)) throw new Error('A sheet with that name exists.'); const s = new Sheet(n); file.sheets.push(s); return s; },
+    toast(text) { g.toasts.push(text); },
     deleteSheet(s) { file.sheets.splice(file.sheets.indexOf(s), 1); }
   });
   const rawSet = Sheet.prototype.getRange;
@@ -108,8 +115,8 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     DriveApp: { Access: { PRIVATE: 'PRIVATE', ANYONE: 'ANYONE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, createFolder: n => makeFolder(n, rootFolder),
       getFolderById(id) { if (!g.folders[id]) throw new Error('No item with the given ID could be found.'); return g.folders[id]; }, getFileById(id) { if (!g.files[id]) throw new Error('No item with the given ID could be found.'); return g.files[id]; },
       getStorageUsed: () => 1e9, getStorageLimit: () => 15e9 },
-    SpreadsheetApp: { create: n => book(makeFile(n, rootFolder, { sheets: [new Sheet('Sheet1')] })), openById: id => { const f = g.files[id]; if (!f || !f.sheets) throw new Error('Document not found'); return guarded(book(f)); }, flush() { if (g.failFlush) { g.failFlush = false; throw new Error('Service Spreadsheets failed'); } } },
-    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => {}, getOAuthToken: () => 'token-of-the-script', getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn })), newTrigger: fn => { const t = { fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
+    SpreadsheetApp: { create: n => book(makeFile(n, rootFolder, { sheets: [new Sheet('Sheet1')] })), openById: id => { const f = g.files[id]; if (!f || !f.sheets) throw new Error('Document not found'); return guarded(book(f)); }, newDataValidation() { const v = { requireValueInList(l) { v.list = l; return v; }, setAllowInvalid(x) { v.allow = x; return v; }, build: () => ({ list: v.list, allow: v.allow }) }; return v; }, flush() { if (g.failFlush) { g.failFlush = false; throw new Error('Service Spreadsheets failed'); } } },
+    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => {}, getOAuthToken: () => 'token-of-the-script', getProjectTriggers: () => g.triggers.map(t => ({ getHandlerFunction: () => t.fn, getTriggerSourceId: () => t.source || null, of: t })), deleteTrigger: x => { g.triggers.splice(g.triggers.indexOf(x.of), 1); }, newTrigger: fn => { const t = { fn }; const b = { forSpreadsheet: id => { t.source = id; return b; }, onEdit: () => { t.on = 'EDIT'; return b; }, onChange: () => { t.on = 'CHANGE'; return b; }, timeBased: () => b, everyDays: () => b, atHour: h => { t.hour = h; return b; }, inTimezone: z => { t.zone = z; return b; }, create() { g.triggers.push(t); } }; return b; } },
     MailApp: { sendEmail: (to, subject, body) => g.mails.push({ to, subject, body }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) }
   };
@@ -119,6 +126,15 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   g.run = code => { vm.runInContext('PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};', g.context); try { return vm.runInContext(code, g.context); } finally { g.locked = false; } };
   g.post = body => { try { return JSON.parse(vm.runInContext('doPost', g.context)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text); } finally { g.locked = false; } };
   g.sheet = (db, table) => g.files[g.props['DB_' + db]].sheets.find(s => s.name === table);
+  /* A person in the sheet. As in Google the edit is there at once, and the script hears of it afterwards. Only one cell comes with its old and its new value. later: gives the event back instead of telling the script. */
+  g.typeCells = (db, table, row, col, values, { user = OWNER, later = false } = {}) => {
+    const file = g.files[g.props['DB_' + db]], sh = file.sheets.find(s => s.name === table), range = sh.getRange(row, col, values.length, values[0].length), one = values.length === 1 && values[0].length === 1, was = one ? range.getValue() : '';
+    range.setValues(values); const now = one ? range.getValue() : '', word = v => v === '' ? undefined : typeof v === 'boolean' ? String(v).toUpperCase() : String(v);
+    const e = { source: book(file), range, user: { getEmail: () => user }, ...(one ? { value: word(now), oldValue: word(was) } : {}) };
+    return later ? e : g.hear(db, 'EDIT', e);
+  };
+  g.hear = (db, on, e) => { const t = g.triggers.filter(x => x.on === on && x.source === g.props['DB_' + db]); if (t.length > 1) throw new Error('Two triggers'); if (!t.length) return null; try { return vm.runInContext(t[0].fn, g.context)(e); } finally { g.locked = false; } };
+  g.changed = (db, changeType) => g.hear(db, 'CHANGE', { source: book(g.files[g.props['DB_' + db]]), changeType, user: { getEmail: () => OWNER } });
   g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
   /** Switches the service "Drive API" on. textOf: gives the text that Google reads from the bytes of a photo. how: 'no permission' when the script may not fetch the text.
    * As in real Google the service itself gives only the first 1,000 letters of an export, inside an error message, and the whole text comes from its address. */
@@ -151,7 +167,7 @@ export function readyGoogle(options) {
     if (!two.ok) throw new Error(two.error);
     s[seat] = { ...one, ...two };
   }
-  g.pins = pins; g.seats = s;
+  g.pins = pins; g.seats = s; if (options && options.sheets) { g.run('sheetsOn()'); g.run('dailyBackup()'); }
   g.as = (seat, action, body = {}) => g.post({ action, token: g.seats[seat].session.token, ...body });
   g.signIn = (seat, extra = {}) => { const r = g.post({ action: 'signIn', username: seat === 'admin' ? 'chief' : seat + '.desk', pin: pins[seat], operator: 'Test ' + seat, ...extra }); if (r.ok) g.seats[seat] = r; return r; };
   return g;
