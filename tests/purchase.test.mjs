@@ -195,6 +195,10 @@ test('Hire is billed by its periods, and repair or testing is confirmed by Store
   const b = bill(g, r, [[lines(g, r)[0].lineId, 2, 900, 18]]); fine(billStep(g, b)); no(done(1), /passed for these goods/);
 });
 
+test('A vendor is never saved with the GST number of BALSONS', () => {
+  const g = open(); g.run('LETTERHEAD.gstin = ' + JSON.stringify(ODISHA)); no(one(g, 'purchase', 'Vendors', { name: 'Mixed up', gstin: ODISHA }), /GSTIN of BALSONS/);
+  const v = vendor(g, { name: 'Other', gstin: '' }); no(change(g, 'purchase', 'Vendors', row(g, 'Vendors', 'vendorId', v), { gstin: ODISHA }), /GSTIN of BALSONS/);
+});
 test('The payment day follows the acceptance: 45 days, and 15 for a small enterprise without an agreement', () => {
   const g = open(), run = data => { const w = whole(g, { vendorId: vendor(g, data) }); accept(g, arrive(g, w.line, 10)); const b = bill(g, w.id, [[w.line, 10, 100, 0]], { billDate: day(-3) }); fine(billStep(g, b)); return vb(g, b).dueDate; };
   assert.equal(run({ name: 'Large', gstin: '' }), day(45)); assert.equal(run({ name: 'Small', gstin: '', size: 'Micro' }), day(15)); assert.equal(run({ name: 'Agreed', gstin: '', size: 'Small', agreement: true, payDays: 30 }), day(30)); assert.equal(run({ name: 'Other', gstin: '', payDays: 60 }), day(60));

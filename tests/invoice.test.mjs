@@ -48,6 +48,13 @@ test('A quotation, a bill without GST and a paper that is made out to somebody e
   assert.equal(read(TOP('Q-1', '05-Oct-2026', ALPHA, 'Proforma Invoice') + ROWS + END).paper, 'Proforma invoice'); assert.equal(read(TOP('Q-1', '05-Oct-2026', ALPHA, 'BILL OF SUPPLY') + ROWS + END).paper, 'Bill without GST'); assert.equal(read(TOP('Q-1', '05-Oct-2026', ALPHA, 'INVOICE') + ROWS + END).paper, '', 'a person chooses');
   const other = gstin('27', 'OTHER' + '1234' + 'K'); assert.equal(read((TOP('9', '05-Oct-2026') + ROWS + END).replace(US, other)).buyer.v, other); assert.equal(read(TOP('9', '05-Oct-2026') + ROWS + END, { vendors: [{ gstin: ALPHA }] }).gstin.v, ALPHA);
 });
+test('The number of BALSONS is never taken for the number of the vendor, wherever Google writes it', () => {
+  // Google often reads the box of the buyer first, or both boxes side by side.
+  const first = `TAX INVOICE\nGSTIN: ${US}\nSample Market Road, Pune 411037\nALPHA SAMPLE TOOLS\nBuyer\nGSTIN/UIN: ${ALPHA}\nInvoice No: 5\nDate: 05-Oct-2026\n` + ROWS + END;
+  for (const ours of [[US], [US, US], ['', US], US]) { const r = read(first, { ours }); assert.deepEqual([r.gstin, r.buyer], [{ v: ALPHA, is: 'check' }, { v: US, is: 'sure' }]); }
+  assert.equal(read(`TAX INVOICE\nGSTIN: ${US}\nInvoice No: 5\n` + ROWS + END).gstin.v, '', 'the only number on the paper is that of BALSONS');
+  assert.deepEqual(read(first, { vendors: [{ gstin: ALPHA }, { gstin: '' }, {}] }).gstin, { v: ALPHA, is: 'sure' }, 'a vendor of the list'); assert.equal(read(first, { vendors: [{ gstin: US }] }).gstin.v, ALPHA, 'a vendor that was saved with the number of BALSONS');
+});
 test('An item of our list is offered only when the words and every size are the same', () => {
   const l = [{ itemId: 'A', name: 'Sample ring spanner 30 mm', spec: 'chrome' }, { itemId: 'B', name: 'Sample ring spanner 32 mm', spec: '' }, { itemId: 'C', name: 'Rope', spec: '' }]; assert.equal(I.like('SAMPLE RING SPANNER 32MM', l).itemId, 'B'); assert.equal(I.like('Sample Ring Spanner 41 MM', l), null); assert.equal(I.like('Rope', l), null, 'one word is too little'); assert.equal(I.like('Sample ring spanner', l), null); assert.equal(I.like('', l), null);
 });

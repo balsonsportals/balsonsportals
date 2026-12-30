@@ -60,6 +60,7 @@ function checkVendor_(c) {
     if (whereIs_('Vendor_Bills', 'vendorId', c.rec.vendorId).some(function (b) { return b.status !== 'Paid'; })) refuse_(c.rec.name + ' has a bill that is not paid. Block the vendor instead.');
     return;
   }
+  if (c.data.gstin && ourGstins_().indexOf(c.data.gstin) !== -1) refuse_(c.data.gstin + ' is the GSTIN of BALSONS. Enter the number of the vendor.', 'BAD_INPUT');
   const v = next_(c), others = rows_('Vendors').filter(function (x) { return x.status !== 'Cancelled' && x.recordId !== (c.rec || {}).recordId; });
   const twin = others.filter(function (x) { return sameText_(x.name) === sameText_(v.name) || (v.gstin && x.gstin === v.gstin); })[0];
   if (twin) refuse_(twin.name + ' is in the list already as ' + twin.vendorId + (v.gstin && twin.gstin === v.gstin ? ' with this GSTIN' : '') + '.', 'IN_USE');
