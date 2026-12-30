@@ -84,7 +84,7 @@ function buying(g) {
     return id;
   };
   const line = id => of('Purchase_Order_Lines', 'orderId', id), come = (id, qty, party, data) => { const ref = save(g, 'gate', ['Material_Inward', { date: day(g.clock / 86400000), party, vehicle: CAR, category: 'Tools', orderLineId: line(id).lineId, qty }])[0].key; if (data) save(g, 'store', ['Gate_Acceptance', { gateRef: ref, ...data }]); };
-  const bill = (id, billNo, qty, ago) => buy(['Vendor_Bills', { orderId: id, billNo, billDate: day(ago), lines: [[line(id).lineId, qty, line(id).rate, 18]] }])[0].key;
+  const bill = (id, billNo, qty, ago) => buy(['Vendor_Bills', { orderId: id, billNo, file: 'sample-file-of-a-bill', billDate: day(ago), lines: [[line(id).lineId, qty, line(id).rate, 18]] }])[0].key;
   const near = { quoteReason: 'Only these dealers are near the site' }, o = {};
   on(-20); o.paid = order(1, 'HF-005', 3, 18200, 'sent', { requiredBy: day(-10), ...near }); on(-12); come(o.paid, 3, 'Sample Tools Centre', {});
   o.late = order(2, 'LR-004', 6, 3400, 'sent', { requiredBy: day(-3), ...near }); on(-5); o.short = order(1, 'PT-002', 5, 2950, 'sent', { requiredBy: day(-1), ...near });
@@ -159,4 +159,20 @@ export function boughtBefore(g) {
     const vendorId = row(g, 'Vendors', 'name', p.name).vendorId, r = ask(g, 'purchase', 'boughtBefore', { data: { vendorId, kind: 'Goods', billNo: p.no, billDate: day(-p.ago), paper: i ? 'Quotation' : 'Tax invoice', taxKind: 'CGST and SGST', total: worth(p).total, paid: true, came: true, note: '', lines: p.lines.map(l => ({ name: l[0], hsn: l[1], qty: l[2], unit: l[3], rate: l[4], gst: 18 })) } }), o = row(g, 'Purchase_Orders', 'orderId', r.key);
     if (!i) ask(g, 'admin', 'decide', { table: 'Purchase_Orders', recordId: o.recordId, version: o.version, decision: 'approve' }); return r.key;
   });
+}
+/** Some months of buying from two vendors, two bills that look alike, a price that is too high, and rules that were learned from corrections. */
+export function vendorYear(g) {
+  const SOCKET = 'Impact socket 32 mm', v = n => row(g, 'Vendors', 'name', n).vendorId, A = v('Sample Tools Centre'), B = v('Sample Traders'), decide = (table, r, decision = 'approve', comment = '') => ask(g, 'admin', 'decide', { table, recordId: r.recordId, version: r.version, decision, comment });
+  const buy = (vendorId, billNo, ago, rate, ok = true, paid = true) => { const r = ask(g, 'purchase', 'boughtBefore', { data: { vendorId, kind: 'Goods', billNo, billDate: day(-ago), paper: 'Tax invoice', taxKind: 'CGST and SGST', total: Math.round(rate * 1180) / 100, paid, came: true, note: '', file: 'sample-file-of-a-bill', lines: [{ name: SOCKET, hsn: '8204', qty: 10, unit: 'NOS', rate, gst: 18 }] } }); if (ok) decide('Purchase_Orders', row(g, 'Purchase_Orders', 'orderId', r.key)); };
+  buy(A, 'STC/1204', 190, 610); buy(B, 'ST/0188', 140, 585); buy(A, 'STC/1650', 95, 632); buy(A, 'STC/2010', 38, 650, true, false); buy(A, 'STC/2301', 3, 860, false, false);
+  const line = row(g, 'Purchase_Order_Lines', 'orderId', g.orders.fuel); save(g, 'gate', ['Material_Inward', { date: day(0), party: 'Sample Traders', vehicle: CAR, category: 'Consumables', orderLineId: line.lineId, qty: 400 }]); save(g, 'store', ['Gate_Acceptance', { gateRef: g.table('Material_Inward').at(-1).ref }]);
+  for (const billNo of ['ST/1005', 'ST/I005']) save(g, 'purchase', ['Vendor_Bills', { orderId: g.orders.fuel, billNo, billDate: day(0), paper: 'Tax invoice', file: 'sample-file-of-a-bill', lines: [[line.lineId, 200, 92, 18]] }]);
+  save(g, 'purchase', ['Learned_Rules', { kind: 'Item', vendorId: A, words: 'IMP SOCKET 32', name: SOCKET, unit: 'NOS', hsn: '8204', source: 'STC/1650' }]); decide('Learned_Rules', g.table('Learned_Rules')[0]);
+  save(g, 'purchase', ['Learned_Rules', { kind: 'Item', vendorId: B, words: 'HSD', itemId: row(g, 'Buy_Items', 'name', 'Diesel').itemId, unit: 'LTR', source: 'ST/0188' }]);
+}
+/** The tab ADD A RECORD of a real database of the site as a page, with columns A to C and the numbers of the rows. */
+export function addRecordTab(g) {
+  g.run('sheetsOn()'); const sh = g.sheet('store', 'ADD A RECORD'), put = (r, v) => g.typeCells('store', 'ADD A RECORD', r, 2, [[v]]); put(4, 'Vendors'); const n = sh.getLastRow(), names = sh.getRange(9, 1, n - 8, 1).getValues().map(r => r[0]), at = w => 9 + names.findIndex(x => String(x).startsWith(w)); put(at('Name'), 'Sample Paints'); put(at('Goods') > 8 ? at('Goods') : at('Name'), at('Goods') > 8 ? 'Paint and primer' : 'Sample Paints');
+  const rows = sh.getRange(1, 1, Math.min(n, 18), 3).getValues(), esc = x => String(x === false ? '\u2610' : x === true ? '\u2611' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return '<style>body{margin:0;padding:22px;font:15px Arial,sans-serif;color:#202124;background:#fff}table{border-collapse:collapse}td,th{border:1px solid #d5d8dc;height:27px;padding:0 9px;text-align:left}th{background:#f3f5f6;color:#5f6b73;font-weight:400;text-align:center}td{min-width:210px;max-width:440px}td:nth-child(4){color:#5f6b73}.b td{font-weight:700}p{margin:14px 0 0;color:#5f6b73}</style><table><tr><th></th><th>A</th><th>B</th><th>C</th></tr>' + rows.map((r, i) => '<tr id="r' + (i + 1) + '"' + ([0, 7].includes(i) ? ' class="b"' : '') + '><th>' + (i + 1) + '</th>' + (i === 1 ? '<td colspan="3">' + esc(r[0]) + '</td>' : r.map((x, j) => '<td id="c' + 'ABC'[j] + (i + 1) + '">' + esc(x) + '</td>').join('')) + '</tr>').join('') + '</table>';
 }

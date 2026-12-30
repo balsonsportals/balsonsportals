@@ -62,7 +62,7 @@ describe('Help on the pages', { concurrency: 2 }, () => {
 
   test('NEW-37, NEW-38, NEW-39 Admin has the help too: steps, 15 questions or more, search, Hindi, and question marks that open their topic', async () => {
     const a = await on(readyGoogle({ purchase: true }), 'admin'), { p } = a; await a.go('help'); assert.equal(await p.locator('#hp details[data-s=admin]').count(), Object.keys(HELP.admin.topics).length); assert.ok(HELP.admin.faq.length >= 15);
-    let marks = 0; for (const v of Object.keys(HELP.admin.topics).filter(v => v !== 'orders')) { // orders wait on the screen Approvals
+    let marks = 0; for (const v of Object.keys(HELP.admin.topics).filter(v => !['orders', 'findings', 'sheets'].includes(v))) { // they have no screen of their own: orders and findings wait on the screen Approvals, sheets are in Google
       await a.go(v); for (const t of new Set(await p.$$eval('[data-go^="help:"]', x => x.map(e => e.dataset.go)))) { marks++; await a.go(t); assert.equal(await p.locator(`details[data-t="${t.slice(5)}"][open]`).count(), 1, v + ' opens ' + t); } }
     assert.ok(marks >= 15, marks + ' question marks'); await a.go('rates'); await p.click('#v-rates [data-go="help:rates"]'); await p.waitForSelector('details[data-t=rates][open] img'); await a.end();
   });

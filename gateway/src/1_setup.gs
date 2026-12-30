@@ -109,6 +109,8 @@ function restoreOneBackup() {
     BOOKS_ = {}; SHEETS_ = {};
     // Devices drop their copy and load again. Waiting entries on them stay and are sent.
     setProp_('EPOCH_' + db, String(Number(prop_('EPOCH_' + db) || 1) + 1));
+    setProp_('RESTORED_' + db, Date.now());                      // older backups say nothing about the records that are in use now
+    if (prop_('SHEETS_ON')) { sheetTriggers_(db); addTab_(db); }
     if (db === 'admin') {
       keep.forEach(function (c) {                              // a number given out after the backup is never given out again
         const now = rows_('Counters').filter(function (x) { return x.series === c.series; })[0];
@@ -131,6 +133,7 @@ function restoreOneBackup() {
 // ---------------------------------------------------------------------------
 function dailyBackup() {
   try { job_('Old registrations', eraseOld_); } catch (err) { /* noted as a failed job; the backup is made all the same */ }
+  try { job_('Sheets and portals', sheetsBeforeBackup_); } catch (err) { /* the same */ }
   return job_('Backup', backupAll_);
 }
 function dailyDigest() {
@@ -211,12 +214,14 @@ function digest_() {
   C.DATE_GROUPS.forEach(function (g) { body = body.concat(part((g[0] === 'expired' ? '' : 'due ').toUpperCase() + g[1].toUpperCase(), items.filter(function (i) { return i.days >= g[2] && i.days <= g[3]; }).map(line))); });
   const asked = rows_('Purchase_Orders').filter(function (o) { return o.status === 'With Admin'; }), vendor = {}; if (asked.length) rows_('Vendors').forEach(function (v) { vendor[v.vendorId] = v.name; });
   body = part('ORDERS THAT WAIT FOR YOUR APPROVAL', asked.map(function (o) { return '  ' + o.orderId + '  ' + (vendor[o.vendorId] || o.vendorId) + ', Rs ' + Number(o.total).toLocaleString('en-IN'); })).concat(body);
+  const bought = vendorDigest_(); body = part('BILLS WITH A CRITICAL FINDING, FOR YOU TO DECIDE', bought.bills).concat(body);
+  if (bought.rules) body = body.concat('LEARNED RULES THAT WAIT FOR YOUR APPROVAL: ' + bought.rules, '');
   body = body.concat(part('AT OR BELOW THE REORDER LEVEL', low.map(function (t) { return '  ' + t.itemId + ' ' + t.name + ': ' + t.qty + ' ' + t.uom + ', reorder level ' + t.minPar; })));
   body = body.concat(part('COUNT NOT CONFIRMED (TBD)', tbd.map(function (t) { return '  ' + t.itemId + ' ' + t.name; })));
   body = body.concat(part('FAILED JOBS', failed.map(function (j) { return '  ' + j.job + ': ' + j.detail; })));
   if (!body.length) return { detail: 'Nothing to report, no e-mail sent', emailed: false, items: 0 };
   MailApp.sendEmail(OWNER_EMAIL, 'BALSONS' + TAG + ' daily digest ' + C.todayIndia(), body.join('\n') + '\nOpen the portal for details. This e-mail is sent by the BALSONS gateway.');
-  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs' + (asked.length ? ', ' + asked.length + ' orders to approve' : ''), emailed: true, items: items.length };
+  return { detail: items.length + ' dates, ' + low.length + ' low stock, ' + failed.length + ' failed jobs' + (asked.length ? ', ' + asked.length + ' orders to approve' : '') + (bought.bills.length ? ', ' + bought.bills.length + ' bills to decide' : ''), emailed: true, items: items.length };
 }
 // ---------------------------------------------------------------------------
 // Set-up helpers
