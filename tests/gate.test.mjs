@@ -39,7 +39,7 @@ test('NEW-27, R-GT-02 worker check-in: known workers only, once at a time, with 
 test('Time in and out: the status follows the time, wrong times are refused, and a forgotten check-out gets no invented time', () => {
   const g = readyGoogle(), visitor = d => make(g, 'Visitors', { name: 'Visitor Example', host: 'Test Host', timeIn: now(), ...d });
   no(visitor({ timeIn: at(60) }), /time in cannot be in the future/); no(visitor({ timeOut: at(-60) }), /before the time in/);
-  const v = byId(g, 'Visitors', saved(visitor({ timeIn: at(-5) }))); no(change(g, 'Visitors', v, { timeOut: at(-60) }), /before the time in/); no(change(g, 'Visitors', v, { timeOut: at(60) }), /in the future/);
+  const v = byId(g, 'Visitors', saved(visitor())); no(change(g, 'Visitors', v, { timeOut: at(-60) }), /before the time in/); no(change(g, 'Visitors', v, { timeOut: at(60) }), /in the future/);
   saved(change(g, 'Visitors', v, { status: 'Left' })); let x = byId(g, 'Visitors', v); assert.equal(x.status, 'Left'); assert.ok(x.timeOut, 'today the time of the entry is used');
   no(change(g, 'Visitors', x, { status: 'Inside' }), /marked out already/);
   const old = byId(g, 'Visitors', saved(visitor({ timeIn: at(-1500) }))); saved(change(g, 'Visitors', old, { status: 'Left' })); x = byId(g, 'Visitors', old); assert.deepEqual([x.status, x.timeOut], ['Left', '']);
