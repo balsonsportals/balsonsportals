@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readyGoogle, OWNER } from './google-emulator.mjs';
-import { tool, vendor, whole, row, change, fine } from './purchase-data.mjs';
+import { tool, vendor, whole, row, change, fine, PUNE } from './purchase-data.mjs';
 
 const D = createRequire(import.meta.url)('../shared/dictionary.js');
 const col = (table, name) => D.columns(table).findIndex(c => c.name === name) + 1, at = (g, table, key, value) => g.table(table).findIndex(r => r[key] === value) + 2;
@@ -36,6 +36,13 @@ test('R-VI-01 A value typed in a sheet reaches the portal with the next sync, da
   assert.ok(JSON.stringify(g.as('purchase', 'changes', { since: {}, epochs: {}, full: D.DATABASES })).includes(PHONE + '9'));
   assert.equal(g.run("typed_({ type: 'd' }, '5/1/2027')"), '2027-01-05'); assert.equal(g.run("typed_({ type: 'b' }, 'Yes')"), true);
   assert.match(type(g, 'Purchase_Orders', k, 'total', 1), /^Not saved/); assert.match(type(g, 'Purchase_Orders', k, 'status', 'Draft'), /^Not saved/); clean(g);
+});
+
+test('R-VI-01 A wrong e-mail or GSTIN of a vendor is refused in the sheet as in the portal, and the history holds what was there before', () => {
+  const g = START, v = vendor(g, { name: 'Sheet Check Vendor', email: '', gstin: PUNE }), r = at(g, 'Vendors', 'vendorId', v), now = () => row(g, 'Vendors', 'vendorId', v), one = now().version;
+  assert.match(type(g, 'Vendors', r, 'email', 'not an address'), /^Not saved\. E-mail/); assert.match(type(g, 'Vendors', r, 'gstin', PUNE.slice(0, 14) + 'X'), /^Not saved\. GSTIN/);
+  assert.deepEqual([now().email, now().gstin, now().version], ['', PUNE, one]);
+  assert.match(type(g, 'Vendors', r, 'contact', 'Sheet Tester'), /^Saved/); assert.deepEqual(history(g, 'Vendors', now().recordId).pop().changes, { contact: ['', 'Sheet Tester'] }); clean(g);
 });
 
 test('R-VI-02 Numbers, technical columns, sign-ins, history, audit log and pay tables cannot be typed over', () => {

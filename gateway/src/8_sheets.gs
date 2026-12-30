@@ -58,11 +58,12 @@ function sheetsState_() {
 /** Google calls this after a person has changed cells. Returns what was said, for the tests. */
 function sheetEdit(e) {
   PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};
-  const db = D.DATABASES.filter(function (d) { return prop_('DB_' + d) === e.source.getId(); })[0], sh = e.range.getSheet(), name = sh.getName();
+  const db = D.DATABASES.filter(function (d) { return prop_('DB_' + d) === e.source.getId(); })[0], name = e.range.getSheet().getName();
   if (!db || (name !== ADD_TAB && (!D.TABLES[name] || D.TABLES[name].db !== db))) return '';
   let said = '';
   try {
     said = patiently_(function () {
+      const sh = book_(db).getSheetByName(name);      // never the sheet of the event: Google keeps what is written there apart, and the rest of the script would still read what was typed
       const wrong = strangeEditor_(e, db);
       if (name === ADD_TAB) return wrong ? wrong : addEdit_(e, sh, db);
       return editedTable_(e, sh, name, db, wrong);
@@ -147,7 +148,7 @@ function oneCell_(e, sh, table, db, cols, row, i, wrong) {
   const cache = CacheService.getScriptCache(), key = 'cell ' + [table, t.internal ? row : c.name === 'recordId' ? row : rec.recordId, c.name].join(' '), kept = c.mask || c.secret ? null : JSON.parse(cache.get(key) || 'null');
   const was = kept && (t.internal || c.name === 'version' || kept.version === rec.version) ? kept.value : old;
   const keep = function (v, version) { if (!c.mask && !c.secret) cache.put(key, JSON.stringify({ value: v, version: version }), 21600); };
-  if (alike_(c, cur, was)) { writeCell_(sh, row, cols, i, was); return e.value !== undefined && !alike_(c, typed_(c, e.value), cur) ? 'A portal has saved this record in the same moment. Look at the cell and type it again if it is needed.' : ''; }      // typed back, or looked at already
+  if (alike_(c, cur, was)) { writeCell_(sh, row, cols, i, was); return e.value !== undefined && !alike_(c, typed_(c, e.value), cur) ? 'This cell was written again in the same moment. Look at it, and type the value once more if it is needed.' : ''; }      // typed back, or looked at already
   const back = function (why) {
     writeCell_(sh, row, cols, i, was); keep(was, c.name === 'version' ? was : rec.version); note_(sh, row, i + 1, why);
     audit_(sheetSeat_(), 'SHEET_EDIT_REFUSED', t.internal ? table : rec[t.key] || table, table + ', ' + c.heading + (c.mask || c.secret ? '' : ': ' + why.slice(0, 300)));
@@ -156,7 +157,8 @@ function oneCell_(e, sh, table, db, cols, row, i, wrong) {
   const no = wrong || lockedCell_(table, c); if (no) return back(no);
   if (newerInPortal_(db, table, rec, c, cur, e)) return 'A portal has changed this cell in the same moment. The value of the portal counts.';
   if (cur === was || (c.type === 'b' && typeof cur !== 'boolean')) return back('Write YES or NO.');
-  writeCell_(sh, row, cols, i, was); step_('checking the sheet edit');
+  writeCell_(sh, row, cols, i, was); SpreadsheetApp.flush(); step_('checking the sheet edit');
+  if (!alike_(c, rowAt_(table, row)[c.name], was)) throw new Error('The old value does not stand in the sheet again, so the new one cannot be checked.');
   const data = {}; data[c.name] = cur;
   try {
     const r = saveSheet_(table, rec, data);
@@ -335,7 +337,7 @@ function addTab_(db) {
   const book = book_(db); let sh = book.getSheetByName(ADD_TAB); if (!sh) sh = book.insertSheet(ADD_TAB);
   sh.getRange(1, 1, 8, 3).setNumberFormat('@').setValues([[ADD_TAB, '', ''], ['Choose a table, fill in the fields, then tick Save. The portal checks the record, gives it its number and sends it to every portal.', '', ''], ['', '', ''], ['Table', '', 'Choose from the list'], ['Save', '', 'Tick when everything is filled in'], ['Result', '', ''], ['', '', ''], ['Field', 'Value', 'What to write']]);
   sh.getRange(ADD_AT.table, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(addTables_(db), true).setAllowInvalid(false).build());
-  sh.getRange(ADD_AT.save, 2).setNumberFormat('General').insertCheckboxes(); sh.getRange(1, 1).setFontWeight('bold'); sh.getRange(8, 1, 1, 3).setFontWeight('bold');
+  sh.getRange(ADD_AT.save, 2).setNumberFormat('General').insertCheckboxes(); [230, 320, 380].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); }); sh.getRange(1, 1).setFontWeight('bold'); sh.getRange(8, 1, 1, 3).setFontWeight('bold');
   clearAdd_(sh);
 }
 function clearAdd_(sh) { const n = Math.max(1, sh.getLastRow() - ADD_AT.first + 1); sh.getRange(ADD_AT.first, 1, n, 3).clearDataValidations().clearContent(); }
