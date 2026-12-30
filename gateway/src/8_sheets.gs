@@ -58,11 +58,12 @@ function sheetsState_() {
 /** Google calls this after a person has changed cells. Returns what was said, for the tests. */
 function sheetEdit(e) {
   PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};
-  const db = D.DATABASES.filter(function (d) { return prop_('DB_' + d) === e.source.getId(); })[0], sh = e.range.getSheet(), name = sh.getName();
+  const db = D.DATABASES.filter(function (d) { return prop_('DB_' + d) === e.source.getId(); })[0], name = e.range.getSheet().getName();
   if (!db || (name !== ADD_TAB && (!D.TABLES[name] || D.TABLES[name].db !== db))) return '';
   let said = '';
   try {
     said = patiently_(function () {
+      const sh = book_(db).getSheetByName(name);      // never the sheet of the event: Google keeps what is written there apart, and the rest of the script would still read what was typed
       const wrong = strangeEditor_(e, db);
       if (name === ADD_TAB) return wrong ? wrong : addEdit_(e, sh, db);
       return editedTable_(e, sh, name, db, wrong);
@@ -156,7 +157,8 @@ function oneCell_(e, sh, table, db, cols, row, i, wrong) {
   const no = wrong || lockedCell_(table, c); if (no) return back(no);
   if (newerInPortal_(db, table, rec, c, cur, e)) return 'A portal has changed this cell in the same moment. The value of the portal counts.';
   if (cur === was || (c.type === 'b' && typeof cur !== 'boolean')) return back('Write YES or NO.');
-  writeCell_(sh, row, cols, i, was); step_('checking the sheet edit');
+  writeCell_(sh, row, cols, i, was); SpreadsheetApp.flush(); step_('checking the sheet edit');
+  if (!alike_(c, rowAt_(table, row)[c.name], was)) throw new Error('The old value does not stand in the sheet again, so the new one cannot be checked.');
   const data = {}; data[c.name] = cur;
   try {
     const r = saveSheet_(table, rec, data);

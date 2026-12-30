@@ -130,7 +130,8 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
   g.typeCells = (db, table, row, col, values, { user = OWNER, later = false } = {}) => {
     const file = g.files[g.props['DB_' + db]], sh = file.sheets.find(s => s.name === table), range = sh.getRange(row, col, values.length, values[0].length), one = values.length === 1 && values[0].length === 1, was = one ? range.getValue() : '';
     range.setValues(values); const now = one ? range.getValue() : '', word = v => v === '' ? undefined : typeof v === 'boolean' ? String(v).toUpperCase() : String(v);
-    const e = { source: book(file), range, user: { getEmail: () => user }, ...(one ? { value: word(now), oldValue: word(was) } : {}) };
+    const own = Object.assign(new Sheet(sh.name), { cells: sh.cells.map(l => l && l.slice()), maxRows: sh.maxRows, maxCols: sh.maxCols });      // Google keeps what the script writes through the event apart from the file that the script opens itself (seen on 30 Dec 2026), so here it is lost
+    const e = { source: { getId: book(file).getId, toast: book(file).toast }, range: own.getRange(row, col, values.length, values[0].length), user: { getEmail: () => user }, ...(one ? { value: word(now), oldValue: word(was) } : {}) };
     return later ? e : g.hear(db, 'EDIT', e);
   };
   g.hear = (db, on, e) => { const t = g.triggers.filter(x => x.on === on && x.source === g.props['DB_' + db]); if (t.length > 1) throw new Error('Two triggers'); if (!t.length) return null; try { return vm.runInContext(t[0].fn, g.context)(e); } finally { g.locked = false; } };

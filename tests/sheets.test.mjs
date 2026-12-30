@@ -38,6 +38,13 @@ test('R-VI-01 A value typed in a sheet reaches the portal with the next sync, da
   assert.match(type(g, 'Purchase_Orders', k, 'total', 1), /^Not saved/); assert.match(type(g, 'Purchase_Orders', k, 'status', 'Draft'), /^Not saved/); clean(g);
 });
 
+test('R-VI-01 A wrong e-mail or GSTIN of a vendor is refused in the sheet as in the portal, and the history holds what was there before', () => {
+  const g = START, v = vendor(g, { name: 'Sheet Check Vendor', email: '', gstin: '21ABCDE1234F1ZC' }), r = at(g, 'Vendors', 'vendorId', v), now = () => row(g, 'Vendors', 'vendorId', v), one = now().version;
+  assert.match(type(g, 'Vendors', r, 'email', 'not an address'), /^Not saved\. E-mail/); assert.match(type(g, 'Vendors', r, 'gstin', '21ABCDE1234F1ZX'), /^Not saved\. GSTIN/);
+  assert.deepEqual([now().email, now().gstin, now().version], ['', '21ABCDE1234F1ZC', one]);
+  assert.match(type(g, 'Vendors', r, 'contact', 'Sheet Tester'), /^Saved/); assert.deepEqual(history(g, 'Vendors', now().recordId).pop().changes, { contact: ['', 'Sheet Tester'] }); clean(g);
+});
+
 test('R-VI-02 Numbers, technical columns, sign-ins, history, audit log and pay tables cannot be typed over', () => {
   const g = START, id = tool(g), r = at(g, 'Tools', 'itemId', id), before = JSON.stringify(row(g, 'Tools', 'itemId', id));
   for (const [name, v] of [['itemId', 'X-1'], ['recordId', 'abc'], ['version', 99], ['rev', 1], ['entryCode', 'x'], ['updatedAt', 'x'], ['operator', 'Somebody']]) assert.match(type(g, 'Tools', r, name, v), /^Not saved/, name);
