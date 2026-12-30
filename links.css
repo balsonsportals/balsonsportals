@@ -1,0 +1,11 @@
+/* The page with the links to all portals (links.html). The colours of the portals come from balsons-ent-suite.css. */
+.lk-top { display: flex; align-items: center; gap: 22px; padding: 16px max(16px, (100% - 1080px) / 2); background: #fff; border-bottom: 4px solid var(--red); }
+.lk-top img { flex: none; } .lk-top h1 { font-size: 26px; } .lk-top p { margin: 2px 0 0; font-size: 16px; color: var(--muted); }
+.lk { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 1112px; margin: 0 auto; padding: 24px 16px 40px; align-items: start; }
+.lk section { overflow: hidden; background: #fff; border: 2px solid var(--c-900); border-radius: 12px; } .lk .lk-test { background: #FFFBEF; border: 2px dashed #B27A00; }
+.lk header { padding: 14px 20px; background: var(--c-900); } .lk h2 { font-size: 30px; line-height: 1.1; color: #fff; } .lk header p { margin: 4px 0 0; font-size: 16px; font-weight: 500; color: #fff; }
+.lk-test header { background: #FFD25E; } .lk .lk-test h2, .lk .lk-test header p { color: var(--ink); }
+.lk nav { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 20px; }
+.lk a { display: flex; flex-direction: column; justify-content: center; min-height: 76px; padding: 10px 16px; border-radius: 8px; background: var(--c-900); color: #fff; text-decoration: none; }
+.lk a:hover { background: var(--c-800); } .lk a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; } .lk b { font-size: 19px; line-height: 1.25; } .lk span { font-size: 14px; }
+@media (max-width: 760px) { .lk { grid-template-columns: 1fr; padding-top: 16px; } .lk-top { gap: 16px; } .lk-top img { width: 102px; height: 44px; } .lk-top h1 { font-size: 21px; } .lk-top p { font-size: 15px; } .lk nav { padding: 16px; } }

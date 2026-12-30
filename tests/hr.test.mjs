@@ -73,7 +73,8 @@ test('R-HR-05 leave: the days must fit, approval fills the muster, and cancellin
 
 test('R-HR-06 monthly payroll: worked out by the server, locked by Admin, paid, and opened again', () => {
   const g = readyGoogle(), w = workdays; saved(change(g, 'hr', 'Employees', ENGINEER, { otRate: 100, tds: 250, da: 2000 }));
-  bad(ask(g, 'submitPay', { month: day(0).slice(0, 7), category: 'Monthly' }), day(0) === Y.monthEnd(day(0).slice(0, 7)) ? /./ : /month ends on/);
+  const running = day(1).slice(0, 7);                       // on the last day of a month pay may be submitted already, so then the next month is asked for
+  bad(ask(g, 'submitPay', { month: running, category: 'Monthly' }), /month ends on/);
   mark(g, month(ENGINEER, MONTH, { [w[0]]: { mark: 'A' }, [w[1]]: { mark: 'HD' }, [w[2]]: { otHours: 3 } })); const id = MONTH + '|Monthly';
   const r = fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })), l = g.table('Pay_Lines')[0], n = Y.monthLength(MONTH), part = x => Math.round(x * (n - 1.5) / n + 1e-7);
   assert.equal(r.run.status, 'Submitted'); assert.equal(r.run.workers, 1); assert.equal(l.status, 'Active');
