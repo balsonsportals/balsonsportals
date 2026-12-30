@@ -76,7 +76,7 @@
 
   // ---------------------------------------------------------------- Activity log and backup
   let log = [], more = 0;
-  const DID = { create: 'Added', update: 'Changed', cancel: 'Cancelled' }, NAME = t => t.replace(/_/g, ' ').toLowerCase().replace(/ies$/, 'y').replace(/s$/, ''), words = h => h.changes.slice(0, 8).map(c => c[0] + ': ' + (h.operation === 'create' ? c[2] : (c[1] || '(empty)') + ' \u2192 ' + (c[2] || '(empty)'))).join(', ');
+  const DID = { create: 'Added', update: 'Changed', cancel: 'Cancelled' }, NAME = t => t.replace(/_/g, ' ').toLowerCase().replace(/ies$/, 'y').replace(/s$/, ''), words = h => h.changes.filter(c => h.operation !== 'create' || (c[2] !== '' && c[0] !== 'Balances In The Evening')).slice(0, 8).map(c => c[0] + ': ' + (h.operation === 'create' ? c[2] : (c[1] || '(empty)') + ' \u2192 ' + (c[2] || '(empty)'))).join(', ');
   /** The changes of some days, from the server. Report E04 uses it too. */
   const changesOf = (from, to) => X.call('expenseLog', { from: from, to: to }, 120000);
   const logRows = () => log.filter(h => (!$('lg-what').value || h.operation === $('lg-what').value) && W.matches($('lg-find').value, h.operator, h.key, NAME(h.table), h.reason, words(h)));
