@@ -4,10 +4,10 @@ self.BALSONS_PICTURES = {
  "files": {
   "common": {
    "signin": [
-    { "file": "common-signin-1.webp", "w": 436, "h": 693 }
+    { "file": "common-signin-1.webp", "w": 1240, "h": 736 }
    ],
    "firstpin": [
-    { "file": "common-firstpin-1.webp", "w": 436, "h": 505 }
+    { "file": "common-firstpin-1.webp", "w": 1240, "h": 736 }
    ],
    "menu": [
     { "file": "common-menu-1.webp", "w": 1240, "h": 760 },
