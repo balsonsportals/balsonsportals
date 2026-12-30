@@ -79,7 +79,7 @@ The owner of the Google account may type in the databases. Every edit goes throu
 - Google cannot forbid the owner of a file to delete rows, move columns or sort. The portal cannot put these back. It sends an e-mail at once, and every night before the backup it compares all records with the last backup and the history. It corrects nothing silently.
 - The databases stay shared with nobody. An edit by any other person is refused and reported.
 
-So far this was tried only in the imitation of Google.
+Google keeps what a script writes through an edit event (`e.range`, `e.source`) apart from the file that the script opens itself. So the script always works with its own copy of the sheet.
 
 ## Rules
 
