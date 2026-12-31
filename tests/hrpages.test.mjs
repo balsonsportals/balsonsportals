@@ -132,11 +132,11 @@ test('HR-17, R-HR-06 month totals: typed, pasted from Excel, saved, and used by 
 });
 
 test('HR-21, R-HR-06 overtime as food allowance: chosen in the form of the worker, named on the slip', async () => {
-  const a = await hr({ prepare: g => ask(g, 'monthTotals', { month: MONTH, list: [{ empId: ENGINEER, present: 20, weekOff: 4, leave: 1, otHours: 39 }] }) }), { p, g } = a; await a.go('monthly'); await W.step(a.row('#d-list', ENGINEER), 'text=Edit'); assert.equal(await p.inputValue('#w-otFood'), ''); await p.fill('#w-otRate', '87.5'); await p.selectOption('#w-otFood', 'YES');
+  const a = await hr({ prepare: g => ask(g, 'monthTotals', { month: MONTH, list: [{ empId: ENGINEER, present: 20, weekOff: 4, leave: 1, otHours: 39 }] }) }), { p, g } = a; await a.go('monthly'); await W.step(a.row('#d-list', ENGINEER), 'text=Edit'); assert.equal(await p.inputValue('#w-otFood'), ''); assert.match(await p.innerText('.bp-win'), /Basic \+ HRA \+ DA/); await p.selectOption('#w-otFood', 'YES');
   if (process.env.LOOK) await p.locator('.bp-win').screenshot({ path: process.env.LOOK + '/form.png' });
   await a.save(/was saved/); assert.equal(g.table('Employees').find(x => x.empId === ENGINEER).otFood, true); await a.go('payroll:Monthly:' + MONTH); await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click();
   if (process.env.LOOK) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.LOOK + '/slip.png' }); }
-  const t = await a.paper(); assert.match(t, /Food allowance \(39 OT hours\)\s*3,413/); assert.doesNotMatch(t, /Overtime \(/);
+  const t = await a.paper(); assert.match(t, /Food allowance \(39 OT hours\)\s*4,063/); assert.doesNotMatch(t, /Overtime \(/);
   await a.end();
 });
 

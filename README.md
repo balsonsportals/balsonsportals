@@ -76,7 +76,8 @@ The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`
 
 ## Overtime as food allowance
 
-- With Overtime Paid As Food Allowance on Yes (field `otFood` of Employees) the pay for overtime hours stands as "Food allowance (39 OT hours)" on the pay run, the slip and the CSV. `overtime()` in `shared/payroll.js` changes only the name of the line: the sum is hours times Overtime Rate, and the wages for PF and ESIC count it like overtime.
+- One overtime hour of a monthly worker is (Basic + HRA + DA) / 30 / 8, the owner's formula, always with 30 days. An amount in Overtime Rate is used instead, also 0, and TBD holds the line. A daily worker needs an amount.
+- With Overtime Paid As Food Allowance on Yes (field `otFood` of Employees) the pay for overtime hours stands as "Food allowance (39 OT hours)" on the pay run, the slip and the CSV. `overtime()` in `shared/payroll.js` changes only the name of the line: the sum stays the same, and the wages for PF and ESIC count it like overtime.
 
 ## Fixed deductions of a worker
 
