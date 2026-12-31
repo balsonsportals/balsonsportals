@@ -71,13 +71,23 @@
     if (!('BarcodeDetector' in root)) return null;
     try { return (await root.BarcodeDetector.getSupportedFormats()).includes('qr_code') ? new root.BarcodeDetector({ formats: ['qr_code'] }) : null; } catch (e) { return null; }
   }
+  /** The same picture larger or smaller, at most 2,400 dots wide or high. */
+  async function inSize(file, by) {
+    const i = await createImageBitmap(file), k = Math.min(by, 2400 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k);
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return new File([await new Promise(ok => c.toBlob(ok, 'image/png'))], 'code.png', { type: 'image/png' });
+  }
   /** Reads a QR code from a picture. Returns its text, or '' when there is none. */
   async function fromImage(file) {
     const d = await detector();
     if (d) { const hits = await d.detect(await createImageBitmap(file)); return hits.length ? hits[0].rawValue : ''; }
     await library();
     const box = document.createElement('div'); box.id = 'bp-qr-file'; box.hidden = true; document.body.appendChild(box);
-    try { return await new root.Html5Qrcode('bp-qr-file').scanFile(file, false); } catch (e) { return ''; } finally { box.remove(); }
+    // This reader misses a good code now and then. In another size it finds it.
+    try {
+      const h = new root.Html5Qrcode('bp-qr-file');
+      for (const by of [1, 1.4, 0.7, 2, 0.5]) try { return await h.scanFile(by === 1 ? file : await inSize(file, by), false); } catch (e) { /* the next size */ }
+      return '';
+    } finally { box.remove(); }
   }
   /** Starts the camera in the element and calls found(text) once, or for every code when many is true. Returns a function that stops it. */
   async function camera(el, found, many) {
