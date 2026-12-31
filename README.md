@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.28 with all six since 31 December 2026. 2027.29 (fixed amounts for PF, professional tax and ESIC of one worker, see "Fixed deductions of a worker"), 2027.30 (see "Month totals") and 2027.32 (see "Overtime as food allowance") are for TEST first. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
+**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.28 with all six since 31 December 2026. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
@@ -67,24 +67,6 @@ The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`
 - The page is open to everybody. The gateway gives a list only to a device that proves an earlier sign-in to that seat with its device key (`signInLists_`). A device of Admin gets the lists of all seats, because Admin works on the pages of all departments. A new device gets nothing.
 - The lists come with the ping of the page and with the sign-in, and stay on the device for work without internet. Until Admin has set names, the list holds the names that were used on this device.
 - A name that is not in the list can be typed. It stands in the audit log like every other name.
-
-## Month totals
-
-- A month that was not marked day by day can be typed as totals under Attendance, Month totals: total month days, total present days, weekly off, paid leaves and overtime hours, in the order of the owner's Excel list. The button "Type the month totals" on the payroll page opens it, and "Open the payroll" leads back. They stand in the table Month_Totals, one line for each worker and month.
-- `days()` in `shared/payroll.js` takes them instead of the daily marks. Every day that was typed is paid, also when they are more than the days of the month (the owner's rule). One day is the pay of the month divided by the total month days; the page fills in the days of the calendar. An empty figure is not 0: without the days present there are no totals.
-- A worker has daily marks or totals in a month, never both. The gateway refuses the second one (`6_totals.gs`), and approved leave cannot change a month with totals.
-
-## Overtime as food allowance
-
-- One overtime hour of a monthly worker is (Basic + HRA + DA) / days of the month / 8 in whole rupees, the owner's formula. The days are the total month days of the month totals, else the days of the calendar. An amount in Overtime Rate is used instead, also 0, and TBD holds the line. A daily worker needs an amount.
-- With Overtime Paid As Food Allowance on Yes (field `otFood` of Employees) the pay for overtime hours stands as "Food allowance (39 OT hours)" on the pay run, the slip and the CSV. `overtime()` in `shared/payroll.js` changes only the name of the line: the sum stays the same, and the wages for PF and ESIC count it like overtime.
-
-## Fixed deductions of a worker
-
-- A monthly worker can have three amounts in the record: Fixed PF, Fixed Professional Tax and Fixed ESIC. `monthly()` in `shared/payroll.js` takes them instead of the rate table. An empty field means the rate table, and 0 is an amount.
-- They are not made smaller by absent days. A month without one paid day has none of them. The month (or its first days) of a worker who joins late has the full amount too.
-- BALSONS pays the same PF as the worker. The part for the pension belongs to the wages that this amount stands for: 1,800 at 12 % are wages of 15,000, so 1,250 go to the pension and 550 to the provident fund. The share of BALSONS for ESIC stays with the rate table.
-- The slip names them "(fixed amount)" and lists them in its last line. Whether fixed amounts are right by law is a question for the accountant: the program does not check it.
 
 ## Reading of bills
 

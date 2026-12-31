@@ -92,7 +92,7 @@ function fileNumber_(category) { const i = Object.keys(D.WORKER_FILES).map(funct
 function markContext_(table) {
   const x = { workers: {}, runs: {}, orders: {}, have: {}, closed: {} };
   rows_('Employees').forEach(function (e) { if (e.status !== 'Cancelled') x.workers[e.empId] = e; });
-  if (table === 'Attendance') { rows_('Pay_Runs').forEach(function (r) { x.runs[r.payRunId] = r.status; }); x.totals = {}; rows_('Month_Totals').forEach(function (t) { if (Y.totalled(t)) x.totals[t.month + '|' + t.empId] = true; }); }
+  if (table === 'Attendance') rows_('Pay_Runs').forEach(function (r) { x.runs[r.payRunId] = r.status; });
   else {
     rows_('Work_Orders').forEach(function (w) { if (w.status !== 'Cancelled') x.orders[w.workOrderId] = w; });
     const order = column_(table, 'workOrderId');
@@ -111,7 +111,6 @@ function markOf_(table, m, x) {
   if (!contract) {
     const run = x.runs[m.date.slice(0, 7) + '|' + w.category];
     if (IN_ADMIN.indexOf(run) !== -1) refuse_('The payroll of ' + m.date.slice(0, 7) + ' is ' + (run === 'Approved' ? 'approved and locked' : 'with Admin') + '. The muster of that month cannot be changed.', 'LOCKED_MONTH');
-    if (out.mark && x.totals[m.date.slice(0, 7) + '|' + w.empId]) refuse_(w.empId + ' has month totals for ' + m.date.slice(0, 7) + '. Empty them before you mark days.', 'IN_USE');
     if (out.mark && !m.site) out.site = w.site;
     return out;
   }
@@ -185,7 +184,7 @@ function checkLeave_(c) {
 }
 function leaveOpen_(l, w) {
   const runs = rows_('Pay_Runs');
-  Y.dates(l.from, l.to).map(function (d) { return d.slice(0, 7); }).forEach(function (m) { if (runs.some(function (r) { return r.payRunId === m + '|' + w.category && IN_ADMIN.indexOf(r.status) !== -1; })) refuse_('The payroll of ' + m + ' is already with Admin or locked. The leave cannot change that month.', 'LOCKED_MONTH'); if (totalsOf_(m, l.empId)[l.empId]) refuse_(l.empId + ' has month totals for ' + m + '. Change the paid leave there.', 'IN_USE'); });
+  Y.dates(l.from, l.to).map(function (d) { return d.slice(0, 7); }).forEach(function (m) { if (runs.some(function (r) { return r.payRunId === m + '|' + w.category && IN_ADMIN.indexOf(r.status) !== -1; })) refuse_('The payroll of ' + m + ' is already with Admin or locked. The leave cannot change that month.', 'LOCKED_MONTH'); });
 }
 function marksOf_(l) { const out = {}; rowsWhere_('Attendance', 'empId', function (v) { return v === l.empId; }).forEach(function (a) { if (a.date >= l.from && a.date <= l.to) out[a.date] = a; }); return out; }
 /** The status before the cancellation, also when the entry is finished after an interruption. */
@@ -276,7 +275,7 @@ function submitPay_(b, me) {
   const chain = category === 'Daily', early = chain && runs.filter(function (r) { return r.month < month && r.status !== 'Approved'; })[0], later = chain && runs.filter(function (r) { return r.month > month && IN_ADMIN.indexOf(r.status) !== -1; })[0];
   if (early) refuse_('First finish ' + early.month + ', which is ' + early.status.toLowerCase() + '. Its closing balances are the start of ' + month + '.');
   if (later) refuse_(later.month + ' is already with Admin or approved.');
-  const pfCap = b.pfCap === undefined ? !(run && run.pfCap === false) : b.pfCap !== false, all = rows_('Pay_Lines'), have = {}, rates = rows_('Rate_Table'), marks = rowsWhere_('Attendance', 'date', function (v) { return v.slice(0, 7) === month; }), given = {}, totals = totalsOf_(month);
+  const pfCap = b.pfCap === undefined ? !(run && run.pfCap === false) : b.pfCap !== false, all = rows_('Pay_Lines'), have = {}, rates = rows_('Rate_Table'), marks = rowsWhere_('Attendance', 'date', function (v) { return v.slice(0, 7) === month; }), given = {};
   all.forEach(function (l) { if (l.payRunId === id && l.status !== 'Cancelled') have[l.empId] = l; });
   rows_('Daily_Advances').forEach(function (a) { if (a.month === month && a.status !== 'Cancelled' && a.amount) (given[a.empId] = given[a.empId] || {})[a.day] = a.amount; });
   const paidLater = {}, settled = function (empId, l) { return (Array.isArray(l.payments) && l.payments.length > 0) || (chain && !!l.recordId && !!paidLater[empId]); };
@@ -288,7 +287,7 @@ function submitPay_(b, me) {
     const l = have[w.empId] || {};
     if (settled(w.empId, l)) { total += l.net || 0; delete have[w.empId]; return; }       // the money was paid on these figures
     const before = category === 'Daily' ? lastLine_(w.empId, { category: category, month: month }, all, runs) : null, opening = category !== 'Daily' ? '' : before ? Y.due(before) : l.opening || 0;
-    const r = Y[category === 'Daily' ? 'daily' : 'monthly'](w, month, marks, { rates: rates, pfCap: pfCap, advances: given[w.empId], opening: opening || 0, other: l.other || 0, totals: totals[w.empId] });
+    const r = Y[category === 'Daily' ? 'daily' : 'monthly'](w, month, marks, { rates: rates, pfCap: pfCap, advances: given[w.empId], opening: opening || 0, other: l.other || 0 });
     r.missing.forEach(function (n) { missing[n] = true; });
     const byHr = l.status === 'Held' && /^HR: /.test(l.note), hrNote = String(l.note || '').split(' | ')[0], why = (byHr ? [hrNote] : []).concat(w.status === 'Hold' ? ['The worker is on hold in the HR list.'] : [], before && before.status === 'Held' ? ['The month ' + before.payRunId.slice(0, 7) + ' is still held.'] : [], r.hold), hold = why.length > 0, paid = l.paid || 0;
     const data = { payRunId: id, empId: w.empId, opening: opening, earnings: { items: r.earnings, gross: r.gross, days: r.days, pfLimit: r.limit || '', basis: r.basis || '', site: w.site || '', trade: w.trade || '' }, deductions: { items: r.deductions, employer: r.employer || '', cut: r.cut, advances: given[w.empId] || '' },
@@ -717,7 +716,7 @@ function verify_(b) {
 // ---------------------------------------------------------------------------
 // Backup file, import and Clear All of the HR workspace
 // ---------------------------------------------------------------------------
-const HR_ORDER = ['Employees', 'Compliance', 'Registrations', 'Attendance', 'Month_Totals', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers', 'Requisitions'];
+const HR_ORDER = ['Employees', 'Compliance', 'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers', 'Requisitions'];
 /** Every record of HR with full numbers. The file is private, so the PIN is asked and the export is logged. */
 function hrExport_(b, me) {
   onlyHr_(me); pinAgain_(b, me);

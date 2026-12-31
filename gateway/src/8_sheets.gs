@@ -9,7 +9,7 @@
 const ADD_TAB = 'ADD A RECORD', SHEET_ROWS = 500, SHEET_SAVES = 25,      // rows that are put back at once, and rows that are saved from one paste
   ADD_AT = { table: 4, save: 5, result: 6, first: 9 };
 /* These figures follow from others or are locked. They are changed only in the portals. */
-const NOT_IN_SHEETS = ['Pay_Runs', 'Pay_Lines', 'Daily_Advances', 'Month_Totals', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Vault_Documents', 'Registrations'];
+const NOT_IN_SHEETS = ['Pay_Runs', 'Pay_Lines', 'Daily_Advances', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Vault_Documents', 'Registrations'];
 function sheetSeat_() { return { seat: 'admin', username: '', operator: 'Owner in Google Sheets', deviceId: 'google-sheets', mode: D.MODES.admin[0] }; }
 
 /** Run by hand: switches the typing in Google Sheets on for all databases. Safe to run again, for example after a backup was put back. */

@@ -302,11 +302,8 @@ ${rows.join('')}
   function basisText(b) {
     if (!b || typeof b.esicLimit !== 'number') return '';
     const n = x => Number(x).toLocaleString('en-IN'), up = b.limit ? ', up to the ' + n(b.limit) + ' ceiling' : ', without a ceiling';
-    const f = b.fixed || [], has = x => f.indexOf(x) !== -1, of = b.rule ? 'these wages are ' : 'monthly gross wages are ';
-    const own = f.length ? 'Fixed amounts from the record of the worker: ' + f.join(', ') + '.' : '';
-    const pf = !has('PF') ? (b.rule ? 'Wages for PF and ESIC under the Labour Codes: ' + money(b.wages) + '. PF is taken on ' + money(b.base) + up + '.' : 'PF wages = Basic + DA (' + money(b.base) + ')' + up + '.') : b.rule && !has('ESIC') ? 'Wages for ESIC under the Labour Codes: ' + money(b.wages) + '.' : '';
-    const esic = has('ESIC') ? '' : 'ESIC applies when ' + of + n(b.esicLimit) + ' or less' + (b.rule ? ' a month.' : '.');
-    return [own, pf, esic].filter(Boolean).join(' ');
+    return b.rule ? 'Wages for PF and ESIC under the Labour Codes: ' + money(b.wages) + '. PF is taken on ' + money(b.base) + up + '. ESIC applies when these wages are ' + n(b.esicLimit) + ' or less a month.' :
+      'PF wages = Basic + DA (' + money(b.base) + ')' + up + '. ESIC applies when monthly gross wages are ' + n(b.esicLimit) + ' or less.';
   }
   const monthName = m => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   /** The slip of one month. p = { slipNo, month, final, days, earnings, deductions, employer, net, opening, advances, paid, closing }. Until Admin has approved the month, a mark across the slip says so. */
@@ -316,7 +313,7 @@ ${rows.join('')}
     return slip(w, { slipNo: p.slipNo || 'DRAFT-' + p.month + '-' + w.empId, month: p.month, specimen: p.final ? '' : 'DRAFT, NOT YET APPROVED', net: p.net,
       stats: daily ? [['DAYS WORKED', d.worked], ['PAID HOLIDAYS', d.holiday], ['ABSENT', d.absent]].concat(d.overtime ? [['OVERTIME HOURS', d.overtime]] : []) : [['DAYS IN MONTH', d.month], ['PAID DAYS', d.paid], ['LOSS OF PAY DAYS', d.lossOfPay], ['WEEKLY OFFS', d.weekOff], ['HOLIDAYS', d.holiday]].concat(d.leave ? [['LEAVE', d.leave]] : []),
       earnings: earnings, deductions: deductions, employer: p.employer, advances: p.advances,
-      note: daily ? 'Daily cash advances shown in D1\u2013D31 above are deducted in full from this wage period. ' + (p.employer ? basisText(p.basis) : 'PF and ESIC are not deducted for daily-wage employees.') + (p.paid ? ' Paid during the month: \u20b9 ' + money(p.paid) + '. Still to be paid: \u20b9 ' + money(p.closing) + '.' : '') : basisText(p.basis) + (d.totals ? ' The days are month totals entered by HR' + (d.paid > d.month ? ', and all of them are paid' : '') + '.' : '') });
+      note: daily ? 'Daily cash advances shown in D1\u2013D31 above are deducted in full from this wage period. ' + (p.employer ? basisText(p.basis) : 'PF and ESIC are not deducted for daily-wage employees.') + (p.paid ? ' Paid during the month: \u20b9 ' + money(p.paid) + '. Still to be paid: \u20b9 ' + money(p.closing) + '.' : '') : basisText(p.basis) });
   }
   /** Several documents in one print, each on its own page. each: how many stand on one page. */
   function several(list, title, each) {

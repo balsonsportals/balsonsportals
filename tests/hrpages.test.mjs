@@ -108,38 +108,6 @@ test('HR-21, HR-24 monthly payroll: loss of pay, hold and release, and take back
   await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click(); assert.match(await a.paper(), /SALARY SLIP[^]*LOSS OF PAY DAYS\s*1[^]*PF wages = Basic \+ DA \([\d,.]+\), up to the 15,000 ceiling. ESIC applies when monthly gross wages are 21,000 or less/); await p.click('#p-go'); await a.says(() => p.click('#sb-go'), /is with Admin/); await a.says(() => p.click('#p-back'), /back with HR/); assert.equal(last(g, 'Pay_Runs').status, 'Draft'); await a.end();
 });
 
-test('HR-21, R-HR-06 fixed PF, professional tax and ESIC: typed in the form of a monthly worker, taken in the pay run and named on the slip', async () => {
-  const a = await hr({ prepare: g => ask(g, 'markDays', { marks: month(ENGINEER) }) }), { p, g } = a; await a.go('monthly'); await W.step(a.row('#d-list', ENGINEER), 'text=Edit'); await p.fill('#w-fixedPf', '1800'); await p.fill('#w-fixedPt', '200'); await p.fill('#w-fixedEsic', '200');
-  if (process.env.LOOK) await p.locator('.bp-win').screenshot({ path: process.env.LOOK + '/form.png' });
-  await a.save(/was saved/); const e = g.table('Employees').find(x => x.empId === ENGINEER); assert.deepEqual([e.fixedPf, e.fixedPt, e.fixedEsic], [1800, 200, 200]);
-  await a.go('payroll:Monthly:' + MONTH); const gross = e.basic + (e.da || 0) + (e.hra || 0) + (e.conveyance || 0) + (e.allowance || 0), line = a.row('#p-list', ENGINEER); assert.match(await line.innerText(), /1,800/);
-  if (process.env.LOOK) await p.screenshot({ path: process.env.LOOK + '/pay.png', fullPage: true });
-  await line.locator('.act >> text=Slip').click(); if (process.env.LOOK) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.LOOK + '/slip.png' }); }
-  const t = await a.paper(); assert.match(t, /Provident fund \(fixed amount\)\s*1,800/); assert.match(t, /ESIC \(fixed amount\)\s*200/); assert.match(t, /Professional tax \(fixed amount\)\s*200/); assert.match(t, /Fixed amounts from the record of the worker: PF, professional tax, ESIC\./); assert.ok(t.includes((gross - 2200).toLocaleString('en-IN')), 'net pay is gross less 2,200');
-  await a.end();
-});
-
-test('HR-17, R-HR-06 month totals: typed, pasted from Excel, saved, and used by the pay run', async () => {
-  const a = await hr({ prepare: g => { const e = g.table('Employees').find(x => x.empId === ENGINEER); g.as('hr', 'save', { entries: [{ code: code(), table: 'Employees', operation: 'update', data: { otRate: 0 }, recordId: e.recordId, base: e.version, at: new Date().toISOString() }] }); ask(g, 'markDays', { marks: month(FITTER) }); } }), { p, g } = a, all = Y.monthLength(MONTH), cell = (id, f) => p.locator(`#mt-list [data-w="${id}"][data-f="${f}"]`);
-  await a.go('payroll:Monthly:' + MONTH); await p.click('#p-totals'); assert.equal(await p.inputValue('#mt-month'), MONTH); assert.equal(await p.inputValue('#at-cat'), 'Monthly'); await p.selectOption('#at-cat', ''); assert.equal(await cell(ENGINEER, 'monthDays').inputValue(), String(all)); assert.deepEqual(await p.locator('#mt-list th').allInnerTexts(), ['Worker', 'Total month days', 'Total present days', 'Weekly off', 'Paid leaves', 'OT hours', 'Paid days']); assert.equal(await cell(FITTER, 'present').isDisabled(), true); assert.match(await p.locator(`tr[data-w="${FITTER}"]`).innerText(), /Day by day/); assert.equal(await p.locator('#mt-list tr[data-w="' + HELPER + '"]').count(), 0);
-  await cell(ENGINEER, 'monthDays').focus(); const paste = text => p.evaluate(t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
-  await a.says(() => paste(`NAME\tTOTAL MONTH DAYS\tPRESENT\tWEEKLY OFF\tPAID LEAVES\tOT\r\nSomebody Else\t${all}\t${all - 4}\t4\t1\t39\r\n`), new RegExp('5 cells were filled. The name is another one in 1 row, first ' + ENGINEER)); await a.says(() => paste(`${ENGINEER}\tSample Engineer\t${all}\t${all - 4}\t4\t1\t39\r\n`), /5 cells were filled. Compare/);
-  assert.deepEqual(await Promise.all(['present', 'weekOff', 'leave', 'otHours'].map(f => cell(ENGINEER, f).inputValue())), [String(all - 4), '4', '1', '39']); assert.match(await p.locator(`tr[data-w="${ENGINEER}"]`).innerText(), new RegExp(`${all + 1} of ${all}`)); assert.match(await p.innerText('#mt-state'), /1 worker not saved/);
-  if (process.env.LOOK) await p.screenshot({ path: process.env.LOOK + '/totals.png', fullPage: true });
-  await cell(ENGINEER, 'otHours').fill('x'); await a.says(() => p.click('#mt-save'), /not a number/); await cell(ENGINEER, 'otHours').fill('39,5'); await a.says(() => p.click('#mt-save'), /totals of 1 worker were saved/); const t = last(g, 'Month_Totals'); assert.deepEqual([t.present, t.weekOff, t.leave, t.otHours], [all - 4, 4, 1, 39.5]);
-  await p.waitForFunction(() => /1 worker with totals/.test(document.querySelector('#mt-state').innerText)); await p.click('#mt-pay'); assert.match(await a.row('#p-list', ENGINEER).innerText(), new RegExp(String(all + 1))); assert.match(await a.row('#p-list', ENGINEER).innerText(), /Ready/);
-  await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click(); assert.match(await a.paper(), /Overtime \(39.5 hours\)[^]*month totals entered by HR, and all of them are paid/); await a.go('attendance:month'); assert.equal(await p.locator('#at-grid').count(), 1); await a.end();
-});
-
-test('HR-21, R-HR-06 overtime as food allowance: chosen in the form of the worker, named on the slip', async () => {
-  const a = await hr({ prepare: g => ask(g, 'monthTotals', { month: MONTH, list: [{ empId: ENGINEER, present: 20, weekOff: 4, leave: 1, otHours: 39 }] }) }), { p, g } = a; await a.go('monthly'); await W.step(a.row('#d-list', ENGINEER), 'text=Edit'); assert.equal(await p.inputValue('#w-otFood'), ''); assert.match(await p.innerText('.bp-win'), /Basic \+ HRA \+ DA/); await p.selectOption('#w-otFood', 'YES');
-  if (process.env.LOOK) await p.locator('.bp-win').screenshot({ path: process.env.LOOK + '/form.png' });
-  await a.save(/was saved/); assert.equal(g.table('Employees').find(x => x.empId === ENGINEER).otFood, true); await a.go('payroll:Monthly:' + MONTH); await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click();
-  if (process.env.LOOK) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.LOOK + '/slip.png' }); }
-  const t = await a.paper(); assert.match(t, /Food allowance \(39 OT hours\)\s*4,056/); assert.doesNotMatch(t, /Overtime \(/);
-  await a.end();
-});
-
 test('HR-31 to HR-35 leave with balance, certificates, transfers and vacancies', async () => {
   const a = await hr(), { p, g } = a; await a.go('leaves'); await p.fill('#lv-who', ENGINEER); await p.fill('#f-from', day(3)); await p.fill('#f-to', day(4)); await p.locator('#f-to').dispatchEvent('change'); assert.equal(await p.inputValue('#f-days'), '2'); await a.says(() => p.click('#lv [type=submit]'), /LV-/); await a.says(() => a.row('#lv-list', ENGINEER).locator('text=Approve').click(), /approved/); assert.equal(g.table('Attendance').filter(x => x.mark === 'L').length, 2);
   await a.go('vacancies'); await a.fill('#rq', { role: 'Crane operator', vacancies: '2' }); await a.says(() => p.click('#rq [type=submit]'), /REQ-/); await a.end();
