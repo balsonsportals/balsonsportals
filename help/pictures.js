@@ -100,7 +100,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-expense-2.webp", "w": 1240, "h": 380 }
    ],
    "seats": [
-    { "file": "admin-seats-1.webp", "w": 1118, "h": 1265 }
+    { "file": "admin-seats-1.webp", "w": 1118, "h": 1286 }
    ],
    "audit": [
     { "file": "admin-audit-1.webp", "w": 1118, "h": 478 }
@@ -112,7 +112,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-sheets-1.webp", "w": 760, "h": 540 }
    ],
    "system": [
-    { "file": "admin-system-1.webp", "w": 1118, "h": 1330 }
+    { "file": "admin-system-1.webp", "w": 1118, "h": 1368 }
    ]
   },
   "hr": {
