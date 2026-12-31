@@ -1,6 +1,13 @@
 // ===========================================================================
 // PART 8f. New records typed in Google Sheets
 // ===========================================================================
+/* Tables whose records can be changed in the sheet, but not made there, and why. */
+const NOT_MADE_HERE = { Settings: 'A setting can be changed here, but not added.', Kits: 'A kit is a list of items. Make it in the Store Portal.', Challans: 'A challan needs its sender and receiver. Make it in the Main Gate Portal.', Advances: 'An advance is made by its entry in Money_Moves (Money given).' };
+/** The tables that take a new record from this tab: those that Admin may write and that need no list. */
+function addTables_(db) { return tablesOf_(db).filter(function (t) { return OPEN_TABLES.indexOf(t) !== -1 && NOT_IN_SHEETS.indexOf(t) === -1 && !D.TABLES[t].fields.some(function (c) { return c.type === 'j' && c.req; }) && !NOT_MADE_HERE[t]; }); }
+function addFields_(table) { const t = D.TABLES[table]; return t.fields.filter(function (c) { return c.type !== 'j' && c.type !== 't' && !c.secret && !(c.name === t.key && t.series && t.series !== 'ITEM') && ['status', 'reversalOf', 'reversedBy'].indexOf(c.name) === -1; }); }
+/** A new record from the sheet, as it goes to the portal. The time of coming in, which the portals need, is now. */
+function addNow_(table, data) { const now = now_(), out = {}; D.TABLES[table].fields.forEach(function (c) { if (c.type === 't' && c.req) out[c.name] = now; }); return { table: table, operation: 'create', data: Object.assign(out, data), at: now }; }
 /** Why this table takes no new record in the sheet, or ''. */
 function noNew_(table) {
   const t = D.TABLES[table]; if (addTables_(t.db).indexOf(table) !== -1) return '';
@@ -54,11 +61,18 @@ function stillOpen_(e, table, db) {
 }
 function waiting_(sh, table, row, need) {
   const list = need.slice(0, 6).map(function (c) { return c.heading; }).join(', ');
-  note_(sh, row, keyAt_(table), 'Not saved yet. Still needed: ' + list + '.');
+  const pick = need.filter(function (c) { return c.one && c.one.length < 30; }).map(function (c) { return '\n' + c.heading + ': ' + c.one.join(', ') + '.'; }).join('');
+  note_(sh, row, keyAt_(table), 'Not saved yet. Still needed: ' + list + '.' + pick);
   return 'New row ' + row + ' is not saved yet. Still needed: ' + list + '.';
 }
 function keyAt_(table) { return D.columns(table).map(function (c) { return c.name; }).indexOf(D.TABLES[table].key) + 1; }
 
+/** Rows below everything that were just emptied: a note of an unfinished row goes with it. */
+function emptied_(sh, table, from, to) {
+  if (!prop_('OPEN_' + table)) return;
+  const last = Math.min(to, sh.getMaxRows()); if (last >= from) sh.getRange(from, keyAt_(table), last - from + 1, 1).clearNote();
+  if (!openRows_(table, true).length) delProp_('OPEN_' + table); delete ENDS_[table];
+}
 /** New rows, each from its first cell to the saved record. rows: their numbers. pasted: a row that is an exact copy of a record waits until something in it is changed. */
 function newRows_(sh, table, db, rows, wrong, pasted) {
   const no = wrong || noNew_(table); if (no) { dropRows_(sh, table, rows); return 'No new record was made. ' + no; }
