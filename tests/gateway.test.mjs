@@ -135,10 +135,10 @@ test('R-AC-06 no hash, salt or secret leaves the server, and equal PINs have dif
   for (const pin of Object.values(g.pins)) assert.ok(!cells.includes('"' + pin + '"'));
 });
 
-test('R-AC-07 five wrong PINs lock for 1, 5, 15 and 60 minutes, and a known device is counted separately', () => {
+test('R-AC-07 five wrong PINs lock for 1, 5, 15 and 60 minutes, then up to a day on a new device, and a known device is counted separately', () => {
   const g = readyGoogle(), known = { devices: [g.seats.hr.device, g.seats.gate.device] };
   const wrong = () => g.post({ action: 'signIn', username: 'gate.desk', pin: '700000', operator: 'Stranger' });
-  for (const minutes of [1, 5, 15, 60, 60]) {
+  for (const minutes of [1, 5, 15, 60, 240, 1440, 1440]) {
     for (let i = 0; i < 4; i++) assert.equal(wrong().code, 'BAD_SIGN_IN');
     const r = wrong();
     assert.equal(r.code, 'LOCKED');
@@ -149,6 +149,7 @@ test('R-AC-07 five wrong PINs lock for 1, 5, 15 and 60 minutes, and a known devi
   for (let i = 0; i < 5; i++) wrong();
   const own = g.post({ action: 'signIn', username: 'gate.desk', pin: g.pins.gate, operator: 'Test gate', ...known });
   assert.equal(own.ok, true, 'the own device still works');
+  assert.equal(g.signIn('admin').ok, true);                                              // two days have passed
   assert.equal(g.as('admin', 'seats').seats.find(s => s.seat === 'gate').locked, true);
   g.as('admin', 'unlockSeat', { seat: 'gate' });
   assert.equal(g.signIn('gate').ok, true);

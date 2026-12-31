@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.28 with all six since 31 December 2026. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
+**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.33 with all six since 31 December 2026. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
@@ -31,7 +31,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs`, `7_tools.gs`, `8_gate.gs`, `8_purchase.gs` and `8_expense.gs` hold the rules of each table. `8_reading.gs` lets Google read a photo and saves goods that were bought before. `8_vendor.gs` holds the findings of a bill and the learned rules, `8_sheets.gs` the typing in Google Sheets. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into seven files |
 | `config/` | The published gateway address for TEST and for LIVE |
 | `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site. `libs/reading/` reads QR codes and PDFs and is loaded only when a bill is scanned. `icons/tab-<seat>-*.png` is the tab logo of a portal on its own colour, made by `tools/tab-icons.py` |
-| `signin/`, `signin.css`, `shared/signin.js` | Sign-in pages: one picture for each portal (supplied by BALSONS) for PC and phone, the moving parts, and the lists of who signed in on this device before. A device keeps only the picture of its own portal |
+| `signin/`, `signin.css`, `shared/signin.js` | Sign-in pages: one picture for each portal (supplied by BALSONS) for PC and phone, the moving parts, and the lists of the two boxes. A device keeps only the picture of its own portal |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |
 
 ## Work on it
@@ -64,8 +64,10 @@ The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`
 ## Lists of the sign-in page
 
 - Admin sets the persons on duty of each seat under Seats and PINs (column Persons On Duty of the table Seats). The username is the one of the seat.
-- The page is open to everybody. The gateway gives a list only to a device that proves an earlier sign-in to that seat with its device key (`signInLists_`). A device of Admin gets the lists of all seats, because Admin works on the pages of all departments. A new device gets nothing.
+- The page is open to everybody. The gateway gives a list only to a device that proves an earlier sign-in to that seat with its device key (`signInLists_`). A device of Admin gets the lists of all seats, because Admin works on the pages of all departments. A new device gets nothing before the right PIN.
 - The lists come with the ping of the page and with the sign-in, and stay on the device for work without internet. Until Admin has set names, the list holds the names that were used on this device.
+- Nobody has to type. Each page shows its own seat, already chosen, and Admin as the second choice. A new device shows the name of the seat (Store) and sends it as the username. After the right PIN the gateway answers `choose` with the username and the names, without signing in, and the person confirms the name.
+- Because a username is no longer needed, wrong PINs from new devices lock for 1, 5, 15, 60, 240 and then 1,440 minutes. A device that has signed in before has its own count, so a stranger cannot lock it out. Admin ends a lock with Unlock.
 - A name that is not in the list can be typed. It stands in the audit log like every other name.
 
 ## Reading of bills

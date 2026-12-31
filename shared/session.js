@@ -49,6 +49,8 @@
   // ---- Session. It lives in this tab. Other open tabs of this device can ask for it. Closing all tabs ends it.
   function keepInTab() { if (me) sessionStorage.setItem(TAB, JSON.stringify(me)); else sessionStorage.removeItem(TAB); }
   async function begin(r, username, pin) {
+    if (r.choose) { offered = r.choose; throw fail('CHOOSE', offered.people.length || offered.last ? 'The PIN is right. Check the person on duty, then press Sign in again.' : 'The PIN is right. Enter your name, then press Sign in again.'); }
+    offered = null;
     const devices = await S.get('devices') || {};
     devices[r.session.seat] = r.device; await S.set('devices', devices); keepLists(r.lists);
     me = Object.assign({}, r.session, { offline: false });
@@ -68,7 +70,8 @@
   }
   // ---- The lists of the sign-in page: usernames, and the persons on duty that Admin has set. They stay on this device for work without internet.
   const LISTS = S.NAME + '-lists', keepLists = l => { if (Array.isArray(l)) localStorage.setItem(LISTS, JSON.stringify(l)); };
-  const lists = () => { try { return JSON.parse(localStorage.getItem(LISTS)) || []; } catch (e) { return []; } };
+  const lists = () => { let l = []; try { l = JSON.parse(localStorage.getItem(LISTS)) || []; } catch (e) { /* none */ } return offered ? l.filter(s => s.seat !== offered.seat).concat(offered) : l; };
+  let offered = null;                                       // the list of a seat for a device that has shown the right PIN and must still choose the person. It is not kept
   /** Is the gateway there? A device that has signed in before proves it, and gets the newest lists. */
   async function ping() { const r = await post({ action: 'ping', devices: Object.values(await S.get('devices') || {}) }, 20000); keepLists(r.lists); return r; }
   async function signIn(f) {
