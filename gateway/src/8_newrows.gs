@@ -89,13 +89,15 @@ function newRows_(sh, table, db, rows, wrong, pasted) {
     let why = x.wrong;
     if (!why && pasted) { twins = twins || twins_(table); const same = twins[twin_(table, x.data)]; if (same) why = 'It is the same as ' + same + '. Change what is different, then it is saved.'; }
     if (!why && saved.length >= SHEET_SAVES) { more++; continue; }
+    const was = list[n];
     if (!why) try {
-      const row = move(list[n], end_(table).last + 1); PLACE_ = { table: table, row: row };
+      const row = move(was, end_(table).last + 1); PLACE_ = { table: table, row: row };
       const code = 'sheet-' + Utilities.getUuid(), r = saveOne_(addNow_(table, x.data), code, sheetSeat_(), codes, {});
       if (PLACE_) throw new Error('The new record did not take the row ' + row + ' of ' + table + '.');
       saved.push(r.key); note_(sh, row, keyAt_(table), ''); if (twins) twins[twin_(table, x.data)] = r.key;
       if (!pasted) { const rec = rowAt_(table, row), made = {}; D.TABLES[table].fields.forEach(function (c) { made[c.name] = print_(c, rec[c.name]); }); CacheService.getScriptCache().put('made ' + rec.recordId, JSON.stringify(made), 600); }
     } catch (err) { if (!err.code) throw err; why = err.message; } finally { PLACE_ = null; }
+    if (why && list[n] !== was) move(list[n], was + 1);                                            // refused: back to where the person is typing
     if (why) open.push({ row: list[n], text: filled, why: why });
   }
   const gone = empty.map(function (n) { return list[n]; }); if (gone.length) { dropRows_(sh, table, gone); open.forEach(function (o) { o.row -= gone.filter(function (r) { return r < o.row; }).length; }); }
