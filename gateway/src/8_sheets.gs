@@ -322,15 +322,20 @@ function sheetChange(e) {
   PROPS_ = null; BOOKS_ = {}; SHEETS_ = {};
   const db = D.DATABASES.filter(function (d) { return prop_('DB_' + d) === e.source.getId(); })[0]; if (!db) return '';
   let bad = [];
-  try { bad = patiently_(function () { if (oldTables_()) return []; const l = shape_(db); if (l.length) audit_(sheetSeat_(), 'SHEET_SHAPE_CHANGED', DB_NAME[db], l.join('. ').slice(0, 800)); return l; }); } catch (err) { console.error(err && err.stack || String(err)); bad = ['The sheets could not be checked: ' + (err && err.message || err)]; }
+  try { bad = patiently_(function () { if (oldTables_()) return []; const l = String(e.changeType) === 'INSERT_ROW' ? newRowShape_(e, db) : shape_(db); if (l.length) audit_(sheetSeat_(), 'SHEET_SHAPE_CHANGED', DB_NAME[db], l.join('. ').slice(0, 800)); return l; }); } catch (err) { console.error(err && err.stack || String(err)); bad = ['The sheets could not be checked: ' + (err && err.message || err)]; }
   if (!bad.length) { if (!bad.gone) return ''; const tip = 'The empty row was taken out. Type a new record in the first free row below the table.'; toast_(e.source, tip); return tip; }
   alarm_('Rows, columns or sheets were changed by hand', 'Database ' + DB_NAME[db] + '.\n' + bad.slice(0, 20).join('\n'));
   const say = 'Press Ctrl+Z now. ' + bad[0]; toast_(e.source, say); return say;
 }
-/** What is wrong with the form of the tables of one database. Empty rows between the records are taken out at once, because they hold nothing. */
-function shape_(db) {
-  const book = book_(db), out = [], past = past_(db);
-  tablesOf_(db).forEach(function (table) {
+/** An inserted row takes no record away, so the backup is not needed, and mostly it stands in the sheet that is open: 2 seconds instead of 20. */
+function newRowShape_(e, db) {
+  let name = ''; try { name = e.source.getActiveSheet().getName(); } catch (err) { /* then all sheets */ }
+  const here = tablesOf_(db).filter(function (t) { return t === name; }), l = here.length ? shape_(db, here) : []; return l.gone || l.length ? l : shape_(db, tablesOf_(db));
+}
+/** What is wrong with the form of the tables of one database. some: only these tables, and without the backup. Empty rows between the records are taken out at once, because they hold nothing. */
+function shape_(db, some) {
+  const book = book_(db), out = [], past = some ? null : past_(db);
+  (some || tablesOf_(db)).forEach(function (table) {
     const sh = book.getSheetByName(table), cols = D.columns(table), heads = cols.map(function (c) { return c.heading; }); if (!sh) { out.push('The sheet ' + table + ' is missing.'); return; }
     const have = sh.getRange(1, 1, 1, Math.min(heads.length, sh.getMaxColumns())).getValues()[0].map(String), at = heads.map(function (h, i) { return h !== have[i]; }).indexOf(true);
     if (at !== -1) { out.push(table + ': the column ' + heads[at] + ' is not at its place.'); return; }
