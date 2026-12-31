@@ -45,6 +45,14 @@ test('An older TEST database gets the new columns, card codes and samples at the
   assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
 });
 
+test('Sample workers that were removed stay away after an update, once other workers are entered', () => {
+  const g = readyGoogle(); g.sheet('hr', 'Employees').cells.splice(1); g.sheet('hr', 'Compliance').cells.splice(1);
+  saved(one(g, 'hr', 'Employees', 'create', { category: 'Monthly', name: 'Real List One', trade: 'Rigger' }));
+  delete g.props.SCHEMA; fine(g.post({ action: 'ping' })); assert.equal(g.props.SCHEMA, D.VERSION);
+  assert.deepEqual(g.table('Employees').map(e => e.name), ['Real List One']); assert.equal(g.table('Compliance').length, 0);
+  assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/); assert.equal(g.table('Employees').length, 1);
+});
+
 test('R-HR-04 a whole month is marked in one step, and wrong days are named', () => {
   const g = readyGoogle(), r = mark(g, month(FITTER, MONTH).concat([{ empId: HELPER, date: day(-1), mark: 'P' }, { empId: FITTER, date: day(1), mark: 'P' }, { empId: FITTER, date: day(-200), mark: 'P' }, { empId: 'BHLS-OR-D-099', date: day(-1), mark: 'P' }]));
   assert.equal(r.saved, Y.monthLength(MONTH)); assert.equal(r.refused.length, 4); assert.match(r.refused.map(x => x.error).join(), /Contract Employees tab.*future.*not in service.*not found/);
