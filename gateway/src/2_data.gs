@@ -283,13 +283,15 @@ function insertMany_(table, list, me, reason, madeAt) {
   return recs;
 }
 /** list: [{ rec, data }]. Records without a real change are left alone. Returns the changed records. quiet: the record goes on showing who made it and when, only the history names this change (operation "number"). */
-function storeMany_(table, list, code, me, reason, operation, quiet) {
+function storeMany_(table, list, code, me, reason, operation, quiet, only) {
   const db = D.TABLES[table].db, time = now_(), todo = [];
   list.forEach(function (x) {
     const changes = {};
     Object.keys(x.data).forEach(function (k) { if (JSON.stringify(x.rec[k]) === JSON.stringify(x.data[k])) return; changes[k] = [x.rec[k], x.data[k]]; x.rec[k] = x.data[k]; });
     if (!Object.keys(changes).length) return;
-    refuseBad_(C.validate(table, x.rec, Object.keys(changes)));
+    const bad = C.validate(table, x.rec, Object.keys(changes));
+    if (only) Object.keys(bad).forEach(function (k) { if (!changes[k]) delete bad[k]; });
+    refuseBad_(bad);
     todo.push({ rec: x.rec, changes: changes });
   });
   if (!todo.length) return [];

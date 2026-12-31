@@ -53,6 +53,16 @@ test('A worker row that was deleted by hand in the sheet leaves nothing for the 
   clear(g); assert.equal(hired(g, 'Daily', 'New Fitter'), FITTER); for (const [t, k] of [['Compliance', 'empId'], ['Attendance', 'empId'], ['Worker_Movements', 'empId'], ['Loans', 'empId'], ['Vault_Documents', 'reference']]) assert.ok(!g.table(t).some(r => r[k] === FITTER), t);
 });
 
+test('Rows that somebody typed by hand in the sheet, and records with an empty field, do not stop Clear All in the middle', () => {
+  const g = used(), type = (db, t, vals, at) => { const sh = g.sheet(db, t), cols = D.columns(t).map(c => c.name), l = at || sh.getLastRow() + 1; for (const k in vals) sh.getRange(l, cols.indexOf(k) + 1).setValue(vals[k]); };
+  make(g, 'hr', 'Compliance', { empId: FITTER, type: 'Trade', reference: 'T-1' }); type('hr', 'Compliance', { type: '' }, g.table('Compliance')[0]._row);
+  type('hr', 'Leaves', { leaveId: 'LV-4' }); type('hr', 'Leaves', { empId: FITTER }); type('hr', 'Employees', { name: 'Typed by hand', empId: 'BHLS-OR-D-009' }); type('gate', 'Worker_Movements', { empId: FITTER });
+  clear(g); for (const [t, k] of [['Employees', 'empId'], ['Leaves', 'empId'], ['Compliance', 'empId'], ['Worker_Movements', 'empId'], ['Loans', 'empId']]) assert.ok(!g.table(t).some(r => /^BHLS-OR-D-00\d$/.test(r[k])), t);
+  assert.equal(g.table('Leaves').find(l => /^LV-4/.test(l.leaveId)).leaveId, 'LV-4-OLD1'); assert.equal(g.table('Compliance')[0].status, 'Cancelled');
+  assert.equal(hired(g, 'Daily', 'New Fitter'), FITTER); assert.equal(make(g, 'hr', 'Leaves', { empId: FITTER, leaveType: 'Casual Leave', from: day(3), to: day(3) }), 'LV-0001');
+  clear(g); assert.equal(hired(g, 'Daily', 'Next Fitter'), FITTER); const seen = g.run('checkEverything()'); assert.match(seen, /PASS \| Next numbers are free/); assert.match(seen, /used twice: Leaves without a number\n/, 'only the row that was typed without a number is named');
+});
+
 test('The old card is refused, the new card is good', () => {
   const g = readyGoogle(), was = row(g, 'Employees', FITTER).cardCode; clear(g); hired(g, 'Daily', 'New Fitter'); const see = check => g.post({ action: 'verify', id: FITTER, check });
   assert.equal(see(was).found, false); assert.equal(see(row(g, 'Employees', FITTER).cardCode).name, 'New Fitter'); assert.equal(g.post({ action: 'verify', id: FITTER + '-OLD1', check: was }).found, false);
