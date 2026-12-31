@@ -8,12 +8,20 @@
   /** The text to print in a QR code. It holds the number only, never a name, phone or date. */
   const text = (type, id) => 'BALSONS:' + LETTER[type] + ':' + String(id).trim().toUpperCase();
 
+  /** The web address in the QR code of a tool. Any phone opens it as the public tool card, and the portals read the number out of it. The check code comes from the record code (labelCode_ in the gateway works out the same one), so the address of another tool cannot be guessed. */
+  const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  async function toolLink(t) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('tool|' + t.recordId)));
+    return new URL('tool.html?t=' + t.itemId + '.' + Array.from(h.slice(0, 8), b => LETTERS[b % 32]).join(''), location.href).href;
+  }
+
   /** Returns { type, id, name }. type is worker, tool, material, challan, pass, order, or '' when the code is not one of ours. */
   function read(raw) {
     raw = String(raw || '').trim();
     const hit = (type, id, name) => ({ type: type, id: String(id).trim().toUpperCase(), name: String(name || '').trim(), raw: raw });
     let m;
     if ((m = raw.match(/^BALSONS:([WTMCPO]):(\S+)$/i))) return hit(TYPE[m[1].toUpperCase()], m[2]);
+    if ((m = raw.match(/\/tool\.html\?t=([A-Z]{2,6}-\d{3,})\.[A-Z0-9]{8}$/i))) return hit('tool', m[1]);
     // ---- labels printed by the older portals
     if (raw[0] === '{') {
       try {
@@ -63,13 +71,23 @@
     if (!('BarcodeDetector' in root)) return null;
     try { return (await root.BarcodeDetector.getSupportedFormats()).includes('qr_code') ? new root.BarcodeDetector({ formats: ['qr_code'] }) : null; } catch (e) { return null; }
   }
+  /** The same picture larger or smaller, at most 2,400 dots wide or high. */
+  async function inSize(file, by) {
+    const i = await createImageBitmap(file), k = Math.min(by, 2400 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k);
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return new File([await new Promise(ok => c.toBlob(ok, 'image/png'))], 'code.png', { type: 'image/png' });
+  }
   /** Reads a QR code from a picture. Returns its text, or '' when there is none. */
   async function fromImage(file) {
     const d = await detector();
     if (d) { const hits = await d.detect(await createImageBitmap(file)); return hits.length ? hits[0].rawValue : ''; }
     await library();
     const box = document.createElement('div'); box.id = 'bp-qr-file'; box.hidden = true; document.body.appendChild(box);
-    try { return await new root.Html5Qrcode('bp-qr-file').scanFile(file, false); } catch (e) { return ''; } finally { box.remove(); }
+    // This reader misses a good code now and then. In another size it finds it.
+    try {
+      const h = new root.Html5Qrcode('bp-qr-file');
+      for (const by of [1, 1.4, 0.7, 2, 0.5]) try { return await h.scanFile(by === 1 ? file : await inSize(file, by), false); } catch (e) { /* the next size */ }
+      return '';
+    } finally { box.remove(); }
   }
   /** Starts the camera in the element and calls found(text) once, or for every code when many is true. Returns a function that stops it. */
   async function camera(el, found, many) {
@@ -96,6 +114,6 @@
     await h.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => { if (!done) { if (!many) stop(); found(t); } }, () => {});
     return stop;
   }
-  B.qr = { text: text, read: read, draw: draw, image: image, fromImage: fromImage, camera: camera };
+  B.qr = { text: text, toolLink: toolLink, read: read, draw: draw, image: image, fromImage: fromImage, camera: camera };
   if (typeof module === 'object' && module.exports) module.exports = B.qr;
 })(typeof self === 'object' ? self : globalThis);

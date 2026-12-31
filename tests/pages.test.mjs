@@ -77,7 +77,8 @@ test('SHR-03, R-SH-03, R-OF-03 50 offline entries survive a restart and arrive o
   assert.equal(g.table('Clashing_Edits_GATE').length, 0);
   assert.equal(new Set(g.table('Visitors').map(v => v.passNo)).size, 51);
   assert.equal(await stored(p), 0);
-  assert.ok(g.table('Audit_Log').some(a => a.action === 'OFFLINE_UNLOCK'));
+  const noted = () => g.table('Audit_Log').some(a => a.action === 'OFFLINE_UNLOCK'); for (let i = 0; i < 160 && !noted(); i++) await p.waitForTimeout(50);      // the notes for the audit log are sent after the entries
+  assert.ok(noted());
   assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 

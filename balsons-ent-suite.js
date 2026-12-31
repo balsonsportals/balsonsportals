@@ -337,7 +337,7 @@
     openWindow('Scan a QR code', '<form>' + field('q-text', 'Or type the number', { plain: true, max: 400, placeholder: 'BHLS-OR-M-001, HF-010 or BHLS-CHL-26-27-0001' }) + '<div class="bp-row"><button class="bp-btn" type="submit">Look up</button><button type="button" class="bp-btn soft" id="q-cam">Start camera</button><label class="bp-btn soft">Use a photo<input type="file" id="q-file" accept="image/*" hidden></label></div><div class="bp-msg" role="alert"></div></form><div class="bp-camera" id="q-live"></div><div id="q-out" aria-live="polite"></div>', box => {
       let stop = null;
       const msg = box.querySelector('.bp-msg');
-      const found = t => { $('q-text').value = t; dirty = false; if (stop) { stop(); stop = null; } const c = B.qr.read(t); if (page.scanDirect && page.scanDirect(c)) { closeWindow(true); page.scan(c); return; } $('q-out').innerHTML = answer(t); wire(t); };
+      const found = t => { $('q-text').value = t; dirty = false; if (stop) { stop(); stop = null; } const c = B.qr.read(t); if (page.scanDirect && page.scanDirect(c)) { closeWindow(true); page.scan(c); return; } $('q-out').innerHTML = answer(t); wire(t); if (c.type === 'tool') toolCard($('q-out'), c.id, () => wire(t)); };
       const wire = t => box.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { closeWindow(true); page.scan(B.qr.read(t)); }; });
       onClose.push(() => { if (stop) stop(); });
       onSubmit(box.querySelector('form'), msg, async () => { found(val('q-text')); });
@@ -386,6 +386,25 @@
   function away(t) {
     const out = R.list('Tool_Passes').filter(p => p.itemId === t.itemId && ['At gate', 'Out'].includes(p.status)), loans = R.list('Loans').filter(l => l.itemId === t.itemId && C.held(l));
     return (loans.length ? '<br>On loan: ' + esc(loans.reduce((n, l) => Math.round((n + C.held(l)) * 1000) / 1000, 0)) + ' ' + esc(t.uom) : '') + out.map(p => '<br>Pass ' + esc(p.passId) + ': ' + esc(p.qty) + ' for ' + esc(p.issuedTo) + ', ' + esc(p.status.toLowerCase())).join('');
+  }
+  /** The BALSONS card of a scanned tool, with what this seat may see of it. Its parts are loaded with the first tool; until then, and without them, the short answer stays. */
+  let cardParts = null;
+  const part = src => new Promise((ok, no) => { const s = doc.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); doc.head.appendChild(s); });
+  const loadCard = () => cardParts || (cardParts = (async () => {
+    const l = doc.createElement('link'), ready = new Promise((ok, no) => { l.onload = ok; l.onerror = () => no(new Error('toolcard.css')); }); l.rel = 'stylesheet'; l.href = 'toolcard.css'; doc.head.appendChild(l);
+    await Promise.all([ready, part('shared/toolcard.js')].concat(root.BALSONS_TYPICAL ? [] : [part('photos/photos.js'), part('store-photos.js')]));
+  })().catch(e => { cardParts = null; throw e; }));
+  async function toolCard(out, id, wire) {
+    const t = R.find('Tools', 'itemId', id), mark = out.firstElementChild; if (!t) return;
+    try { await loadCard(); } catch (e) { return; }
+    if (out.firstElementChild !== mark) return;                      // another code was scanned in the meantime
+    const known = t.certRequired !== undefined, seat = X.me().seat, person = l => (R.find('Employees', 'empId', l.empId) || {}).name || l.empId;
+    const facts = Object.assign({}, t, { cert: known ? C.certState(t) : '' }), typical = root.BALSONS_TYPICAL.of(t.name), unit = n => n + ' ' + t.uom;
+    const held = R.list('Loans').filter(l => l.itemId === id && C.held(l)).map(l => unit(C.held(l)) + ' with ' + person(l) + (l.due ? ', due ' + B.docs.dmy(l.due) : '')).concat(R.list('Tool_Passes').filter(p => p.itemId === id && ['At gate', 'Out'].includes(p.status)).map(p => unit(p.qty) + ' for ' + p.issuedTo + ' on ' + p.passId + ', ' + p.status.toLowerCase()));
+    const more = [['Stock', t.qty === C.TBD ? 'TBD: count not confirmed' : known && !C.entered(t) ? 'Not entered yet' : unit(t.qty) + ' in the store'], ['Out', held.slice(0, 5).join('\n') + (held.length > 5 ? '\nand ' + (held.length - 5) + ' more' : '')], ['Bin', t.bin], ['Reorder level', t.minPar], ['Last price', t.unitPrice === '' || t.unitPrice === undefined ? '' : '₹ ' + Number(t.unitPrice).toLocaleString('en-IN', { minimumFractionDigits: 2 })], ['Notes', t.notes]];
+    const draw = own => { out.innerHTML = (page.scan ? '<div class="bp-row" style="margin:14px 0 10px"><button type="button" class="bp-btn wide" data-open>Open</button></div>' : '') + '<div data-card></div>'; root.BALSONS_TOOLCARD.show(out.querySelector('[data-card]'), facts, { own: own, typical: typical, more: ['Only for signed-in staff', more], note: false }); wire(); return out.firstElementChild; };
+    const now = draw(); now.scrollIntoView({ block: 'start' }); if (!['store', 'admin'].includes(seat) || !X.connected() || !R.list('Vault_Documents').some(d => d.department === 'store' && d.category === 'Item photo' && d.reference === id)) return;
+    const r = await X.call('photos', { table: 'Tools', ids: [id] }).catch(() => null); if (r && r.photos[id] && out.firstElementChild === now) draw(r.photos[id]);
   }
   function toCome(r) {
     const left = R.list('Challan_Items').filter(i => i.ref === r.ref && r.ref && i.status !== 'Cancelled' && C.pending(i) > 0);

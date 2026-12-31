@@ -283,7 +283,7 @@
       } });
       $('ga-all').onclick = async () => { const list = waitingGate().filter(fits); if (!list.length) { U.toast('No entry matches the Store list by item code, unit and stock.'); return; } $('ga-all').disabled = true;
         const a = await R.saveAll(list.map(m => ['Gate_Acceptance', 'create', { gateRef: m.ref }])), bad = a.filter(x => x.state === 'refused'); for (const x of bad) await R.remove(x.code, true); $('ga-all').disabled = false; U.toast((a.length - bad.length) + ' accepted' + (a.some(x => x.state === 'waiting') ? ', waiting to send' : '') + (bad.length ? ', ' + bad.length + ' not accepted: ' + bad[0].error : '') + '.'); };
-      $('st-lab').onclick = () => { const l = live('Tools').filter(t => labels.has(t.recordId)); if (!l.length) { U.toast('Tick the items first.'); return; } if (l.length > 48) { U.toast('Print at most 48 labels at a time.'); return; } P.show(P.toolLabels(l)); };
+      $('st-lab').onclick = () => { const l = live('Tools').filter(t => labels.has(t.recordId)); if (!l.length) { U.toast('Tick the items first.'); return; } if (l.length > 48) { U.toast('Print at most 48 labels at a time.'); return; } P.toolLabels(l).then(P.show); };
       $('st-csv').onclick = () => W.csv('Store_stock', W.csvCols('Tools', ['itemId', 'category', 'name', 'spec', 'uom', 'qty', 'bin', 'minPar', 'certRequired', 'certNo', 'agency', 'certDueDate', 'status']), stock());
     },
     draw: () => {
