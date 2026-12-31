@@ -31,7 +31,8 @@ function serverOnly_(c, names) { names.forEach(function (n) { if (c.data[n] !== 
 function round_(n) { return Math.round(n * 1000) / 1000; }
 
 /** An entry that was made offline can point to a record that was made just before it: '@' and the code of that record. */
-function resolveLinks_(t, data) {
+function resolveLinks_(t, data, e) {
+  freshHr_(data, e);
   t.fields.forEach(function (f) {
     const v = data[f.name];
     if (!f.link || typeof v !== 'string' || v[0] !== '@') return;

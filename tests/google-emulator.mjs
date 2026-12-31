@@ -67,7 +67,7 @@ class Sheet {
 export function createGoogle({ environment = 'TEST', user = OWNER, openTables = null, firstNumbers = {} } = {}) {
   const g = { user, props: {}, cache: {}, files: {}, folders: {}, triggers: [], mails: [], toasts: [], logs: [], failAfterWrites: Infinity, writes: 0, clock: 0 };
   const makeFolder = (name, parent) => {
-    const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
+    const f = { id: newId('fld'), name, parent, trashed: false, sharing: 'PRIVATE', getId: () => f.id, getName: () => f.name, setName(n) { f.name = n; return f; }, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; }, getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
       getSharingAccess: () => f.sharing, getEditors: () => [], getViewers: () => [], createFolder: n => makeFolder(n, f),
       getFoldersByName: n => iter(Object.values(g.folders).filter(x => x.parent === f && x.name === n && !x.trashed)),
       getFolders: () => iter(Object.values(g.folders).filter(x => x.parent === f && !x.trashed)),

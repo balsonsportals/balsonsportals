@@ -142,6 +142,7 @@ function markDays_(b, me) {
   const table = b.table === 'Contract_Muster' ? 'Contract_Muster' : 'Attendance', key = D.TABLES[table].key, code = codeOf_(b), list = Array.isArray(b.marks) ? b.marks : [];
   mayWrite_(table, 'update', me);
   if (!list.length || list.length > 600) throw fail_('BAD_INPUT', 'Send 1 to 600 marks at a time.');
+  list.forEach(function (m) { freshHr_(m || {}, b); });
   const x = markContext_(table), have = {}, add = [], change = [], refused = [], seen = {};
   const asked = {}; list.forEach(function (m) { asked[C.clean({ type: 'd' }, (m || {}).date)] = true; });
   rowsWhere_(table, 'date', function (v) { return asked[v]; }).forEach(function (r) { have[r[key]] = r; });
@@ -716,89 +717,4 @@ function verify_(b) {
   const id = text_(b.id, 40).toUpperCase(), check = text_(b.check, 12).toUpperCase(), w = /^BHLS-OR-[MDC]-\d{3,}$/.test(id) && check.length === 6 ? findRow_('Employees', 'empId', id) : null;
   if (!w || w.status === 'Cancelled' || !w.cardCode || !same_(w.cardCode, check)) return { found: false };
   return { found: true, name: w.name, empId: w.empId, dept: w.dept, status: { Active: 'Valid', Hold: 'On hold', Exited: 'Not valid' }[w.status] || 'Not valid' };
-}
-
-// ---------------------------------------------------------------------------
-// Backup file, import and Clear All of the HR workspace
-// ---------------------------------------------------------------------------
-const HR_ORDER = ['Employees', 'Compliance', 'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers', 'Requisitions'];
-/** Every record of HR with full numbers. The file is private, so the PIN is asked and the export is logged. */
-function hrExport_(b, me) {
-  onlyHr_(me); pinAgain_(b, me);
-  const out = {};
-  HR_ORDER.forEach(function (t) { const names = D.columns(t).map(function (c) { return c.name; }).filter(function (n) { return n !== 'files'; }); out[t] = rows_(t).map(function (r) { const x = {}; names.forEach(function (n) { if (r[n] !== '') x[n] = r[n]; }); return x; }); });
-  audit_(me, 'EXPORT', 'HR backup', HR_ORDER.length + ' tables');
-  return { file: { system: 'BALSONS v2027', kind: 'HR backup', environment: ENVIRONMENT, savedAt: now_(), tables: out } };
-}
-/** A figure that Admin has locked, or money that was paid, is never touched by an import or by Clear All. */
-function keptFor_(tables) {
-  const runs = {}, bills = {}, orders = {}, firms = {};
-  tables('Pay_Runs').forEach(function (r) { if (IN_ADMIN.indexOf(r.status) !== -1) runs[r.payRunId] = true; });
-  tables('Contract_Bills').forEach(function (x) { if (BILL_AGREED.indexOf(x.status) !== -1) bills[x.billId] = orders[x.workOrderId] = firms[x.contractorId] = true; });
-  tables('Contract_Muster').forEach(function (m) { if (m.closed) orders[m.workOrderId] = true; });
-  tables('Work_Orders').forEach(function (o) { if (orders[o.workOrderId]) firms[o.contractorId] = true; });
-  tables('Contract_Advances').forEach(function (a) { if (a.balance !== a.amount) firms[a.contractorId] = true; });
-  return function (t, r) { return t === 'Work_Orders' || t === 'Work_Order_Rates' ? !!orders[r.workOrderId] : t === 'Contractors' ? !!firms[r.contractorId] : t === 'Pay_Runs' || t === 'Pay_Lines' ? !!runs[r.payRunId] : t === 'Contract_Bills' || t === 'Bill_Lines' ? !!bills[r.billId] : t === 'Contract_Muster' ? !!r.closed : t === 'Contract_Advances' ? r.balance !== r.amount : false; };
-}
-function clearHr_(b, me) {
-  onlyHr_(me);
-  if (b.confirm !== 'CLEAR ALL') throw fail_('BAD_INPUT', 'Type CLEAR ALL to confirm.');
-  const code = codeOf_(b);
-  withLock_(function () { pinAgain_(b, me); const n = live_('Loans', 'status', 'Open').length; if (n) refuse_('Store still has ' + C.many(n, 'tool issue') + ' open to workers. Take the tools back first.', 'HOLD_EXIT'); });
-  const backup = dailyBackup();
-  return withLock_(function () {
-    const kept = keptFor_(rows_), counts = {};
-    HR_ORDER.forEach(function (t) {
-      const list = rows_(t).filter(function (r) { return r.status !== 'Cancelled' && !kept(t, r); });
-      counts[t] = storeMany_(t, list.map(function (r) { return { rec: r, data: { status: 'Cancelled' } }; }), code, me, 'Clear All', 'cancel').length;
-    });
-    const n = HR_ORDER.reduce(function (s, t) { return s + counts[t]; }, 0);
-    audit_(me, 'HR_CLEARED', n + ' records', 'Backup made before: ' + backup.files.join(', '), code);
-    return { cleared: n, backup: backup.files };
-  });
-}
-/* What tells two records apart that got the same number in two files with starting records. */
-const WHO_ = { Employees: 'name', Contractors: 'agency', Work_Orders: 'number' };
-/** Brings back the records of an HR backup file that are missing or cancelled now. A record that is in use now is left as it is. */
-function hrImport_(b, me) {
-  onlyHr_(me);
-  if (b.confirm !== 'IMPORT') throw fail_('BAD_INPUT', 'Type IMPORT to confirm.');
-  const code = codeOf_(b), file = b.file || {}, tables = file.tables || {};
-  if (file.system !== 'BALSONS v2027' || file.kind !== 'HR backup') throw fail_('BAD_INPUT', 'This is not a backup file of the HR Portal v2027.');
-  if (file.environment !== ENVIRONMENT) throw fail_('BAD_INPUT', 'This backup was made in ' + text_(file.environment, 10) + '. It cannot be imported into ' + ENVIRONMENT + '.');
-  withLock_(function () { pinAgain_(b, me); });
-  const backup = dailyBackup();
-  return withLock_(function () {
-    const plan = [], kept = keptFor_(rows_);
-    HR_ORDER.forEach(function (t) {
-      const key = D.TABLES[t].key, byCode = {}, byKey = {}, add = [], change = [];
-      rows_(t).forEach(function (r) { byCode[r.recordId] = r; byKey[r[key]] = r; });
-      (Array.isArray(tables[t]) ? tables[t] : []).forEach(function (x) {
-        if (!x || typeof x !== 'object' || x.status === 'Cancelled' || !/^[\w~|. -]{1,90}$/.test(String(x.recordId)) || !x[key]) return;
-        const now = byCode[x.recordId], data = {};
-        if (file.opening && (now ? now.status !== 'Cancelled' && WHO_[t] && !Y.same(now[WHO_[t]], x[WHO_[t]]) : byKey[x[key]])) throw fail_('IN_USE', 'The file was not imported. ' + text_(x[key], 60) + ' is in use for another record. A file with starting records needs an HR Portal without records.');
-        if (now ? now.status !== 'Cancelled' || now.erasedAt || kept(t, now) || now[key] !== x[key] : byKey[x[key]]) return;
-        D.TABLES[t].fields.forEach(function (c) { if (c.name === 'files') return; data[c.name] = C.clean(c, x[c.name]); });
-        const bad = C.validate(t, data);
-        if (Object.keys(bad).length) throw fail_('BAD_INPUT', 'The file was not imported. ' + text_(x[key], 60) + ': ' + bad[Object.keys(bad)[0]]);
-        if (t === 'Employees' && String(data.empId).indexOf(seriesPrefix_('EMP', data)) !== 0) throw fail_('BAD_INPUT', 'The file was not imported. ' + text_(data.empId, 60) + ' does not fit the category ' + data.category + '.');
-        if (t === 'Employees' && !data.cardCode) data.cardCode = cardCode_(String(x.recordId));
-        if (t === 'Pay_Runs' && IN_ADMIN.indexOf(data.status) !== -1) data.status = 'Draft';
-        if (now) change.push({ rec: now, data: data }); else add.push(Object.assign(data, { recordId: String(x.recordId) }));
-      });
-      plan.push([t, add, change]);
-    });
-    let n = 0;
-    plan.forEach(function (p) {
-      const t = p[0], time = now_(), rev = p[1].length ? nextRevs_('hr', p[1].length) : 0;
-      p[1].forEach(function (r, i) { Object.assign(r, { version: 1, rev: rev + i, entryCode: code + '~' + r.recordId, createdAt: time, updatedAt: time, seat: me.seat, operator: me.operator }); });
-      raiseCounters_(t, p[1].map(function (r) { return { data: r }; }));
-      append_(t, p[1]);
-      append_(D.HISTORY('hr'), p[1].map(function (r) { return historyLine_(t, r, { status: r.status || 'imported' }, 'create', r.entryCode, me, 'Imported from a file', ''); }));
-      n += p[1].length + storeMany_(t, p[2], code, me, 'Imported from a file').length;
-    });
-    allPapers_(code + '~papers', me);
-    audit_(me, 'HR_IMPORTED', n + ' records', 'File of ' + text_(file.savedAt, 30) + '. Backup made before: ' + backup.files.join(', '), code);
-    return { imported: n, backup: backup.files };
-  });
 }

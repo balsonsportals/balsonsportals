@@ -163,7 +163,7 @@ function changes_(b, me) {
     if (cut) out.more = true;
   });
   if (me.seat === 'hr' && String(b.toolsRev) !== prop_('REV_store')) { out.openTools = openTools_(); out.toolsRev = prop_('REV_store'); }
-  out.clashes = clashCount_(me.seat); out.purchaseOpen = purchaseOpen_();
+  out.clashes = clashCount_(me.seat); out.purchaseOpen = purchaseOpen_(); out.hrList = prop_('REV_HR_LIST');
   out.idleMinutes = idleMinutes_();
   noteDevice_(b, me);
   return out;
@@ -219,7 +219,7 @@ function historyOf_(b, me) {
   return { history: list.map(function (h) {
     const ch = {};
     Object.keys(h.changes || {}).forEach(function (k) { const c = D.field(b.table, k); if (!c || !c.secret) ch[k] = c && c.private && me.seat === 'admin' ? '(private)' : h.changes[k]; });
-    return { version: h.version, operation: h.operation, changes: ch, reason: h.reason, madeAt: h.madeAt, savedAt: h.savedAt, seat: h.seat, operator: h.operator };
+    return { version: h.version, operation: h.operation === 'number' ? 'update' : h.operation, changes: ch, reason: h.reason, madeAt: h.madeAt, savedAt: h.savedAt, seat: h.seat, operator: h.operator };
   }) };
 }
 
@@ -312,7 +312,7 @@ function saveOne_(e, code, me, codes, chain) {
   }
 
   if (operation === 'create') {
-    resolveLinks_(t, data);
+    resolveLinks_(t, data, e);
     if (t.rowSeat && me.seat !== 'admin') data[t.rowSeat] = me.seat;
     commit_(c);
     chain[recordId] = { base: 0, version: c.rec.version };
@@ -334,7 +334,7 @@ function saveOne_(e, code, me, codes, chain) {
       audit_(me, 'CLASHING_EDIT', rec[t.key], table + ': both versions kept');
       return { state: 'clash', recordId: recordId, key: rec[t.key], record: view_(table, rec, me.seat, readable_(table, me.seat)) };
     }
-    resolveLinks_(t, data);
+    resolveLinks_(t, data, e);
     commit_(c);
     chain[recordId] = { base: base, version: c.rec.version };
   }
@@ -467,6 +467,7 @@ function upload_(b, me) {
     if (!owner) throw fail_('BAD_INPUT', 'The entry that this ' + (sign ? 'signature' : 'photo') + ' belongs to was not saved.');
     b.reference = owner;
   }
+  freshHr_(b, b);
   const ref = text_(b.reference, 80), title = text_(b.title, 120) || ref || 'Document';
   const data = sign
     ? { department: dep, documentType: b.documentType, reference: ref, signer: b.signer, signerRole: b.signerRole, summary: b.summary, signedAt: C.clean({ type: 't' }, b.at) || now_() }

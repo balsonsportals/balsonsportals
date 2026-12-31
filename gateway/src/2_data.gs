@@ -282,21 +282,23 @@ function insertMany_(table, list, me, reason, madeAt) {
   append_(D.HISTORY(t.db), recs.map(function (r, i) { return historyLine_(table, r, withKey_(table, r, list[i].data), 'create', r.entryCode, me, reason, madeAt); }));
   return recs;
 }
-/** list: [{ rec, data }]. Records without a real change are left alone. Returns the changed records. */
-function storeMany_(table, list, code, me, reason, operation) {
+/** list: [{ rec, data }]. Records without a real change are left alone. Returns the changed records. quiet: the record goes on showing who made it and when, only the history names this change (operation "number"). */
+function storeMany_(table, list, code, me, reason, operation, quiet, only) {
   const db = D.TABLES[table].db, time = now_(), todo = [];
   list.forEach(function (x) {
     const changes = {};
     Object.keys(x.data).forEach(function (k) { if (JSON.stringify(x.rec[k]) === JSON.stringify(x.data[k])) return; changes[k] = [x.rec[k], x.data[k]]; x.rec[k] = x.data[k]; });
     if (!Object.keys(changes).length) return;
-    refuseBad_(C.validate(table, x.rec, Object.keys(changes)));
+    const bad = C.validate(table, x.rec, Object.keys(changes));
+    if (only) Object.keys(bad).forEach(function (k) { if (!changes[k]) delete bad[k]; });
+    refuseBad_(bad);
     todo.push({ rec: x.rec, changes: changes });
   });
   if (!todo.length) return [];
   const rev = nextRevs_(db, todo.length);
-  todo.forEach(function (x, i) { Object.assign(x.rec, { version: x.rec.version + 1, rev: rev + i, entryCode: code + '~' + x.rec.recordId, updatedAt: time, seat: me.seat, operator: me.operator }); });
+  todo.forEach(function (x, i) { Object.assign(x.rec, { version: x.rec.version + 1, rev: rev + i, entryCode: code + '~' + x.rec.recordId }, quiet ? {} : { updatedAt: time, seat: me.seat, operator: me.operator }); });
   updateRows_(table, todo.map(function (x) { return x.rec; }));
-  append_(D.HISTORY(db), todo.map(function (x) { return historyLine_(table, x.rec, x.changes, operation || 'update', x.rec.entryCode, me, reason, ''); }));
+  append_(D.HISTORY(db), todo.map(function (x) { return Object.assign(historyLine_(table, x.rec, x.changes, quiet ? 'number' : operation || 'update', x.rec.entryCode, me, reason, ''), quiet ? { madeAt: time, savedAt: time } : {}); }));
   return todo.map(function (x) { return x.rec; });
 }
 /** Writes many rows with few calls: rows that stand near each other are written as one block, together with the unchanged rows between them. */
