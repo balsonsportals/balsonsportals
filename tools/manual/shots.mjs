@@ -69,7 +69,7 @@ export const SHOTS = {
     seats: [{ at: 'seats', do: async p => { await p.waitForSelector('#se-list [data-do=pin]'); }, mark: [[1, '#se-list'], [2, '#se-list [data-do=pin]'], [4, '#se-list [data-do=off]'], [4, '#se-list [data-do=end]'], [5, '#se-pin'], [6, '#se-list [data-do=people]']] }],
     audit: [{ at: 'audit', do: async p => { await p.click('#au-form [type=submit]'); await p.waitForSelector('#au-list tr td'); }, mark: [[1, ...F('au-seat', 'au-user', 'au-action', 'au-from', 'au-to', 'au-find')], [2, '#au-form [type=submit]'], [3, '#au-check'], [4, '#au-csv', '#au-json']], low: 200 }],
     person: [{ at: 'person', do: fill({ 'pc-who': FITTER, 'pc-why': 'Asked in person on 12 Dec' }), mark: [[2, ...F('pc-who', 'pc-why', 'pc-pin'), '#pe-copy [type=submit]'], [3, ...F('px-who', 'px-why', 'px-pin', 'px-word')], [4, '#pe-erase [type=submit]']] }],
-    sheets: [{ sheet: true, wide: 900, mark: [[3, '#cB4'], [3, '#cB5'], [3, '#cB9']], side: { 3: 'left' }, box: 'table' }],
+    sheets: [{ sheet: true, wide: 900, mark: [[4, '#cB4'], [4, '#cB5'], [4, '#cB9']], side: { 4: 'left' }, box: 'table' }],
     system: [{ at: 'system', do: async p => { await p.waitForFunction(() => document.querySelector('#sy-health').innerText.length > 40); }, mark: [[1, '#sy-refresh'], [2, '#sy-health'], [3, '#sy-backup'], [4, ...F('sy-min')], [5, ...F('sy-pct')], [6, '#sy-test']] }]
   },
   hr: {

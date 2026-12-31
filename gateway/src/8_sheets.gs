@@ -3,11 +3,14 @@
 // ===========================================================================
 /* The owner of the Google account can always type in the databases, and Google cannot forbid it. So an edit is not a record yet:
  * the old value is put back, and what was typed goes through the same checks, history and audit log as an entry of Admin in the portal. Then every portal gets it.
+ * A new record is typed in the first free row below a table. It stays there, and no portal sees it, until every needed cell is filled. Then it is saved with its number in that row.
  * What is refused leaves the old value and a note on the cell. Rows and columns that were deleted or moved cannot be repaired from here: an e-mail goes out at once, and every night the
  * sheets are compared with the last backup and the history. Nothing is corrected silently.
  * Google calls sheetEdit and sheetChange itself after sheetsOn was run once by hand. Google never calls them for what this script or a portal writes. */
 const ADD_TAB = 'ADD A RECORD', SHEET_ROWS = 500, SHEET_SAVES = 25,      // rows that are put back at once, and rows that are saved from one paste
   ADD_AT = { table: 4, save: 5, result: 6, first: 9 };
+/* Tables whose records can be changed in the sheet, but not made there, and why. */
+const NOT_MADE_HERE = { Settings: 'A setting can be changed here, but not added.', Kits: 'A kit is a list of items. Make it in the Store Portal.', Challans: 'A challan needs its sender and receiver. Make it in the Main Gate Portal.', Advances: 'An advance is made by its entry in Money_Moves (Money given).' };
 /* These figures follow from others or are locked. They are changed only in the portals. */
 const NOT_IN_SHEETS = ['Pay_Runs', 'Pay_Lines', 'Daily_Advances', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Vault_Documents', 'Registrations'];
 function sheetSeat_() { return { seat: 'admin', username: '', operator: 'Owner in Google Sheets', deviceId: 'google-sheets', mode: D.MODES.admin[0] }; }
@@ -39,6 +42,7 @@ function sheetsOff() {
 function isSheetTrigger_(t) { return ['sheetEdit', 'sheetChange'].indexOf(t.getHandlerFunction()) !== -1; }
 /** The two triggers of one database. Those of a file that is not in use any more go away. */
 function sheetTriggers_(db) {
+  addTables_(db).forEach(function (t) { delProp_('OPEN_' + t); delete ENDS_[t]; if (openRows_(t, true).length) setProp_('OPEN_' + t, '1'); delete ENDS_[t]; newFormats_(t); });      // also after a backup was put back
   const id = prop_('DB_' + db), used = D.DATABASES.map(function (d) { return prop_('DB_' + d); });
   ScriptApp.getProjectTriggers().filter(isSheetTrigger_).forEach(function (t) { if (t.getTriggerSourceId() === id || used.indexOf(t.getTriggerSourceId()) === -1) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('sheetEdit').forSpreadsheet(id).onEdit().create();
@@ -62,12 +66,14 @@ function sheetEdit(e) {
   if (!db || (name !== ADD_TAB && (!D.TABLES[name] || D.TABLES[name].db !== db))) return '';
   let said = '';
   try {
+    const open = stillOpen_(e, name, db); if (open) { toast_(e.source, open); return open; }
     said = patiently_(function () {
       const sh = book_(db).getSheetByName(name);      // never the sheet of the event: Google keeps what is written there apart, and the rest of the script would still read what was typed
       const wrong = strangeEditor_(e, db);
       if (name === ADD_TAB) return wrong ? wrong : addEdit_(e, sh, db);
       return editedTable_(e, sh, name, db, wrong);
     });
+    if (name !== ADD_TAB && prop_('OPEN_' + name) === 'more') said = moreRows_(name, db, said);
   } catch (err) {
     console.error(err && err.stack ? err.stack : String(err));
     said = 'This edit could not be checked. Press Ctrl+Z, wait a minute and type it again.';
@@ -120,7 +126,7 @@ function note_(sh, row, col, text) { try { const r = sh.getRange(row, col); if (
 /** Rows without a number are no records. In the middle of a table they would stand in the way, so they leave; below the table their cells are emptied. */
 function dropRows_(sh, table, rows) {
   const width = D.columns(table).length;
-  rows.slice().sort(function (a, b) { return b - a; }).forEach(function (r) { sh.getRange(r, 1, 1, width).clearContent(); if (r < sh.getLastRow()) sh.deleteRow(r); });
+  rows.slice().sort(function (a, b) { return b - a; }).forEach(function (r) { sh.getRange(r, 1, 1, width).clearContent(); if (D.TABLES[table].key) note_(sh, r, keyAt_(table), ''); if (r < sh.getLastRow()) sh.deleteRow(r); });
   delete ENDS_[table];
 }
 
@@ -134,7 +140,12 @@ function editedTable_(e, sh, table, db, wrong) {
     sh.getRange(1, left, 1, right - left + 1).setValues([cols.slice(left - 1, right).map(function (c) { return c.heading; })]);
     if (high === 1) return 'A heading cannot be changed. It was put back.';
   }
-  if (single) return oneCell_(e, sh, table, db, cols, top, left - 1, wrong);
+  if (single) return oneCell_(e, sh, table, db, cols, typedAt_(e, sh, table, cols[left - 1], top, left), left - 1, wrong);
+  const total = sh.getLastRow(), idAt = cols.map(function (c) { return c.name; }).indexOf('recordId');
+  if (!D.TABLES[table].internal && (left - 1 > idAt || right - 1 < idAt) && Math.max(2, top) <= total) {      // only new rows: they need no backup to compare with
+    const from = Math.max(2, top), list = sh.getRange(from, idAt + 1, Math.min(high - (from - top), total - from + 1), 1).getValues().map(function (v, i) { return v[0] === '' ? from + i : 0; });
+    if (list.every(Boolean)) return list.length > SHEET_ROWS ? 'Press Ctrl+Z now. At most ' + SHEET_ROWS + ' rows can be checked at once.' : newRows_(sh, table, db, list, wrong, true);
+  }
   // The last rows of a table may have been cleared, so its end is not where the sheet ends now.
   const past = D.TABLES[table].internal ? null : past_(db), end = Math.max(sh.getLastRow(), past ? past.ids(table).length + 1 : 0), rows = []; for (let r = Math.max(2, top); r <= Math.min(top + high - 1, end); r++) rows.push(r);
   return rows.length ? manyCells_(e, sh, table, db, cols, rows, left - 1, right - 1, wrong, past) : '';
@@ -144,8 +155,14 @@ function editedTable_(e, sh, table, db, wrong) {
 function oneCell_(e, sh, table, db, cols, row, i, wrong) {
   const c = cols[i], t = D.TABLES[table], old = fromCell_(c, e.oldValue === undefined ? '' : e.oldValue), rec = rowAt_(table, row), cur = typed_(c, sh.getRange(row, i + 1).getValue());
   const others = cols.some(function (x, k) { return k !== i && x.type !== 'b' && rec[x.name] !== ''; });
-  if (!others && old === '') { dropRows_(sh, table, [row]); return t.internal ? 'This sheet is written by the portal only. The cell was emptied.' : 'A new record is not typed below the table. Use the tab ' + ADD_TAB + '.'; }
+  if (t.internal && !others && old === '') { dropRows_(sh, table, [row]); return 'This sheet is written by the portal only. The cell was emptied.'; }
+  if (!t.internal && ((c.name !== 'recordId' && rec.recordId === '') || (c.name === 'recordId' && old === ''))) return newRows_(sh, table, db, [row], wrong, false);
   const cache = CacheService.getScriptCache(), key = 'cell ' + [table, t.internal ? row : c.name === 'recordId' ? row : rec.recordId, c.name].join(' '), kept = c.mask || c.secret ? null : JSON.parse(cache.get(key) || 'null');
+  const made = t.internal ? null : JSON.parse(cache.get('made ' + rec.recordId) || 'null'), late = made && !kept && made[c.name] === print_(c, cur) ? told_(c, e) : undefined;      // a record that was typed in this sheet a moment ago
+  if (made && !kept && made[c.name] === print_(c, cur)) {
+    if (late === undefined || alike_(c, late, cur) || alike_(c, C.clean(c, late), cur)) return '';                                   // the record was saved with this value already
+    return lateCell_(sh, table, rec, c, i, late, wrong, made, cache);
+  }
   const was = kept && (t.internal || c.name === 'version' || kept.version === rec.version) ? kept.value : old;
   const keep = function (v, version) { if (!c.mask && !c.secret) cache.put(key, JSON.stringify({ value: v, version: version }), 21600); };
   if (alike_(c, cur, was)) { writeCell_(sh, row, cols, i, was); return e.value !== undefined && !alike_(c, typed_(c, e.value), cur) ? 'This cell was written again in the same moment. Look at it, and type the value once more if it is needed.' : ''; }      // typed back, or looked at already
@@ -163,7 +180,7 @@ function oneCell_(e, sh, table, db, cols, row, i, wrong) {
   try {
     const r = saveSheet_(table, rec, data);
     if (r.state !== 'saved') return back('Another change is waiting for a decision. Look under Two versions in the portal.');
-    keep(r.record[c.name], r.version); note_(sh, row, i + 1, '');
+    keep(r.record[c.name], r.version); note_(sh, row, i + 1, ''); if (made) { delete made[c.name]; cache.put('made ' + rec.recordId, JSON.stringify(made), 600); }
     return 'Saved: ' + r.key + ', ' + c.heading + '.';
   } catch (err) { if (!err.code) throw err; return back(err.message); }
 }
@@ -190,9 +207,9 @@ function manyCells_(e, sh, table, db, cols, rows, a, b, wrong, past) {
     return 'Press Ctrl+Z now. ' + (t.internal ? 'This sheet is written by the portal only.' : 'At most ' + SHEET_ROWS + ' rows can be checked at once.');
   }
   if (!past) { alarm_('Several cells were changed', where + '. There is no backup yet to compare with.'); return 'Press Ctrl+Z now. Without a backup several cells cannot be checked. Change one cell at a time.'; }
-  const now = rowsAt_(table, rows), extra = [], put = [], moved = [], ask = [], lost = [];
+  const now = rowsAt_(table, rows), ids = whole ? idsOf_(table, now, past) : null, extra = [], put = [], moved = [], ask = [], lost = [];
   now.forEach(function (rec) {
-    const id = whole ? past.idAt(table, rec._row) : rec.recordId, truth = id ? past.record(table, id) : null;
+    const id = whole ? ids[rec._row] : rec.recordId, truth = id ? past.record(table, id) : null;
     if (!id) { extra.push(rec._row); return; }
     if (!truth) { lost.push(rec._row); return; }
     const data = {}, unknown = []; let differs = false, renew = false;
@@ -220,23 +237,23 @@ function manyCells_(e, sh, table, db, cols, rows, a, b, wrong, past) {
   });
   if (whole && !moved.length) put.forEach(function (r) { note_(sh, r._row, a + 1, ''); });      // Ctrl+Z after a deleted or cleared row
   refused.slice(0, 50).forEach(function (r) { note_(sh, r[0], a + 1, r[1]); });
-  if (extra.length) dropRows_(sh, table, extra);
+  const fresh = extra.length ? newRows_(sh, table, db, extra, wrong, true) : '';
   if (refused.length) audit_(sheetSeat_(), 'SHEET_EDIT_REFUSED', table, C.many(refused.length, 'row') + ' put back');
   if (lost.length) alarm_('An edit could not be put back', where + ', row ' + lost.slice(0, 10).join(', ') + '. A private value in it was changed since the last backup, so the portal does not know it.');
-  return [saved.length && 'Saved: ' + C.many(saved.length, 'record') + '.', whole && put.length && !moved.length && 'Nothing is lost: ' + C.many(put.length, 'row') + (put.length === 1 ? ' stands' : ' stand') + ' as before.', refused.length && 'Not saved: ' + C.many(refused.length, 'row') + '. ' + refused[0][1], extra.length && 'New records are not typed below the table. Use the tab ' + ADD_TAB + '.', lost.length && 'Press Ctrl+Z for row ' + lost.slice(0, 5).join(', ') + '.'].filter(Boolean).join(' ');
+  return [saved.length && 'Saved: ' + C.many(saved.length, 'record') + '.', whole && put.length && !moved.length && 'Nothing is lost: ' + C.many(put.length, 'row') + (put.length === 1 ? ' stands' : ' stand') + ' as before.', refused.length && 'Not saved: ' + C.many(refused.length, 'row') + '. ' + refused[0][1], fresh, lost.length && 'Press Ctrl+Z for row ' + lost.slice(0, 5).join(', ') + '.'].filter(Boolean).join(' ');
 }
 
 // ---------------------------------------------------------------------------
 // What a record must look like: the last backup and every change after it
 // ---------------------------------------------------------------------------
-/** { record(table, id): { rec, unknown } or null, idAt(table, row), ids(table), name } or null when there is no backup since the last restore. */
+/** { record(table, id): { rec, unknown } or null, ids(table) in the order in which they were made, name } or null when there is no backup since the last restore. */
 function past_(db) {
   const file = backupsOf_(db).filter(function (f) { return f.getDateCreated().getTime() > Number(prop_('RESTORED_' + db) || 0); })[0]; if (!file) return null;
   const book = SpreadsheetApp.openById(file.getId()), H = D.HISTORY(db), kept = {}, since = {};
   const old = function (table) {
     if (kept[table]) return kept[table];
     const sh = book.getSheetByName(table), last = sh ? sh.getLastRow() : 0, cols = D.columns(table), wide = sh ? Math.min(cols.length, sh.getMaxColumns()) : 0, out = { ids: [], by: {} };
-    if (last > 1) sh.getRange(2, 1, last - 1, wide).getValues().forEach(function (l) { while (l.length < cols.length) l.push(''); const r = toObject_(cols, l, 0); out.ids.push(r.recordId); out.by[r.recordId] = r; });
+    if (last > 1) sh.getRange(2, 1, last - 1, wide).getValues().forEach(function (l) { while (l.length < cols.length) l.push(''); const r = toObject_(cols, l, 0); if (r.recordId === '') return; out.ids.push(r.recordId); out.by[r.recordId] = r; });      // a row that was still being typed is no record
     return kept[table] = out;
   };
   const seen = book.getSheetByName(H).getLastRow(), end = sheet_(H).getLastRow(), hcols = D.columns(H);
@@ -259,19 +276,20 @@ function past_(db) {
     });
     return { rec: rec, unknown: unknown };
   };
-  return { name: file.getName(), record: record, ids: function (table) { return old(table).ids.concat(news(table).made); }, idAt: function (table, row) { return old(table).ids.concat(news(table).made)[row - 2] || ''; }, historyRows: seen, lastEntry: seen > 1 ? String(book.getSheetByName(H).getRange(seen, hcols.map(function (c) { return c.name; }).indexOf('entryCode') + 1).getValue()) : '' };
+  return { name: file.getName(), record: record, ids: function (table) { return old(table).ids.concat(news(table).made); }, historyRows: seen, lastEntry: seen > 1 ? String(book.getSheetByName(H).getRange(seen, hcols.map(function (c) { return c.name; }).indexOf('entryCode') + 1).getValue()) : '' };
 }
 /**
  * Compares every record with the last backup and the history after it, and looks that it can reach its portal. It reads only.
  * [words], each with a table, a record number and a column, never with a value.
  */
 function sheetCheck_(dbs) {
-  const out = [], done = { records: 0, from: [] };
+  const out = [], done = { records: 0, from: [], open: [] };
   (dbs || D.DATABASES).forEach(function (db) {
     const head = Number(prop_('REV_' + db) || 0), past = past_(db), H = D.HISTORY(db); if (past) done.from.push(past.name);
     if (past && past.historyRows > 1 && String(rowAt_(H, past.historyRows).entryCode) !== past.lastEntry) out.push(H + ': rows were deleted, added or sorted');
     tablesOf_(db).filter(function (t) { return D.TABLES[t].key; }).forEach(function (table) {
       const cols = D.columns(table), t = D.TABLES[table], seen = {}, list = rows_(table);
+      openRows_(table).forEach(function (r) { done.open.push(table + ' row ' + r._row); });
       list.forEach(function (r) {
         const name = table + ' ' + (r[t.key] || 'row ' + r._row); done.records++;
         if (!r.recordId) { out.push(table + ' row ' + r._row + ': no record, typed by hand'); return; }
@@ -285,12 +303,12 @@ function sheetCheck_(dbs) {
       if (past) past.ids(table).forEach(function (id) { if (id && !seen[id]) { const x = past.record(table, id); out.push(table + ' ' + (x && x.rec[t.key] || 'a record') + ': the row was deleted'); } });
     });
   });
-  return { bad: out, records: done.records, from: done.from };
+  return { bad: out, records: done.records, from: done.from, open: done.open };
 }
 /** The comparison for the daily check. What looks wrong while a portal saves is looked at once more while nobody can. */
 function sheetsAgree_() {
   let r = sheetCheck_(); if (r.bad.length) r = withLock_(function () { return sheetCheck_(); });
-  return [!r.bad.length, r.bad.length ? C.many(r.bad.length, 'difference') + ': ' + r.bad.slice(0, 5).join('; ') + (r.bad.length > 5 ? ' and more' : '') : r.records + ' records are as the portal wrote them' + (r.from.length < D.DATABASES.length ? ', without a backup to compare for ' + (D.DATABASES.length - r.from.length) : '')];
+  return [!r.bad.length, r.bad.length ? C.many(r.bad.length, 'difference') + ': ' + r.bad.slice(0, 5).join('; ') + (r.bad.length > 5 ? ' and more' : '') : r.records + ' records are as the portal wrote them' + (r.from.length < D.DATABASES.length ? ', without a backup to compare for ' + (D.DATABASES.length - r.from.length) : '') + (r.open.length ? '. Typed, but not finished and in no portal: ' + r.open.slice(0, 5).join(', ') + (r.open.length > 5 ? ' and more' : '') : '')];
 }
 /** Before a new backup is made, so that no edit by hand slips into it unseen. */
 function sheetsBeforeBackup_() { const r = sheetsAgree_(); if (!r[0]) throw new Error(r[1].slice(0, 900)); return { detail: r[1] }; }
@@ -328,15 +346,17 @@ function shape_(db) {
 // The tab for new records
 // ---------------------------------------------------------------------------
 /** The tables that take a new record from this tab: those that Admin may write and that need no list. */
-function addTables_(db) { return tablesOf_(db).filter(function (t) { return OPEN_TABLES.indexOf(t) !== -1 && NOT_IN_SHEETS.indexOf(t) === -1 && !D.TABLES[t].fields.some(function (c) { return c.type === 'j' && c.req; }) && t !== 'Settings'; }); }
+function addTables_(db) { return tablesOf_(db).filter(function (t) { return OPEN_TABLES.indexOf(t) !== -1 && NOT_IN_SHEETS.indexOf(t) === -1 && !D.TABLES[t].fields.some(function (c) { return c.type === 'j' && c.req; }) && !NOT_MADE_HERE[t]; }); }
 function addFields_(table) { const t = D.TABLES[table]; return t.fields.filter(function (c) { return c.type !== 'j' && c.type !== 't' && !c.secret && !(c.name === t.key && t.series && t.series !== 'ITEM') && ['status', 'reversalOf', 'reversedBy'].indexOf(c.name) === -1; }); }
+/** A new record from the sheet, as it goes to the portal. The time of coming in, which the portals need, is now. */
+function addNow_(table, data) { const now = now_(), out = {}; D.TABLES[table].fields.forEach(function (c) { if (c.type === 't' && c.req) out[c.name] = now; }); return { table: table, operation: 'create', data: Object.assign(out, data), at: now }; }
 function addHint_(c) {
   const what = c.one ? 'Choose from the list' : c.type === 'd' ? 'Date, for example 2027-01-31' : c.type === 'b' ? 'YES or NO' : c.type === 'q' ? 'Number, or TBD' : c.type === 'n' || c.type === 'm' ? 'Number' : c.link ? 'The number of a record in ' + [c.link, c.or].filter(Boolean).join(' or ') : '';
   return [c.req ? 'Needed' : '', what].filter(String).join('. ');
 }
 function addTab_(db) {
   const book = book_(db); let sh = book.getSheetByName(ADD_TAB); if (!sh) sh = book.insertSheet(ADD_TAB);
-  sh.getRange(1, 1, 8, 3).setNumberFormat('@').setValues([[ADD_TAB, '', ''], ['Choose a table, fill in the fields, then tick Save. The portal checks the record, gives it its number and sends it to every portal.', '', ''], ['', '', ''], ['Table', '', 'Choose from the list'], ['Save', '', 'Tick when everything is filled in'], ['Result', '', ''], ['', '', ''], ['Field', 'Value', 'What to write']]);
+  sh.getRange(1, 1, 8, 3).setNumberFormat('@').setValues([[ADD_TAB, '', ''], ['Choose a table, fill in the fields, then tick Save. The portal checks the record, gives it its number and sends it to every portal. You can also type a new record in the first free row below its table.', '', ''], ['', '', ''], ['Table', '', 'Choose from the list'], ['Save', '', 'Tick when everything is filled in'], ['Result', '', ''], ['', '', ''], ['Field', 'Value', 'What to write']]);
   sh.getRange(ADD_AT.table, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(addTables_(db), true).setAllowInvalid(false).build());
   sh.getRange(ADD_AT.save, 2).setNumberFormat('General').insertCheckboxes(); [230, 320, 380].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); }); sh.getRange(1, 1).setFontWeight('bold'); sh.getRange(8, 1, 1, 3).setFontWeight('bold');
   clearAdd_(sh);
@@ -360,7 +380,7 @@ function addEdit_(e, sh, db) {
   if (bad) return result('Not saved. ' + bad); if (!Object.keys(data).length) return result('Not saved. Fill in the fields first.');
   if (!prop_(codeKey)) setProp_(codeKey, 'sheet-' + Utilities.getUuid());
   try {
-    const r = saveOne_({ table: table, operation: 'create', data: data, at: now_() }, prop_(codeKey), sheetSeat_(), {}, {});
+    const r = saveOne_(addNow_(table, data), prop_(codeKey), sheetSeat_(), {}, {});
     setProp_(codeKey, 'sheet-' + Utilities.getUuid()); sh.getRange(ADD_AT.first, 2, fields.length, 1).clearContent();
     return result('Saved as ' + r.key + ' in ' + table + ', ' + indiaTime_() + '.');
   } catch (err) { if (!err.code) throw err; return result('Not saved. ' + err.message); }
