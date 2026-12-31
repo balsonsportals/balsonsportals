@@ -41,6 +41,18 @@ test('After Clear All every number series of HR starts at the first number, and 
   passes(g);
 });
 
+test('With the Google Sheets switched on the check finds every row as the portal wrote it, also right after Clear All and after an import', () => {
+  const g = readyGoogle({ sheets: true }); fine(ask(g, 'markDays', { marks: [{ empId: FITTER, date: day(-1), mark: 'P' }] })); make(g, 'gate', 'Worker_Movements', { empId: FITTER, timeIn: now() }); fine(ask(g, 'upload', { file: PNG, folder: 'daily', category: 'Medical certificate', title: 'Paper', reference: FITTER }));
+  const good = when => { const r = JSON.parse(g.run('JSON.stringify(sheetCheck_())')); assert.deepEqual(r.bad, [], when); assert.equal(r.from.length, 5); }, file = fine(ask(g, 'hrExport', { pin: g.pins.hr })).file; clear(g); good('after Clear All'); hired(g, 'Daily', 'New Fitter'); good('with a new worker');
+  const h = g.as('admin', 'history', { table: 'Worker_Movements', recordId: g.table('Worker_Movements')[0].recordId }).history.at(-1); assert.deepEqual([h.operation, h.seat, h.changes.empId], ['update', 'hr', [FITTER, FITTER + '-OLD1']]);
+  clear(g); fine(ask(g, 'hrImport', { pin: g.pins.hr, confirm: 'IMPORT', file })); good('after the import'); passes(g);
+});
+
+test('A worker row that was deleted by hand in the sheet leaves nothing for the next worker with that number', () => {
+  const g = used(); make(g, 'hr', 'Compliance', { empId: FITTER, type: 'Trade', reference: 'T-1' }); const s = g.sheet('hr', 'Employees'); s.deleteRow(row(g, 'Employees', FITTER)._row); assert.match(g.run('checkEverything()'), /FAIL \| Every link leads to a record/);
+  clear(g); assert.equal(hired(g, 'Daily', 'New Fitter'), FITTER); for (const [t, k] of [['Compliance', 'empId'], ['Attendance', 'empId'], ['Worker_Movements', 'empId'], ['Loans', 'empId'], ['Vault_Documents', 'reference']]) assert.ok(!g.table(t).some(r => r[k] === FITTER), t);
+});
+
 test('The old card is refused, the new card is good', () => {
   const g = readyGoogle(), was = row(g, 'Employees', FITTER).cardCode; clear(g); hired(g, 'Daily', 'New Fitter'); const see = check => g.post({ action: 'verify', id: FITTER, check });
   assert.equal(see(was).found, false); assert.equal(see(row(g, 'Employees', FITTER).cardCode).name, 'New Fitter'); assert.equal(g.post({ action: 'verify', id: FITTER + '-OLD1', check: was }).found, false);

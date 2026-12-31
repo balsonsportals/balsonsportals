@@ -219,7 +219,7 @@ function historyOf_(b, me) {
   return { history: list.map(function (h) {
     const ch = {};
     Object.keys(h.changes || {}).forEach(function (k) { const c = D.field(b.table, k); if (!c || !c.secret) ch[k] = c && c.private && me.seat === 'admin' ? '(private)' : h.changes[k]; });
-    return { version: h.version, operation: h.operation, changes: ch, reason: h.reason, madeAt: h.madeAt, savedAt: h.savedAt, seat: h.seat, operator: h.operator };
+    return { version: h.version, operation: h.operation === 'number' ? 'update' : h.operation, changes: ch, reason: h.reason, madeAt: h.madeAt, savedAt: h.savedAt, seat: h.seat, operator: h.operator };
   }) };
 }
 

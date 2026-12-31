@@ -273,7 +273,7 @@ function checkKit_(c) {
 function storeLog_(b, me) {
   const mine = me.seat === 'purchase' ? function (t) { return PURCHASE_TABLES.indexOf(t) !== -1; } : function (t) { return !(D.TABLES[t] || {}).owner; };      // orders, vendors and bills hold prices, which Store does not see
   const last = function (table, count) { const sh = sheet_(table), end = sh.getLastRow(), cols = D.columns(table); if (end < 2) return []; const from = Math.max(2, end - count + 1); return sh.getRange(from, 1, end - from + 1, cols.length).getValues().map(function (l) { return toObject_(cols, l, 0); }); };
-  const words = { create: 'Added', update: 'Changed', cancel: 'Cancelled' }, names = {};
+  const words = { create: 'Added', update: 'Changed', number: 'Changed', cancel: 'Cancelled' }, names = {};
   const nameOf = function (t, id) {
     if (!D.TABLES[t]) return ['', ''];
     if (!names[t]) { names[t] = {}; const keys = column_(t, D.TABLES[t].key), items = D.field(t, 'itemId') ? column_(t, 'itemId') : keys; column_(t, 'recordId').forEach(function (r, i) { names[t][r] = [keys[i], items[i]]; }); }

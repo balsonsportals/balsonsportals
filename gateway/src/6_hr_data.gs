@@ -57,7 +57,8 @@ function isOld_(v) { return /-OLD\d+$/.test(v); }
 function numbered_() { return HR_ORDER.filter(function (t) { return D.TABLES[t].series; }); }
 /** What the numbers of a table start with, as a pattern. */
 function startOf_(t) { return D.SERIES[D.TABLES[t].series].text.replace('{FY}', '\\d\\d-\\d\\d').replace('{CAT}', '[A-Z]'); }
-function isHrNumber_(v) { return typeof v === 'string' && v !== '' && numbered_().some(function (t) { return new RegExp('^' + startOf_(t) + '\\d+$').test(v); }); }
+let HR_FITS_ = null;
+function isHrNumber_(v) { if (!HR_FITS_) HR_FITS_ = new RegExp('^(' + numbered_().map(startOf_).join('|') + ')\\d+$'); return typeof v === 'string' && HR_FITS_.test(v); }
 /** map: the old number and its new form. held: the workers whose number stays. n: which Clear All this is. A run that Google stopped half way is finished with the same n. */
 function oldNumbers_(all, kept) {
   const stays = {}, map = {}, held = {}, tables = numbered_(), keep = function (v) { if (v) stays[v] = true; };
@@ -65,6 +66,10 @@ function oldNumbers_(all, kept) {
   column_('Wallets', 'empId').forEach(keep);
   column_('Expenses', 'lines').forEach(function (l) { (Array.isArray(l) ? l : []).forEach(function (x) { keep(x && x.empId); }); });
   const known = {}; tables.forEach(function (t) { all(t).forEach(function (r) { known[r[D.TABLES[t].key]] = t; }); });
+  // A number whose own row was deleted by hand in the sheet can still stand in other records. It gets the ending too, or those records would lead to the next person with that number.
+  const stray = function (v) { if (isHrNumber_(v) && !known[v]) known[v] = 'stray'; };
+  HR_ORDER.forEach(function (t) { all(t).forEach(function (r) { (HR_LINKS[t] || []).forEach(function (k) { stray(r[k]); }); }); });
+  LINKS_ELSEWHERE.forEach(function (x) { column_(x[0], x[1]).forEach(stray); });
   const open = Object.keys(known).filter(function (k) { return !isOld_(k) && !stays[k]; });
   let n = (parseInt(prop_('REV_HR_LIST'), 10) || 0) + 1;
   while (open.some(function (k) { return known[k + '-OLD' + n]; })) n++;
@@ -85,7 +90,7 @@ function elsewhere_(map, code, me) {
   if (!Object.keys(map).length) return;
   LINKS_ELSEWHERE.forEach(function (x) {
     const list = rowsWhere_(x[0], x[1], function (v) { return Object.prototype.hasOwnProperty.call(map, v); });
-    storeMany_(x[0], list.map(function (r) { const d = {}; d[x[1]] = map[r[x[1]]]; return { rec: r, data: d }; }), code, me, 'The numbers of HR started again', 'update', true);
+    storeMany_(x[0], list.map(function (r) { const d = {}; d[x[1]] = map[r[x[1]]]; return { rec: r, data: d }; }), code, me, 'The numbers of HR started again', '', true);
   });
 }
 /** The folder of a worker or contractor in the vault begins with the number. Without this the papers of a new worker would go into the folder of the old one. */
@@ -113,7 +118,7 @@ function newList_(n) { setProp_('REV_HR_LIST', n + '|' + now_()); }
 /** An entry that was made with the worker list from before a Clear All names a person who may have another number now. e.hr: the list of the device. A page that is older than this rule sends none, then the time counts. */
 function freshHr_(data, e) {
   const list = prop_('REV_HR_LIST');
-  if (!list || !e || (e.hr !== undefined ? e.hr === list : Date.parse(e.at) > Date.parse(list.split('|')[1]))) return;
+  if (!list || !e || (e.hr !== undefined ? e.hr === list : Date.parse(e.at) >= Date.parse(list.split('|')[1]))) return;
   const old = ['empId', 'contractorId', 'workOrderId', 'reference'].map(function (k) { return data[k]; }).concat((Array.isArray(data.lines) ? data.lines : []).map(function (l) { return l && l.empId; })).filter(isHrNumber_)[0];
   if (old) refuse_('HR has started its numbers again since this device got its list. ' + old + ' can be another person now. Remove this entry, choose the person from the new list and save again.', 'BAD_INPUT');
 }
