@@ -136,7 +136,7 @@ test('HR-21, R-HR-06 overtime as food allowance: chosen in the form of the worke
   if (process.env.LOOK) await p.locator('.bp-win').screenshot({ path: process.env.LOOK + '/form.png' });
   await a.save(/was saved/); assert.equal(g.table('Employees').find(x => x.empId === ENGINEER).otFood, true); await a.go('payroll:Monthly:' + MONTH); await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click();
   if (process.env.LOOK) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.LOOK + '/slip.png' }); }
-  const t = await a.paper(); assert.match(t, /Food allowance \(39 OT hours\)\s*4,063/); assert.doesNotMatch(t, /Overtime \(/);
+  const t = await a.paper(); assert.match(t, /Food allowance \(39 OT hours\)\s*4,056/); assert.doesNotMatch(t, /Overtime \(/);
   await a.end();
 });
 

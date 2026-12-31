@@ -106,11 +106,11 @@
   }
   /** The pay for overtime hours. A worker can have it as food allowance (otFood): the same sum and the same rules under another name, and the hours stay in the line. */
   const EXTRA = ['Overtime', 'Food allowance'], extra = function (earnings) { return partOf(earnings, EXTRA[0]) + partOf(earnings, EXTRA[1]); };
-  /** The pay of one overtime hour. An amount in the record counts. A monthly worker without one has (Basic + HRA + DA) / 30 / 8, always 30 days: the owner's formula of 31 Dec 2026. TBD stays open. */
-  function otRate(w) { return typeof w.otRate === 'number' ? w.otRate : w.category === 'Monthly' && w.otRate !== 'TBD' ? ['basic', 'hra', 'da'].reduce(function (n, k) { return n + (typeof w[k] === 'number' ? w[k] : 0); }, 0) / 240 : null; }
+  /** The pay of one overtime hour. An amount in the record counts. A monthly worker without one has (Basic + HRA + DA) / days of the month / 8 in whole rupees: the owner's formula of 31 Dec 2026. TBD stays open. */
+  function otRate(w, d) { return typeof w.otRate === 'number' ? w.otRate : w.category === 'Monthly' && w.otRate !== 'TBD' ? rupee(['basic', 'hra', 'da'].reduce(function (n, k) { return n + (typeof w[k] === 'number' ? w[k] : 0); }, 0) / d.month / 8) : null; }
   function overtime(w, d, earnings, hold) {
     if (!d.overtime) return;
-    const rate = otRate(w);
+    const rate = otRate(w, d);
     if (rate === null) { hold.push('The overtime rate is TBD, and ' + d.overtime + ' overtime hours are marked.'); return; }
     earnings.push([w.otFood === true ? EXTRA[1] + ' (' + d.overtime + ' OT hours)' : EXTRA[0] + ' (' + d.overtime + ' hours)', rupee(paise(d.overtime * rate))]);
   }

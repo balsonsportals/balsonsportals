@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.28 with all six since 31 December 2026. 2027.29 (fixed amounts for PF, professional tax and ESIC of one worker, see "Fixed deductions of a worker"), 2027.30 (see "Month totals") and 2027.31 (see "Overtime as food allowance") are for TEST first. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
+**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.28 with all six since 31 December 2026. 2027.29 (fixed amounts for PF, professional tax and ESIC of one worker, see "Fixed deductions of a worker"), 2027.30 (see "Month totals") and 2027.32 (see "Overtime as food allowance") are for TEST first. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
@@ -76,7 +76,7 @@ The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`
 
 ## Overtime as food allowance
 
-- One overtime hour of a monthly worker is (Basic + HRA + DA) / 30 / 8, the owner's formula, always with 30 days. An amount in Overtime Rate is used instead, also 0, and TBD holds the line. A daily worker needs an amount.
+- One overtime hour of a monthly worker is (Basic + HRA + DA) / days of the month / 8 in whole rupees, the owner's formula. The days are the total month days of the month totals, else the days of the calendar. An amount in Overtime Rate is used instead, also 0, and TBD holds the line. A daily worker needs an amount.
 - With Overtime Paid As Food Allowance on Yes (field `otFood` of Employees) the pay for overtime hours stands as "Food allowance (39 OT hours)" on the pay run, the slip and the CSV. `overtime()` in `shared/payroll.js` changes only the name of the line: the sum stays the same, and the wages for PF and ESIC count it like overtime.
 
 ## Fixed deductions of a worker
