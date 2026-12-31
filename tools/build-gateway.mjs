@@ -11,8 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const home = join(dirname(fileURLToPath(import.meta.url)), '..');
 /* What a line at the top of a file uses must stand in the same file or in an earlier one. 4_web comes last, because its list of actions names functions of all the others. */
 const PARTS = [['Code', ['shared/dictionary.js', 'shared/checks.js', 'shared/stock.js']], ['Part2', ['shared/payroll.js', 'shared/purchase.js', 'gateway/src/1_setup.gs', 'gateway/src/2_data.gs']],
-  ['Part3', ['gateway/src/3_signin.gs', 'gateway/src/5_rules.gs', 'gateway/src/7_card.gs', 'gateway/src/8_gate.gs', 'gateway/src/9_admin.gs', 'gateway/src/9_live.gs']], ['Part4', ['shared/vendor.js', 'gateway/src/6_hr.gs']],
-  ['Part5', ['gateway/src/7_store.gs', 'gateway/src/7_tools.gs', 'gateway/src/8_purchase.gs']], ['Part6', ['shared/expense.js', 'gateway/src/8_vendor.gs', 'gateway/src/8_sheets.gs']], ['Part7', ['gateway/src/8_reading.gs', 'gateway/src/8_expense.gs', 'gateway/src/4_web.gs']]];
+  ['Part3', ['gateway/src/3_signin.gs', 'gateway/src/5_rules.gs', 'gateway/src/7_card.gs', 'gateway/src/8_gate.gs', 'gateway/src/9_admin.gs', 'gateway/src/9_live.gs']], ['Part4', ['shared/vendor.js', 'gateway/src/6_hr.gs', 'gateway/src/8_vendor.gs']],
+  ['Part5', ['gateway/src/7_store.gs', 'gateway/src/7_tools.gs', 'gateway/src/8_purchase.gs']], ['Part6', ['shared/expense.js', 'gateway/src/6_hr_data.gs', 'gateway/src/8_sheets.gs']], ['Part7', ['gateway/src/8_reading.gs', 'gateway/src/8_expense.gs', 'gateway/src/4_web.gs']]];
 const COPY_LIMIT = 95000;
 /* The number series that the server gives out, as they stand in the counters. Item codes find their own next number. */
 const SERIES = Object.entries(createRequire(import.meta.url)('../shared/dictionary.js').SERIES).filter(([k]) => k !== 'ITEM').map(([, s]) => new RegExp('^' + s.text.replace('{FY}', '\\d\\d-\\d\\d').replace('{CAT}', '[MDC]') + '$'));

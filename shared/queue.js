@@ -19,14 +19,14 @@
     if (lost) {      // this device got a new key: its old copies cannot be opened any more. They go, and the next exchange loads everything again. Without this the lists stay empty
       const was = await S.get('since:' + mine) || {};
       await S.tx('records', 'readwrite', s => { s.delete(range); });
-      await S.set('since:' + mine, { since: {}, epochs: {}, openTools: was.openTools, purchaseOpen: was.purchaseOpen });
+      await S.set('since:' + mine, { since: {}, epochs: {}, openTools: was.openTools, purchaseOpen: was.purchaseOpen, hrList: was.hrList });
     }
     for (const q of queue.filter(x => x.seat === mine)) {
       try { waiting.push(Object.assign(await S.unseal(q.box), { n: q.n, code: q.code, kind: q.kind, at: q.at, state: q.state, error: q.error || '' })); } catch (e) { unreadable++; }
     }
     await tidy();
     const kept = await S.get('since:' + mine) || {};
-    lastSync = kept.at || 0; B.records.openTools = kept.openTools || {}; B.records.purchaseOpen = kept.purchaseOpen === true;
+    lastSync = kept.at || 0; B.records.openTools = kept.openTools || {}; B.records.purchaseOpen = kept.purchaseOpen === true; B.records.hrList = kept.hrList || '';
     changed();
   }
   /** Old finished records leave the device again, by the rule that a new device is loaded with. The server keeps them. Otherwise a gate phone would grow by 50,000 entries a year. */
@@ -86,7 +86,7 @@
    */
   async function add(list, most) {
     const at = new Date(X.now()).toISOString();
-    list.forEach(q => Object.assign(q, { at: at, state: 'waiting', operator: X.me().operator }));
+    list.forEach(q => Object.assign(q, { at: at, state: 'waiting', operator: X.me().operator, hr: B.records.hrList || '' }));      // hr: the list of worker numbers that the person chose from, see freshHr_ in the gateway
     const rows = await Promise.all(list.map(row)), keys = [];
     await S.tx('queue', 'readwrite', s => { rows.forEach((r, i) => { s.add(r).onsuccess = e => { keys[i] = e.target.result; }; }); });
     list.forEach((q, i) => { q.n = keys[i]; waiting.push(q); });
@@ -160,7 +160,7 @@
     }
   }
   async function sendEntries(part) {
-    const r = await X.call('save', { entries: part.map(q => ({ code: q.code, table: q.table, operation: q.operation, recordId: q.recordId, base: q.base, data: q.data, reason: q.reason, at: q.at, operator: q.operator })) });
+    const r = await X.call('save', { entries: part.map(q => ({ code: q.code, table: q.table, operation: q.operation, recordId: q.recordId, base: q.base, data: q.data, reason: q.reason, at: q.at, operator: q.operator, hr: q.hr })) });
     let retry = r.results.length ? '' : 'The server did not answer about these entries.';      // it may answer about the first ones only: the rest goes out in the next request
     for (const a of r.results) {
       const q = part.find(x => x.code === a.code);
@@ -173,7 +173,7 @@
   }
   async function sendFile(q) {
     try {
-      const r = await X.call('upload', Object.assign({}, q.info, { code: q.code, at: q.at, operator: q.operator, file: q.file }), 180000);
+      const r = await X.call('upload', Object.assign({}, q.info, { code: q.code, at: q.at, operator: q.operator, hr: q.hr, file: q.file }), 180000);
       await settled(Object.assign(q, { table: q.info.kind === 'signOff' ? 'Sign_Offs' : 'Vault_Documents' }), r);
     } catch (e) {
       if (['BAD_INPUT', 'NOT_ALLOWED'].includes(e.code)) await refused(q, e.message); else throw e;
@@ -251,7 +251,7 @@
       kept.full = r.more ? full.concat(r.reset) : [];
       kept.since = r.since; kept.epochs = r.epochs; kept.at = X.now();
       if (r.openTools) { kept.openTools = r.openTools; kept.toolsRev = r.toolsRev; }
-      kept.purchaseOpen = r.purchaseOpen === true;
+      kept.purchaseOpen = r.purchaseOpen === true; if (!r.more) kept.hrList = r.hrList || '';      // only when the whole list is here
       await S.tx(['records', 'kv'], 'readwrite', (recs, kv) => {
         old.forEach(t => recs.delete(IDBKeyRange.bound([mine, t], [mine, t, []])));
         boxes.forEach(([t, id, box]) => recs.put({ table: t, box: box }, [mine, t, id]));
@@ -261,7 +261,7 @@
       r.rows.forEach(([t, rec]) => put(t, rec));
     } while (r.more);
     lastSync = kept.at;
-    B.records.clashCount = r.clashes; B.records.openTools = kept.openTools || {}; B.records.purchaseOpen = kept.purchaseOpen === true;
+    B.records.clashCount = r.clashes; B.records.openTools = kept.openTools || {}; B.records.purchaseOpen = kept.purchaseOpen === true; B.records.hrList = kept.hrList || '';
     X.setIdle(r.idleMinutes);
     changed();
   }
@@ -280,7 +280,7 @@
   async function reload() {
     if (!X.connected()) throw X.fail('OFFLINE', 'There is no connection. Nothing was changed on this device.');
     const mine = seat(), kept = await S.get('since:' + mine) || {}, old = tables;
-    await S.set('since:' + mine, { since: {}, epochs: {}, at: kept.at });
+    await S.set('since:' + mine, { since: {}, epochs: {}, at: kept.at, hrList: kept.hrList });
     tables = {}; index = {};
     if (await sync()) {                                               // a copy of a record that the gateway no longer sends is removed
       const keep = new Set(Object.entries(tables).flatMap(([t, m]) => Array.from(m.keys(), k => t + ' ' + k)));
