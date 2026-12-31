@@ -35,7 +35,7 @@ function clearHr_(b, me) {
     HR_ORDER.forEach(function (t) {
       const list = all(t).filter(function (r) { return !kept(t, r); });
       n += list.filter(function (r) { return r.status !== 'Cancelled'; }).length;
-      storeMany_(t, list.map(function (r) { return { rec: r, data: Object.assign({ status: 'Cancelled' }, renamed_(t, r, x.map)) }; }), code, me, 'Clear All', 'cancel');
+      putNumbers_(t, list.map(function (r) { return { rec: r, data: Object.assign({ status: 'Cancelled' }, renamed_(t, r, x.map)) }; }), code, me, 'Clear All', 'cancel');
     });
     workerFolders_(x.map);
     startAgain_(all);
@@ -85,12 +85,18 @@ function renamed_(t, r, map) {
   if (def.natural && out.empId) out[def.key] = def.natural.map(function (k) { return out[k] || r[k]; }).join('|');
   return out;
 }
+/** Writes the new numbers. A row that somebody typed in the sheet by hand has no record, and another field of a row can be empty: neither may stop a Clear All in the middle. */
+function putNumbers_(t, list, code, me, reason, operation, quiet) {
+  const hand = list.filter(function (x) { return !x.rec.recordId; }).map(function (x) { return Object.assign(x.rec, x.data); });
+  if (hand.length) updateRows_(t, hand);
+  return storeMany_(t, list.filter(function (x) { return x.rec.recordId; }), code, me, reason, operation, quiet, true);
+}
 /** The same in the records of the Gate, the Store and the vaults. Only the number changes. Who made the entry, and when, stays. */
 function elsewhere_(map, code, me) {
   if (!Object.keys(map).length) return;
   LINKS_ELSEWHERE.forEach(function (x) {
     const list = rowsWhere_(x[0], x[1], function (v) { return Object.prototype.hasOwnProperty.call(map, v); });
-    storeMany_(x[0], list.map(function (r) { const d = {}; d[x[1]] = map[r[x[1]]]; return { rec: r, data: d }; }), code, me, 'The numbers of HR started again', '', true);
+    putNumbers_(x[0], list.map(function (r) { const d = {}; d[x[1]] = map[r[x[1]]]; return { rec: r, data: d }; }), code, me, 'The numbers of HR started again', '', true);
   });
 }
 /** The folder of a worker or contractor in the vault begins with the number. Without this the papers of a new worker would go into the folder of the old one. */
@@ -183,7 +189,7 @@ function hrImport_(b, me) {
       n += p[1].length + storeMany_(t, p[2], code, me, 'Imported from a file').length;
     });
     if (Object.keys(back).length) {                               // the old numbers are in use again, also in the records that the file does not hold
-      HR_ORDER.forEach(function (t) { storeMany_(t, rows_(t).map(function (r) { return { rec: r, data: renamed_(t, r, back) }; }), code + '~back', me, 'Imported from a file'); });
+      HR_ORDER.forEach(function (t) { putNumbers_(t, rows_(t).map(function (r) { return { rec: r, data: renamed_(t, r, back) }; }), code + '~back', me, 'Imported from a file'); });
       elsewhere_(back, code, me); workerFolders_(back); newList_(list + 1);
     }
     allPapers_(code + '~papers', me);
