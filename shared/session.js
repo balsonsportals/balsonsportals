@@ -57,6 +57,7 @@
     return me;
   }
   async function finish(r, pin) {
+    active(true);                                                                          // first: the key of the PIN needs seconds on a slow phone, and the look at the idle time must not lock the new session
     me = Object.assign(me, { mustChange: false, deviceLock: r.deviceLock, config: r.config });
     await S.unlock(me.deviceLock);
     keepInTab();
@@ -104,7 +105,7 @@
       throw fail('BAD_SIGN_IN', 'The username or PIN is not correct. ' + (OFFLINE_TRIES - o.wrong) + ' tries left without internet.');
     }
     o.wrong = 0; await S.set(boxName(f.username), o);
-    me = Object.assign(kept, { operator: f.operator, offline: true, offlineUntil: o.until });
+    active(true); me = Object.assign(kept, { operator: f.operator, offline: true, offlineUntil: o.until });
     if (me.until < now()) me.token = '';
     await S.unlock(me.deviceLock);
     keepInTab(); active(true);
@@ -135,7 +136,7 @@
     try { s = JSON.parse(sessionStorage.getItem(TAB)); } catch (e) { /* none */ }
     if (!s && channel) s = await new Promise(ok => { const t = setTimeout(() => ok(null), 250); on('offered', x => { clearTimeout(t); ok(x); }); channel.postMessage({ type: 'ask' }); });
     if (!s || !s.deviceLock || (idleFor() > (s.config.idleMinutes || 15) * 60000)) { sessionStorage.removeItem(TAB); return null; }
-    me = s;
+    active(true); me = s;
     await S.unlock(me.deviceLock);
     keepInTab(); active(true);
     if (me.token && me.config.gateway !== root.BALSONS_DICTIONARY.VERSION) renewConfig();

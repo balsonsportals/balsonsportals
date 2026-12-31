@@ -72,6 +72,17 @@ test('after the sign-in the portal can be used at once, while the picture goes a
   await p.waitForSelector('.hd', { state: 'detached', timeout: 4000 }); await p.evaluate(() => window.BALSONS.session.lock('idle')); await p.waitForSelector('#in-pin'); assert.equal(await p.locator('.hd').count(), 1); assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 
+test('a slow device does not lock itself for idle time while the sign-in is still going on', async () => {
+  const g = readyGoogle(), d = await W.device(browser, g, site.base + 'store.html'); await d.ctx.addInitScript(() => {
+    const every = window.setInterval, key = SubtleCrypto.prototype.deriveKey; window.setInterval = (f, ms, ...x) => every(f, ms === 10000 ? 50 : ms, ...x);      // the look at the idle time comes all the time
+    SubtleCrypto.prototype.deriveKey = async function (...x) { await new Promise(ok => setTimeout(ok, 700)); return key.apply(this, x); };                       // and the key of the PIN needs long
+  });
+  const p = await d.page(); p.setDefaultTimeout(8000); await p.reload(); await W.signIn(p, g, 'store'); await W.open(p); await p.waitForTimeout(300); assert.equal(await p.locator('#in-pin').count(), 0);
+  // The next morning: the last touch was 14 hours ago. With internet and without.
+  for (const net of [true, false]) { await p.evaluate(() => window.BALSONS.session.lock('user')); await p.waitForSelector('#in-pin'); await d.net(net); await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/-active$/.test(k)) localStorage.setItem(k, String(Date.now() - 14 * 3600000)); }); await W.signIn(p, g, 'store'); await W.open(p); await p.waitForTimeout(300); assert.equal(await p.locator('#in-pin').count(), 0); }
+  assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
 test('the pictures are small, and a device keeps only the picture of its own portal', () => {
   for (const seat of Object.keys(PAGES)) for (const [f, most] of [[seat + '.webp', 270000], [seat + '-phone.webp', 110000]]) { const at = join(site.dir, 'signin', f); assert.ok(existsSync(at), f); assert.ok(statSync(at).size < most, f); assert.ok(isHelp('signin/' + f)); }
   assert.ok(isHelp('signin/gate-barrier.webp')); assert.ok(!isHelp('signin/mark.webp') && !isHelp('signin/word.webp'));
