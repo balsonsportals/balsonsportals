@@ -57,6 +57,12 @@ test('the portal opens while the slow phone still makes the key for work without
   await h.evaluate(() => window.BALSONS.session.lock('person')); await h.waitForSelector('#in-pin'); await n.net(false); await W.signIn(h, g, 'hr'); assert.match(await W.msg(h), /not correct/, 'the old PIN opens nothing'); await W.signIn(h, g, 'hr', '739164'); await W.open(h); await n.ctx.close();
 });
 
+test('a lock while the Gate fetches reserved numbers does no harm: no error, and the numbers stay on the device', async () => {
+  const g = readyGoogle(), d = await W.device(browser, g, site.base + 'gate.html'); let given = []; await d.ctx.route(/script\.google\.com/, async r => { const body = r.request().postData(); if (!/"action":"reserveNumbers"/.test(body)) return r.fallback(); const reply = g.post(body); given = given.concat(reply.numbers || []); await new Promise(ok => setTimeout(ok, 700)); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(reply) }); }); const p = await d.page(); await W.signIn(p, g, 'gate'); await Promise.all([p.waitForRequest(r => /"action":"reserveNumbers"/.test(r.postData() || '')), W.open(p)]); await p.evaluate(() => window.BALSONS.session.lock('person')); await p.waitForSelector('#in-pin');
+  const kept = () => p.evaluate(() => new Promise(ok => window.BALSONS.storage.tx('kv', 'readonly', s => { const v = s.get('numbers:gate:CHL'); v.onsuccess = () => ok(v.result || []); })));
+  for (let i = 0; i < 60 && !(await kept()).length; i++) await p.waitForTimeout(50); assert.ok(given.length >= 20); assert.deepEqual(await kept(), given); assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
 test('after an idle lock the news come before the note for the audit log, and the note still arrives', async () => {
   const g = readyGoogle(), d = await W.device(browser, g, site.base + 'store.html'), p = await d.page(); await W.signIn(p, g, 'store'); await W.open(p); await W.settled(p);
   const asked = []; p.on('request', r => { if (r.method() === 'POST') asked.push(JSON.parse(r.postData()).action); });
