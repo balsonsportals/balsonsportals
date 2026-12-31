@@ -68,8 +68,10 @@ function contract(g) {
     return id;
   };
   const b = find(bill(first, MONTH + '-15', true)); ask(g, 'admin', 'decide', { table: 'Contract_Bills', recordId: b.recordId, version: b.version, decision: 'approve' });
-  bill(MONTH + '-16', end, true);
-  const now = day(0).slice(0, 7) + '-01'; if (day(-6) > now) { bill(now, day(-6), false); close(day(-5), day(-2)); } else if (day(-1) > now) bill(now, now, false);
+  // One closed period always waits for its bill. In the first days of a month it is the end of the month before.
+  const now = day(0).slice(0, 7) + '-01', early = day(-6) <= now, cut = Y.addDays(end, -3);
+  bill(MONTH + '-16', early ? cut : end, true); if (early) close(Y.addDays(cut, 1), end);
+  if (day(-6) > now) { bill(now, day(-6), false); close(day(-5), day(-2)); } else if (day(-1) > now) bill(now, now, false);
 }
 
 /* The three vendors of the site. */
