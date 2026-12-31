@@ -62,7 +62,7 @@ function doPost(e) {
       return Object.assign({ ok: true }, spec[1](b, me));
     };
     // A request that writes looks for old tables inside its lock, where the settings are read anyway.
-    const locked = function () { return withLock_(function () { return oldTables_() ? null : run(); }, b.action === 'save'); };
+    const locked = function () { return withLock_(function () { return oldTables_() ? null : run(); }, b.action === 'save' || b.action === 'signIn'); };
     if (!spec[2]) upgrade_();
     let out = spec[2] ? locked() : run();
     if (!out) { upgrade_(); out = locked(); }

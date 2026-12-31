@@ -122,7 +122,7 @@ function restoreOneBackup() {
       const end = sheet_('Audit_Log').getLastRow(), last = end > 1 ? rowAt_('Audit_Log', end) : null;
       setJson_('AUDIT_HEAD', last ? { seq: last.seq, hash: last.hash } : { seq: 0, hash: 'START' });
       D.SEATS.forEach(function (s) { delProp_('SESSION_' + s); });
-      delProp_('SEATS');
+      delProp_('SEATS'); Object.keys(SETTINGS).forEach(function (k) { delProp_(SETTINGS[k][3]); });
     }
     audit_({ seat: 'system', operator: 'Google account owner' }, 'BACKUP_RESTORED', DB_NAME[db], backup.getName());
     return 'RESTORED: ' + backup.getName() + '\n' + lines.join('\n') + '\nRESULT: EVERY TABLE MATCHES THE BACKUP';
