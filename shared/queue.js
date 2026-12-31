@@ -152,7 +152,7 @@
         if (ready[0].kind === 'upload') await sendFile(ready[0]);
         else { const next = ready.findIndex(q => q.kind !== 'save'); await sendEntries(ready.slice(0, Math.min(BATCH, next === -1 ? BATCH : next))); }
       }
-      await X.sendEvents();
+      if (!next) await X.sendEvents();                                // an exchange brings the news first: nobody waits for the log
     } catch (e) {
       if (!X.me()) return;                                            // locked while sending. The entries are still stored.
       lastError = e.message;
@@ -272,7 +272,7 @@
       try { await send(); } finally { next = null; }
       if (lastError) return false;
       receiving++;
-      try { await receive(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { receiving--; changed(); }
+      try { await receive(); await X.sendEvents(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { receiving--; changed(); }
     })();
     return mine;
   }

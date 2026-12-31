@@ -31,7 +31,7 @@ function text_(v, max) { return C.clean({ type: 's' }, v).slice(0, max || 300); 
 /** Leaves the step in Google's own list of executions while entries are saved, never any data. When Google stands still and ends a request after 6 minutes, the last step shows where. */
 function step_(name) { if (HELD_) console.log(name); }
 /**
- * One request at a time writes. saving: entries are being saved, and every call to Google that is not needed is left out, because each costs a tenth of a second:
+ * One request at a time writes. saving: entries are being saved or a seat signs in, and every call to Google that is not needed is left out, because each costs a tenth of a second:
  * the settings are written once at the end (HELD_), and the end of a table is asked for once, before the first writing (ENDS_). A question after a writing makes Google finish that writing first.
  * The change numbers are written last by every request (REVS_). A device that asks for news in the same moment would otherwise take the new number for its own before
  * the rows are there, and would never get those rows.

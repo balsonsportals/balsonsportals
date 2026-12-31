@@ -58,13 +58,14 @@
     await finish(r, pin);
     return me;
   }
-  async function finish(r, pin) {
+  async function finish(r, pin, changed) {
     active(true);                                                                          // first: the key of the PIN needs seconds on a slow phone, and the look at the idle time must not lock the new session
     me = Object.assign(me, { mustChange: false, deviceLock: r.deviceLock, config: r.config });
     await S.unlock(me.deviceLock);
     keepInTab();
     if (channel) channel.postMessage({ type: 'session', me: me });
-    await rememberForOffline(pin);
+    const kept = rememberForOffline(pin);                                                   // the portal opens meanwhile. Only a new PIN waits for it: the old one must not open this device any more
+    if (changed) await kept; else kept.then(() => emit('offline-ready'), e => root.console.error(e));
     S.keep();
     active(true);
   }
@@ -82,14 +83,14 @@
     }
   }
   async function firstRun(f) { return begin(await post(Object.assign({ action: 'firstRun' }, f)), f.username, f.pin); }
-  async function changePin(oldPin, newPin) { const r = await call('changePin', { oldPin: oldPin, newPin: newPin }); await finish(r, newPin); return me; }
+  async function changePin(oldPin, newPin) { const r = await call('changePin', { oldPin: oldPin, newPin: newPin }); await finish(r, newPin, true); return me; }
 
   // ---- Offline unlock: the session is kept encrypted with a key made from the PIN
   const boxName = username => 'offline:' + String(username).trim().toLowerCase();
   async function rememberForOffline(pin) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const box = await S.seal(me, await S.pinKey(pin, salt));
-    await S.set(boxName(me.username), { salt: salt, box: box, until: now() + me.config.offlineHours * 3600000, wrong: 0, hours: me.config.offlineHours });
+    const salt = crypto.getRandomValues(new Uint8Array(16)), mine = JSON.parse(JSON.stringify(me)), hours = mine.config.offlineHours, until = now() + hours * 3600000;      // the portal may be locked before the key is ready
+    const box = await S.seal(mine, await S.pinKey(pin, salt));
+    await S.set(boxName(mine.username), { salt: salt, box: box, until: until, wrong: 0, hours: hours });
   }
   async function offlineUnlock(f) {
     const o = await S.get(boxName(f.username));

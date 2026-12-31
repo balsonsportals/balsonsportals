@@ -61,6 +61,10 @@ The pictures come from an invented site (`tools/manual/data.mjs`). A test stops 
 
 The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`). They do not prove that a version works in Google itself. That is tried in the TEST environment.
 
+## Speed
+
+Google itself needs about 1.4 seconds for every request, also for one that does nothing, and opening a database about 0.8 seconds more. So a request opens only the databases that it needs: what it must know about a seat and the idle time stand in the script settings, and only a request that holds the lock may keep them there. A sign-in and a save ask for the end of a table once and write the settings once (`withLock_`). On the device the key for work without internet is made after the portal has opened, news are fetched before notes for the audit log are sent, and an update loads only the files whose content changed (`sw.js`). `tests/speed.test.mjs` guards this.
+
 ## Lists of the sign-in page
 
 - Admin sets the persons on duty of each seat under Seats and PINs (column Persons On Duty of the table Seats). The username is the one of the seat.

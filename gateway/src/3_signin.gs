@@ -10,10 +10,11 @@ function seatRow_(seat) {
   return sheet_('Seats').getRange(2, 1, D.SEATS.length, cols.length).getValues().map(function (l, i) { return toObject_(cols, l, i + 2); }).filter(function (s) { return s.seat === seat; })[0] || null;
 }
 
-/** What a save must know about a seat, kept in the settings until a row of Seats is written. It holds nothing about the PIN. */
+/** What a request must know about a seat, kept in the settings until a row of Seats is written, so that the Admin database is not opened for it (0.8 seconds). It holds nothing about the PIN.
+ * Only a request that holds the lock may keep it: another one could have read the row just before Admin changed it. */
 function seatNow_(seat) {
   let all = json_('SEATS', null);
-  if (!all) { all = {}; rows_('Seats').forEach(function (s) { all[s.seat] = { username: s.username, status: s.status, mustChange: s.mustChange }; }); setJson_('SEATS', all); }
+  if (!all) { all = {}; rows_('Seats').forEach(function (s) { all[s.seat] = { username: s.username, status: s.status, mustChange: s.mustChange }; }); if (HELD_ || REVS_) setJson_('SEATS', all); }
   return all[seat] || null;
 }
 
@@ -176,7 +177,7 @@ function session_(b, action) {
     waiting = !!s;
   }
   if (!s || s.until < Date.now()) throw fail_('SIGN_IN_REQUIRED', 'Your sign-in has ended. Please sign in again. Entries that are waiting stay on this device.');
-  const seat = action === 'save' ? seatNow_(name) : seatRow_(name);
+  const seat = seatNow_(name);
   if (!seat || seat.status !== 'Active') throw fail_('SIGN_IN_REQUIRED', 'This seat is disabled. Please contact Admin.');
   return { seat: name, username: seat.username, operator: s.operator, deviceId: s.deviceId, mode: s.mode, mustChange: seat.mustChange, until: s.until, onlyWaiting: waiting, endedAt: s.endedAt || 0 };
 }
