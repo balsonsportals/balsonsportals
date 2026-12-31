@@ -64,7 +64,7 @@
   }
   function showPicture(t) {
     const own = faces[now().photo[t.itemId]], x = F.of(t.name); if (!own && !x) { U.toast('The picture is loaded when the internet is back.'); return; }
-    U.openWindow(t.name, '<div class="st-large"><img src="' + esc(own || x.file) + '" alt="' + esc(own ? 'Photo of ' + t.itemId : 'Typical picture: ' + x.title) + '"></div>' + (own ? '<p>Photo of this item, taken by the store.</p>' : '<p><b>Typical picture: ' + esc(x.title) + '.</b> The size, the colour and the maker of your tool can differ. Always read the plate or the tag on the tool itself.</p><p class="bp-muted">Photo: ' + esc(x.by) + ', ' + esc(x.licence) + '. The background was removed. <a href="' + esc(x.page) + '" target="_blank" rel="noopener noreferrer">Source</a></p>'));
+    U.openWindow(t.name, '<div class="st-large"><img src="' + esc(own || x.file) + '" alt="' + esc(own ? 'Photo of ' + t.itemId : 'Typical picture: ' + x.title) + '"></div>' + (own ? '<p>Photo of this item, taken by the store.</p>' : '<p><b>Typical picture: ' + esc(x.title) + '.</b> The size, the colour and the maker of your tool can differ. Always read the plate or the tag on the tool itself.</p><p class="bp-muted">' + (x.page ? 'Photo: ' + esc(x.by) + ', ' + esc(x.licence) + '. The background was removed. <a href="' + esc(x.page) + '" target="_blank" rel="noopener noreferrer">Source</a>' : 'This is a drawing, not a photo.') + '</p>'));
   }
   function showFaces(el) {
     el.querySelectorAll('.st-face > img').forEach(i => { i.onerror = () => { i.parentNode.textContent = i.parentNode.dataset.letters; }; });

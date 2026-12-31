@@ -33,7 +33,7 @@
       (o.more ? '<div class="tc-facts tc-more"><h3>' + esc(o.more[0]) + '</h3>' + rows(o.more[1]) + '</div>' : '') +
       (o.note === false ? '' : '<div class="tc-note"><b>Property of BALSONS HEAVY LIFT &amp; SHIFT</b>If you found this tool, please return it to the Store at the JTRWF Project site.<span lang="hi">यह औज़ार मिले तो कृपया JTRWF साइट के स्टोर में लौटाएँ।</span></div>') +
       '<div class="tc-foot">BALSONSHEAVYLIFT.COM</div></article>' +
-      (x && !o.own ? '<p class="tc-by">Typical picture: ' + esc(x.title) + '. Your tool can look different. Photo: ' + esc(x.by) + ', ' + esc(x.licence) + ', background removed. <a href="' + esc(x.page) + '" target="_blank" rel="noopener noreferrer">Source</a></p>' : '');
+      (x && !o.own ? '<p class="tc-by">Typical picture: ' + esc(x.title) + '. Your tool can look different. ' + (x.page ? 'Photo: ' + esc(x.by) + ', ' + esc(x.licence) + ', background removed. <a href="' + esc(x.page) + '" target="_blank" rel="noopener noreferrer">Source</a>' : 'This is a drawing, not a photo.') + '</p>' : '');
   }
   function picture(t, o) {
     if (o.own) return '<img src="' + esc(o.own) + '" alt="Photo of ' + esc(t.itemId) + '">';

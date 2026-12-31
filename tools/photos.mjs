@@ -12,13 +12,16 @@ const FREE = /^(CC0|CC BY(-SA)? \d\.\d( de)?|Public domain)$/;
 /** The two libraries that show the maker and the licence of each picture. */
 export const PAGE = /^https:\/\/(commons\.wikimedia\.org\/|www\.flickr\.com\/photos\/)/;
 
+/** A drawing that the owner gave for the Store: it has no page of its own. */
+export const DRAWN = 'Drawing';
+
 /** The text of photos/photos.js. Stops when a picture is missing, has no maker, or may not be used in a business. */
 export function photoList(links, has) {
   const kinds = {}, items = {}, bad = [];
   Object.entries(links.kinds).sort(([a], [b]) => a < b ? -1 : 1).forEach(([k, x]) => {
     if (!/^[a-z0-9-]+$/.test(k) || !has(k)) bad.push(k + ': no picture');
-    if (!x.title || !x.by || !FREE.test(x.licence) || !PAGE.test(x.page)) bad.push(k + ': the title, the maker, a free licence or the page is missing');
-    kinds[k] = [x.title, x.by, x.licence, x.page];
+    if (!x.title || !x.by || !(x.licence === DRAWN ? !x.page : FREE.test(x.licence) && PAGE.test(x.page))) bad.push(k + ': the title, the maker, a free licence or the page is missing');
+    kinds[k] = [x.title, x.by, x.licence, x.page || ''];
   });
   Object.entries(links.items).map(([name, k]) => { if (!kinds[k]) bad.push(k + ': an item needs this kind'); return [mark(name), k]; }).sort(([a], [b]) => a < b ? -1 : 1).forEach(([m, k]) => { if (items[m] && items[m] !== k) bad.push(k + ': two items have the same mark'); items[m] = k; });
   if (bad.length) throw new Error(bad.join('\n'));
