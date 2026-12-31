@@ -65,9 +65,14 @@ function photos_(b, me) {
   const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 12).map(String), files = {}, out = {};
   if (b.table === 'Registrations' && me.seat !== 'hr') throw fail_('NOT_ALLOWED', 'Your seat cannot open photos.');
   if (b.table === 'Registrations') rows_('Registrations').forEach(function (r) { if (ids.indexOf(r.regId) !== -1 && r.files && r.files.photo) files[r.regId] = r.files.photo.fileId; });
-  else rows_('Vault_Documents').forEach(function (d) { if (d.department === (store ? 'store' : 'hr') && d.category === (store ? 'Item photo' : D.WORKER_FILES.photo) && d.status !== 'Cancelled' && ids.indexOf(d.reference) !== -1 && /^image\//.test(d.fileType)) files[d.reference] = d.fileId; });
+  else vaultPhotos_(store, ids, files);
   Object.keys(files).forEach(function (id) { try { out[id] = dataUrl_(DriveApp.getFileById(files[id]).getBlob()); } catch (err) { /* the file is gone: the card shows no photo */ } });
   return { photos: out };
+}
+/** Adds to files: the newest photo in the vault for each of these workers or items. */
+function vaultPhotos_(store, ids, files) {
+  rows_('Vault_Documents').forEach(function (d) { if (d.department === (store ? 'store' : 'hr') && d.category === (store ? 'Item photo' : D.WORKER_FILES.photo) && d.status !== 'Cancelled' && ids.indexOf(d.reference) !== -1 && /^image\//.test(d.fileType)) files[d.reference] = d.fileId; });
+  return files;
 }
 function dataUrl_(blob) { return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()); }
 

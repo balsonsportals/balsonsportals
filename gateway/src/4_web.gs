@@ -16,7 +16,7 @@ const SAVE_MS = 15000;                                          // after this ti
 
 const ACTIONS = {
   // action: [who may ask, function, needs the lock because it writes]
-  ping: ['public', ping_, false], register: ['public', register_, false], verify: ['public', verify_, false], firstRun: ['public', firstRun_, true], signIn: ['public', signIn_, true],
+  ping: ['public', ping_, false], register: ['public', register_, false], verify: ['public', verify_, false], toolCard: ['public', toolCard_, false], firstRun: ['public', firstRun_, true], signIn: ['public', signIn_, true],
   signOut: ['any', signOut_, true], changePin: ['any', changePin_, true], changeOperator: ['any', changeOperator_, true], changeMode: ['any', changeMode_, true],
   me: ['any', function (b, me) { return { operator: me.operator, mode: me.mode, until: me.until, config: config_(me.seat) }; }, false],
   changes: ['any', changes_, false], save: ['any', save_, true], history: ['any', historyOf_, false], reveal: ['any', reveal_, true],
