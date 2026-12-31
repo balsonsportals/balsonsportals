@@ -2,7 +2,7 @@
 
 The pages, the Google gateway script and the tests of the BALSONS portals. This repository is public. It holds no records, PINs, keys, database addresses or project documents.
 
-**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.27 with all six since 31 December 2026. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
+**State:** six portals: Admin, HR, Main Gate, Store, Purchase and Expense. LIVE is open since 27 December 2026 and runs 2027.28 with all six since 31 December 2026. 2027.27 brought the Expense Portal: the money of the site, daily expenses, bills and five reports, only for Admin (see "Expense Portal"). Since 2027.26 the portal checks every vendor bill and asks for a decision, learns from corrections after Admin has approved them, shows everything about one vendor on one page, has twelve vendor reports, and an edit in Google Sheets goes through the checks of the portals (see "Typing in Google Sheets"). Since 2027.25 the Purchase Portal reads the bills of vendors from photos and PDFs, and makes the order of goods that were bought before (see "Reading of bills").
 
 | Path | Contents |
 |---|---|
@@ -20,7 +20,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `expense.html`, `expense.css`, `expense.js`, `expense-main.js` | The Expense Portal, only for Admin: the parts that its screens share, menu and search |
 | `expense-entry.js`, `expense-money.js`, `expense-control.js`, `expense-costs.js`, `expense-reports.js`, `expense-help.js` | Entries and bills; site fund, wallets, advances, own money and cash counts; closing a day, regular payments, limits, log and backup; dashboard and cost intelligence; the five reports; the help in English and Hindi |
 | `admin-expense.js` | The main figures of the Expense Portal on the command centre |
-| `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. They can send, and can never read a stored record |
+| `hr-register.html`, `hr-verify.html` and their `.js` | The public registration form in 10 languages and the public card check. The form does not ask for the employment category or the contractor: HR chooses them when it approves. The two pages can send, and can never read a stored record |
 | `check.html`, `check.js`, `check.css` | The device check page |
 | `links.html`, `links.css` | One public page with the links to all portals, LIVE and TEST. It never names a database, a script or a folder. The owner's page with the database links is private and stays out of this repository |
 | `balsons-ent-suite.js`, `.css` | Sign-in screens, tools (scan, camera, sign, vault, links), windows and design used by every portal |

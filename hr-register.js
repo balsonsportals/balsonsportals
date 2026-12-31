@@ -1,10 +1,11 @@
 /* BALSONS v2027 worker registration. The page can only send. It never asks the server for a stored record, and it needs no sign-in.
+ * It does not ask for the employment category or the contractor: HR decides both when it approves the registration.
  * Without internet the form stays on this phone, in the storage of this page, until the server has confirmed it or the person deletes it. */
 (function (root) {
   'use strict';
   var D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, TEXT = root.BALSONS_FORM_TEXT, cfg = root.BALSONS_CONFIG, doc = document;
   var CONSENT = '2027-1', NEEDED = ['name', 'father', 'dob', 'phone', 'emergency', 'address', 'trade', 'aadhaar', 'bank', 'account', 'ifsc'], FILES_NEEDED = ['photo', 'aadhaar', 'bank'];
-  var PARTS = { personal: ['name', 'father', 'dob', 'gender', 'blood', 'phone', 'emergency', 'address'], trade: ['trade', 'dept', 'site', 'qualification', 'certName', 'certExpiry', 'agency', 'workOrder', 'supervisor'], identity: ['aadhaar', 'pan', 'uan', 'esic', 'bank', 'account', 'ifsc'] };
+  var PARTS = { personal: ['name', 'father', 'dob', 'gender', 'blood', 'phone', 'emergency', 'address'], trade: ['trade', 'dept', 'site', 'qualification', 'certName', 'certExpiry'], identity: ['aadhaar', 'pan', 'uan', 'esic', 'bank', 'account', 'ifsc'] };
   var lang = new URLSearchParams(location.search).get('lang'), T, files = {}, signed = false, dirty = false, busy = false;
   var OFFERED = Object.keys(TEXT).filter(function (l) { return !cfg.languages || cfg.languages.indexOf(l) !== -1; });   // config/live.json can name fewer languages
   if (OFFERED.indexOf(lang) === -1) lang = 'en';
@@ -22,21 +23,19 @@
     T = TEXT[lang]; doc.documentElement.lang = lang; doc.title = T.formTitle; $('title').textContent = T.formTitle; $('sub').textContent = T.formSub;
     var dept = [['', T.optSelect]].concat(D.WORK_DEPARTMENTS.map(function (d) { return [d, d]; }));
     $('main').innerHTML = '<div id="wait"></div><section><div class="langs">' + OFFERED.map(function (l) { return '<button type="button" lang="' + l + '" data-lang="' + l + '" aria-pressed="' + (l === lang) + '">' + esc(TEXT[l]['native']) + '</button>'; }).join('') + '</div></section><form id="form" novalidate>' +
-      '<section><h2>' + esc(T.sec1Title) + '</h2>' + [['Monthly', T.catMonthly, T.catMonthlyDesc], ['Daily', T.catDaily, T.catDailyDesc], ['Contract', T.catContract, T.catContractDesc]].map(function (c, i) { return '<label class="cat"><input type="radio" name="wanted" value="' + c[0] + '"' + (i ? '' : ' checked') + '><span><b>' + esc(c[1]) + '</b>' + esc(c[2]) + '</span></label>'; }).join('') + '<div id="agency-box" hidden>' + field('agency', T.lblContractor, { ph: T.phContractor }) + '<div class="two">' + field('workOrder', T.lblWorkOrder, { ph: T.phWorkOrder, max: 80 }) + field('supervisor', T.lblContractorSup, { type: 'tel', max: 20 }) + '</div></div></section>' +
       '<section><h2>' + esc(T.sec2Title) + '</h2><img class="face" id="face" alt="" hidden>' + fileField('photo', T.photoLabel) + field('name', T.lblName, { ph: T.phName }) + field('father', T.lblFather, { ph: T.phFather }) + '<div class="two">' + field('dob', T.lblDob, { type: 'date' }) + field('gender', T.lblGender, { options: [['', T.optSelect], ['Male', T.optMale], ['Female', T.optFemale], ['Other', T.optOther]] }) + field('blood', T.lblBlood, { options: [['', T.optSelect]].concat(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(function (b) { return [b, b]; })) }) + field('phone', T.lblPhone, { type: 'tel', ph: T.digits, max: 16 }) + '</div>' + field('emergency', T.lblEmergency, { ph: T.phEmergency }) + field('address', T.lblAddress, { long: true, ph: T.phAddress }) + '</section>' +
       '<section><h2>' + esc(T.sec3Title) + '</h2>' + field('trade', T.lblRole, { ph: T.phRole }) + '<div class="two">' + field('dept', T.lblDept, { options: dept }) + field('site', T.lblSite, { ph: T.phSite }) + field('qualification', T.lblQual, { ph: T.phQual }) + field('certName', T.lblCertType, { ph: T.phCertType }) + field('certExpiry', T.lblCertDue, { type: 'date' }) + '</div></section>' +
       '<section><h2>' + esc(T.sec4Title) + '</h2><div class="two">' + field('aadhaar', T.lblAadhaar, { num: true, max: 16, ph: 'XXXX XXXX XXXX' }) + field('pan', T.lblPan, { caps: true, max: 12, ph: 'ABCDE1234F' }) + field('uan', T.lblUan, { num: true, max: 16, ph: T.phUan }) + field('esic', T.lblEsic, { num: true, max: 20, ph: T.phEsic }) + field('bank', T.lblBankName, { ph: T.phBankName }) + field('account', T.lblBankAcc, { num: true, max: 24, ph: T.phBankAcc }) + field('ifsc', T.lblIfsc, { caps: true, max: 14 }) + '</div></section>' +
       '<section><h2>' + esc(T.sec5Title) + '</h2>' + fileField('aadhaar', T.lblFileAadhaar) + fileField('pan', T.lblFilePan) + fileField('bank', T.lblFileBank) + fileField('cert', T.lblFileCert) + '</section>' +
       '<section><h2>' + esc(T.sec6Title) + '</h2><div class="note"><b>' + esc(T.useTitle) + '</b><br>' + esc(T.useText) + '</div><label class="tick f"><input type="checkbox" id="consent" aria-describedby="consent-m"><span>' + esc(T.agree) + '<br>' + esc(T.declaration) + '</span></label><span class="bad" id="consent-m" role="alert"></span><span class="lab" id="sig-l">' + esc(T.lblSig) + ' *</span><canvas id="sig" role="img" aria-labelledby="sig-l"></canvas><span class="bad" id="signature-m" role="alert"></span><button type="button" id="sig-no">' + esc(T.btnClearSig) + '</button></section>' +
       '<div class="note no" id="msg" role="alert" hidden></div><button class="main" type="submit" id="send" style="width:100%">' + esc(T.btnSubmit) + '</button></form>';
-    if (keep) Object.keys(keep).forEach(function (n) { if (n === 'wanted') { var r = doc.querySelector('[name=wanted][value="' + keep[n] + '"]'); if (r) r.checked = true; } else if (n === 'consent') $('consent').checked = keep[n]; else if ($(n)) $(n).value = keep[n]; });
+    if (keep) Object.keys(keep).forEach(function (n) { if (n === 'consent') $('consent').checked = keep[n]; else if ($(n)) $(n).value = keep[n]; });
     if (!keep) signed = false;
     wire(); Object.keys(files).forEach(shown); showWaiting();
   }
-  function typed() { var o = { wanted: doc.querySelector('[name=wanted]:checked').value, consent: $('consent').checked }; Object.keys(PARTS).forEach(function (p) { PARTS[p].forEach(function (n) { o[n] = $(n).value; }); }); return o; }
+  function typed() { var o = { consent: $('consent').checked }; Object.keys(PARTS).forEach(function (p) { PARTS[p].forEach(function (n) { o[n] = $(n).value; }); }); return o; }
   function wire() {
     Array.prototype.forEach.call(doc.querySelectorAll('[data-lang]'), function (b) { b.onclick = function () { if (busy) return; var keep = typed(), ink = signed ? $('sig').toDataURL() : ''; lang = b.dataset.lang; draw(keep); if (ink) { var i = new Image(); i.onload = function () { $('sig').getContext('2d').drawImage(i, 0, 0, $('sig').clientWidth, $('sig').clientHeight); }; i.src = ink; } doc.querySelector('[data-lang="' + lang + '"]').focus(); }; });
-    var agency = function () { $('agency-box').hidden = doc.querySelector('[name=wanted]:checked').value !== 'Contract'; }; Array.prototype.forEach.call(doc.querySelectorAll('[name=wanted]'), function (r) { r.onchange = agency; }); agency();
     Array.prototype.forEach.call(doc.querySelectorAll('[data-kind]'), function (i) { i.onchange = function () { if (i.files[0]) take(i.dataset.kind, i.files[0]); i.value = ''; }; });
     $('form').oninput = function (e) { dirty = true; if (e.target.id && $(e.target.id + '-m')) { $(e.target.id + '-m').textContent = ''; e.target.removeAttribute('aria-invalid'); } };
     $('form').onsubmit = function (e) { e.preventDefault(); submit(); };
@@ -78,15 +77,14 @@
   }
   function submit() {
     if (busy) return;
-    var v = typed(), bad = {}, form = { code: code(), at: new Date().toISOString(), language: lang, consentVersion: CONSENT, consent: true, personal: {}, trade: { wanted: v.wanted }, identity: {}, files: {} };
+    var v = typed(), bad = {}, form = { code: code(), at: new Date().toISOString(), language: lang, consentVersion: CONSENT, consent: true, personal: {}, trade: {}, identity: {}, files: {} };
     Object.keys(PARTS).forEach(function (p) { PARTS[p].forEach(function (n) {
       var f = D.field('Employees', n), x = f ? C.clean(f, v[n]) : String(v[n]).trim();
       if (n === 'phone') x = String(x).replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
       if (x === '' && NEEDED.indexOf(n) !== -1) bad[n] = T.need; else if (f && x !== '' && C.problem(f, x)) bad[n] = T.check;
-      if (v.wanted === 'Contract' || ['agency', 'workOrder', 'supervisor'].indexOf(n) === -1) form[p][n] = x;
+      form[p][n] = x;
     }); });
     var year = Number(String(form.personal.dob).slice(0, 4)), now = new Date().getFullYear(); if (!bad.dob && (year < 1930 || year > now - 14)) bad.dob = T.check;
-    if (v.wanted === 'Contract' && !form.trade.agency) bad.agency = T.need;
     FILES_NEEDED.forEach(function (k) { if (!files[k]) bad['file-' + k] = T.need; }); if (!signed) bad.signature = T.need; if (!v.consent) bad.consent = T.need;
     if (mark(bad)) { say(T.fix); return; }
     Object.keys(files).forEach(function (k) { form.files[k] = files[k]; }); form.files.signature = $('sig').toDataURL('image/png');
