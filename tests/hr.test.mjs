@@ -45,14 +45,6 @@ test('An older TEST database gets the new columns, card codes and samples at the
   assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/);
 });
 
-test('Sample workers that were removed stay away after an update, once other workers are entered', () => {
-  const g = readyGoogle(); g.sheet('hr', 'Employees').cells.splice(1); g.sheet('hr', 'Compliance').cells.splice(1);
-  saved(one(g, 'hr', 'Employees', 'create', { category: 'Monthly', name: 'Real List One', trade: 'Rigger' }));
-  delete g.props.SCHEMA; fine(g.post({ action: 'ping' })); assert.equal(g.props.SCHEMA, D.VERSION);
-  assert.deepEqual(g.table('Employees').map(e => e.name), ['Real List One']); assert.equal(g.table('Compliance').length, 0);
-  assert.match(g.run('setupFreshEnvironment()'), /EVERY LINE PASSED/); assert.equal(g.table('Employees').length, 1);
-});
-
 test('R-HR-04 a whole month is marked in one step, and wrong days are named', () => {
   const g = readyGoogle(), r = mark(g, month(FITTER, MONTH).concat([{ empId: HELPER, date: day(-1), mark: 'P' }, { empId: FITTER, date: day(1), mark: 'P' }, { empId: FITTER, date: day(-200), mark: 'P' }, { empId: 'BHLS-OR-D-099', date: day(-1), mark: 'P' }]));
   assert.equal(r.saved, Y.monthLength(MONTH)); assert.equal(r.refused.length, 4); assert.match(r.refused.map(x => x.error).join(), /Contract Employees tab.*future.*not in service.*not found/);
@@ -115,67 +107,6 @@ test('R-HR-06, R-HR-08 the two rules of the rate table: Labour Code wages, and P
   const mixed = [{ dailyRate: 720, bata: 60, otRate: 180 }, marks({ 6: 'HD', 19: 'HD', 12: 'PH' }, { 3: 2, 24: 4 })]; assert.deepEqual(pay('daily', ...mixed).all.slice(0, 4), [17280, 2074, 130, 17536]);
   const off = pay('daily', ...mixed, {}, { ...value, dailyCover: 0 }).r; assert.equal(off.employer, null); assert.equal(off.net, off.gross); assert.equal(off.deductions.length, 3);
   const open = { ...value }; delete open.dailyCover; assert.deepEqual(Y.daily({ empId: 'E', dailyRate: 650 }, M, marks(), { rates: rates(open) }).missing, [D.RATES.dailyCover], 'the rule is never guessed');
-});
-
-test('R-HR-06 fixed PF, professional tax and ESIC of one worker replace the rates, and only for this worker', () => {
-  const M = '2026-11', value = { pfWorker: 12, pfPension: 8.33, pfLimit: 25000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 0, wageRule: 1 }, rates = Object.entries(value).map(([k, x]) => ({ name: D.RATES[k], value: x, status: 'Confirmed', startDate: '2026-01-01' }));
-  const marks = (ex = {}) => Y.dates(M + '-01', M + '-30').map((date, i) => ({ empId: 'E', date, mark: ex[i + 1] || 'P' })), pay = (w, m = marks(), o = {}) => Y.monthly({ empId: 'E', ...w }, M, m, { rates, ...o }), cuts = r => r.deductions.slice(0, 3).map(x => x[1]);
-  const w = { basic: 9000, da: 3000, hra: 3000, conveyance: 4400, allowance: 600 }, fixed = { fixedPf: 1800, fixedPt: 200, fixedEsic: 200 };
-  const plain = pay(w), r = pay({ ...w, ...fixed }); assert.deepEqual(cuts(plain), [1512, 95, 0]); assert.equal(plain.basis.fixed, undefined);
-  assert.deepEqual(cuts(r), [1800, 200, 200]); assert.equal(r.net, 17800); assert.deepEqual(r.employer.slice(0, 3).map(x => x[1]), [1250, 550, 75], 'BALSONS pays the same 1800, for wages of 15,000'); assert.deepEqual(r.basis.fixed, ['PF', 'professional tax', 'ESIC']);
-  assert.deepEqual(r.deductions.slice(0, 3).map(x => x[0]), ['Provident fund (fixed amount)', 'ESIC (fixed amount)', 'Professional tax (fixed amount)']);
-  assert.deepEqual(cuts(pay({ ...w, ...fixed }, marks({ 3: 'A', 4: 'A' }))), [1800, 200, 200], 'absent days do not change a fixed amount'); assert.deepEqual(cuts(pay({ ...w, ...fixed }, marks(), { pfCap: false })), [1800, 200, 200]);
-  assert.deepEqual(cuts(pay({ ...w, ...fixed }, Y.dates(M + '-01', M + '-30').map(date => ({ empId: 'E', date, mark: 'A' })))), [0, 0, 0], 'no paid day, no deduction');
-  assert.deepEqual(cuts(pay({ ...w, fixedPt: 200 })), [1512, 95, 200], 'one of them alone'); assert.deepEqual(cuts(pay({ ...w, fixedPf: 0 })), [0, 95, 0], '0 is an amount, empty is not'); assert.deepEqual(cuts(pay({ ...w, fixedPf: '', fixedPt: '', fixedEsic: '' })), cuts(plain));
-  const noTax = rates.filter(x => x.name !== D.RATES.professionalTax); assert.deepEqual(Y.monthly({ empId: 'E', ...w, ...fixed }, M, marks(), { rates: noTax }).missing, []); assert.deepEqual(Y.monthly({ empId: 'E', ...w }, M, marks(), { rates: noTax }).missing.sort(), [D.RATES.professionalTax, D.RATES.professionalTaxFrom].sort());
-  // through the portal: HR types the amounts, the pay run and the kept line have them, another worker keeps the rates
-  const g = readyGoogle(); saved(change(g, 'hr', 'Employees', ENGINEER, fixed)); mark(g, month(ENGINEER, MONTH)); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }));
-  const l = g.table('Pay_Lines')[0]; assert.deepEqual(cuts({ deductions: l.deductions.items }), [1800, 200, 200]); assert.deepEqual(l.earnings.basis.fixed, ['PF', 'professional tax', 'ESIC']); assert.equal(l.net, l.earnings.gross - 2200);
-  no(change(g, 'hr', 'Employees', HELPER, { fixedPf: 1800 }), /./);
-});
-
-test('HR-17, R-HR-06 month totals: a month as present, weekly off, paid leave and overtime, and never beside daily marks', () => {
-  const g = readyGoogle(), put = (list, m = MONTH, seat = 'hr') => ask(g, 'monthTotals', { month: m, list }, seat), all = Y.monthLength(MONTH), basic = row(g, 'Employees', ENGINEER).basic, full = e => ['basic', 'da', 'hra', 'conveyance', 'allowance'].reduce((n, k) => n + (e[k] || 0), 0);
-  bad(put([{ empId: ENGINEER, present: 20 }], MONTH, 'store'), /./); bad(put([], MONTH), /1 to 500/); bad(put([{ empId: ENGINEER, present: 1 }], '2026-13'), /Choose the month/);
-  const r = fine(put([{ empId: ENGINEER, present: all - 4, weekOff: 4, leave: 1, otHours: 39 }, { empId: FITTER, present: 0, weekOff: 0, leave: 0, otHours: 0 }, { empId: HELPER, present: 5 }, { empId: 'BHLS-OR-M-999', present: 5 }]));
-  assert.equal(r.saved, 2); assert.deepEqual(r.refused.map(x => x.empId), [HELPER, 'BHLS-OR-M-999']); assert.equal(row(g, 'Month_Totals', MONTH + '|' + ENGINEER).otHours, 39); assert.equal(audit(g, 'MONTH_TOTALS_ENTERED').length, 1);
-  for (const [x, re] of [[{ present: 63 }, /0 to 62 days/], [{ present: 1.3 }, /steps of 0.5/], [{ present: -1 }, /negative/], [{ present: '', leave: 2 }, /also when they are 0/], [{ otHours: 'many' }, /must be a number/]]) assert.match(fine(put([{ empId: ENGINEER, ...x }])).refused[0].error, re);
-  assert.match(fine(put([{ empId: ENGINEER, present: 3 }], Y.addMonths(MONTH, 2))).refused[0].error, /not started/);
-  // the same way through single entries
-  no(one(g, 'hr', 'Month_Totals', 'create', { month: BEFORE, empId: HELPER, present: 3 }), /contract worker/); no(cancel(g, 'hr', 'Month_Totals', MONTH + '|' + ENGINEER), /Empty the figures/); no(one(g, 'store', 'Month_Totals', 'create', { month: BEFORE, empId: ENGINEER, present: 3 }), /./);
-  // no daily mark beside them, and no leave that would change the month
-  assert.match(mark(g, [{ empId: ENGINEER, date: END, mark: 'P' }]).refused[0].error, /has month totals/); no(one(g, 'hr', 'Attendance', 'create', { empId: ENGINEER, date: END, mark: 'P' }), /has month totals/);
-  const lv = saved(one(g, 'hr', 'Leaves', 'create', { empId: ENGINEER, leaveType: D.LEAVE_TYPES[0], from: END, to: END })); no(change(g, 'hr', 'Leaves', lv.key || g.table('Leaves').at(-1).leaveId, { status: 'Approved' }), /month totals/);
-  // the pay: every day that was typed is paid, also one more than the month has. Overtime needs a rate, and 0 is a rate.
-  saved(change(g, 'hr', 'Employees', ENGINEER, { otRate: 'TBD' })); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); let l = g.table('Pay_Lines').find(x => x.empId === ENGINEER); assert.equal(l.status, 'Held'); assert.match(l.note, /39 overtime hours/); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly', takeBack: true }));
-  saved(change(g, 'hr', 'Employees', ENGINEER, { otRate: 0 })); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); l = g.table('Pay_Lines').find(x => x.empId === ENGINEER);
-  assert.equal(l.status, 'Active'); assert.deepEqual([l.earnings.days.paid, l.earnings.days.month, l.earnings.days.lossOfPay, l.earnings.days.totals], [all + 1, all, 0, true]); assert.equal(l.earnings.items[0][1], Math.round(basic * (all + 1) / all)); assert.ok(l.earnings.gross > full(row(g, 'Employees', ENGINEER)));
-  assert.match(fine(put([{ empId: ENGINEER, present: 3 }])).refused[0].error, /with Admin/); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly', takeBack: true }));
-  // Admin sees the days in the summary of the month
-  const s = JSON.stringify(fine(ask(g, 'monthlySummary', { month: MONTH }, 'admin'))); assert.match(s, new RegExp('Days present",' + (all - 4)));
-  // emptied totals give the month back to the daily muster, and daily marks keep totals away
-  fine(put([{ empId: ENGINEER, present: '', weekOff: '', leave: '', otHours: '' }])); assert.equal(mark(g, [{ empId: ENGINEER, date: END, mark: 'P' }]).saved, 1); assert.match(fine(put([{ empId: ENGINEER, present: 3 }])).refused[0].error, /already has daily marks/);
-  const w = { empId: 'E', basic: 3000 }, o = { rates: [] }; assert.equal(Y.monthly(w, '2026-11', [], { ...o, totals: { present: 0, weekOff: 0, leave: 0 } }).gross, 0); assert.equal(Y.monthly(w, '2026-11', [], { ...o, totals: { present: '', leave: 1 } }).days.notMarked, 30, 'an empty total is no total'); assert.equal(Y.days(w, '2026-11', [], { present: 14, weekOff: 2, leave: '' }).lossOfPay, 14);
-  // the total month days divide the pay of the month. Empty means the calendar, and the total alone is no entry
-  assert.equal(Y.monthly(w, '2026-11', [], { ...o, totals: { monthDays: 25, present: 20 } }).gross, 2400); assert.equal(Y.monthly(w, '2026-11', [], { ...o, totals: { monthDays: '', present: 20 } }).gross, 2000);
-  assert.equal(fine(put([{ empId: ENGINEER, monthDays: 26 }], BEFORE)).refused.length, 0); assert.equal(g.table('Month_Totals').filter(x => x.month === BEFORE).length, 0); for (const n of [0, 32, 25.5]) assert.match(fine(put([{ empId: ENGINEER, monthDays: n, present: 3 }], BEFORE)).refused[0].error, /1 to 31 whole days/);
-  assert.equal(fine(put([{ empId: ENGINEER, monthDays: 26, present: 3 }], BEFORE)).saved, 1); assert.equal(row(g, 'Month_Totals', BEFORE + '|' + ENGINEER).monthDays, 26);
-});
-
-test('R-HR-06 overtime paid as food allowance: another name, the same sum, the same PF and ESIC', () => {
-  const M = '2026-11', value = { pfWorker: 12, pfPension: 8.33, pfLimit: 25000, edli: 0.5, esicWorker: 0.75, esicEmployer: 3.25, esicLimit: 21000, professionalTax: 0, paidHoliday: 1, wageRule: 1, dailyCover: 1 }, rates = Object.entries(value).map(([k, x]) => ({ name: D.RATES[k], value: x, status: 'Confirmed', startDate: '2026-01-01' }));
-  const totals = { present: 25, weekOff: 4, leave: 1, otHours: 39 }, pay = (kind, w, t = totals) => Y[kind]({ empId: 'E', ...w }, M, [], { rates, totals: t }), rest = r => [r.deductions, r.employer, r.gross, r.net, r.basis];
-  for (const [kind, w] of [['monthly', { basic: 5000, hra: 9000, otRate: 83.33 }], ['daily', { dailyRate: 700, bata: 60, otRate: 87.5 }]]) {
-    const a = pay(kind, w), b = pay(kind, { ...w, otFood: true }), name = r => r.earnings.filter(x => /OT hours|Overtime/.test(x[0]));
-    assert.deepEqual(name(a), [['Overtime (39 hours)', Math.round(39 * w.otRate)]]); assert.deepEqual(name(b), [['Food allowance (39 OT hours)', Math.round(39 * w.otRate)]]); assert.deepEqual(rest(b), rest(a));
-    assert.deepEqual(name(pay(kind, { ...w, otFood: true }, { ...totals, otHours: 0 })), [], 'no hours, no line'); assert.match(pay(kind, { ...w, otRate: 'TBD', otFood: true }).hold[0], /overtime rate is TBD/); assert.deepEqual(name(pay(kind, { ...w, otFood: false })), name(a));
-  }
-  // the owner's formula for a monthly worker without an own rate: (Basic + HRA + DA) / days of the month / 8, in whole rupees before the hours
-  const f = { category: 'Monthly', basic: 7650, hra: 2550, da: 2550, conveyance: 999, allowance: 999, otFood: true }, ot = (w, hours, m = M) => Y.monthly({ empId: 'E', ...w }, m, [], { rates, totals: { ...totals, otHours: hours } }).earnings.at(-1);
-  assert.deepEqual(ot(f, 39), ['Food allowance (39 OT hours)', 53 * 39]); assert.deepEqual(ot({ ...f, otRate: '' }, 100, '2026-12'), ['Food allowance (100 OT hours)', 5100]); assert.equal(ot(f, 10, '2026-02')[1], 570); assert.equal(Y.monthly({ empId: 'E', ...f }, M, [], { rates, totals: { ...totals, monthDays: 26, otHours: 10 } }).earnings.at(-1)[1], 610, 'the typed total month days count'); assert.deepEqual(ot({ ...f, otRate: 60 }, 10)[1], 600); assert.deepEqual(ot({ ...f, otRate: 0 }, 10)[1], 0);
-  assert.match(pay('daily', { category: 'Daily', dailyRate: 700 }).hold[0], /overtime rate is TBD/, 'a daily worker has no formula');
-  const g = readyGoogle(); saved(change(g, 'hr', 'Employees', ENGINEER, { otRate: 100, otFood: true })); assert.equal(row(g, 'Employees', ENGINEER).otFood, true); fine(ask(g, 'monthTotals', { month: MONTH, list: [{ empId: ENGINEER, present: 20, otHours: 5 }] })); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }));
-  assert.deepEqual(g.table('Pay_Lines').find(x => x.empId === ENGINEER).earnings.items.at(-1), ['Food allowance (5 OT hours)', 500]); saved(change(g, 'hr', 'Employees', FITTER, { otFood: true })); saved(change(g, 'hr', 'Employees', FITTER, { otFood: false })); assert.equal(row(g, 'Employees', FITTER).otFood, false);
 });
 
 test('NEW-26, R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {

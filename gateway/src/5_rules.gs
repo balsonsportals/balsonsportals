@@ -15,7 +15,7 @@ const SETTINGS = {
   idleMinutes: [function (v) { return /^\d+$/.test(v) && Number(v) >= 2 && Number(v) <= 120; }, 'The idle time must be 2 to 120 minutes.', 15, 'IDLE_MINUTES'],
   rentPercent: [function (v) { return /^\d+$/.test(v) && Number(v) >= 10 && Number(v) <= 200; }, 'The level for buying instead of renting must be 10 to 200 percent.', 70, 'RENT_PERCENT']
 };
-const CONTRACT_BLANK = ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'bata', 'bank', 'account', 'ifsc', 'advance', 'otherCut', 'fixedPf', 'fixedPt', 'fixedEsic'];
+const CONTRACT_BLANK = ['basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'bata', 'bank', 'account', 'ifsc', 'advance', 'otherCut'];
 
 function refuse_(message, code) { throw fail_(code || 'NOT_ALLOWED', message); }
 /** The record as it will be after the change. */

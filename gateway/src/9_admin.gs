@@ -8,7 +8,6 @@ function monthFigures_(month) {
   const first = month + '-01', last = Y.monthEnd(month), sum = function (list, f) { return Y.paise(list.reduce(function (n, r) { return n + (Number(f(r)) || 0); }, 0)); }, rupees = function (n) { return 'Rs ' + Number(n).toLocaleString('en-IN'); };
   const workers = all('Employees').filter(valid), there = workers.filter(function (w) { return (w.joinDate || indiaDay_(w.createdAt)) <= last && (w.status !== 'Exited' || !w.exitDate || w.exitDate > last); });
   const marks = rowsWhere_('Attendance', 'date', inMonth).filter(valid), muster = rowsWhere_('Contract_Muster', 'date', inMonth).filter(valid), mark = function (list, m) { return list.filter(function (a) { return a.mark === m; }).length; };
-  const typed = totalsOf_(month), totals = function (f) { return sum(Object.keys(typed), function (k) { return f(Y.days({ empId: k }, month, [], typed[k])); }); };
   const runs = all('Pay_Runs').filter(function (r) { return r.month === month && valid(r); }), bills = all('Contract_Bills').filter(function (b) { return valid(b) && ((String(b.period).match(/(\d{4}-\d{2})-\d{2}$/) || [])[1] || indiaDay_(b.createdAt).slice(0, 7)) === month; });
   const run = function (category) { const r = runs.filter(function (x) { return x.category === category; })[0]; return r ? r.status + ', ' + (r.workers || 0) + ' workers' + (r.held ? ', ' + r.held + ' held' : '') + (r.totalNet === '' ? '' : ', net ' + rupees(r.totalNet)) : 'Not started'; };
   const inward = rowsWhere_('Material_Inward', 'date', inMonth).filter(valid), outward = rowsWhere_('Material_Outward', 'date', inMonth).filter(valid), challans = all('Challans').filter(valid), made = challans.filter(function (c) { return inMonth(c.date); });
@@ -27,7 +26,7 @@ function monthFigures_(month) {
     ['Workforce in the month', [
       ['Workers on ' + last, there.length]].concat(['Monthly', 'Daily', 'Contract'].map(function (c) { return [c + ' workers', there.filter(function (w) { return w.category === c; }).length]; }), [
       ['Joined', workers.filter(function (w) { return w.joinDate >= first && w.joinDate <= last; }).length], ['Left', workers.filter(function (w) { return w.status === 'Exited' && w.exitDate >= first && w.exitDate <= last; }).length],
-      ['Days present', mark(marks, 'P') + mark(marks, 'HD') / 2 + totals(function (d) { return d.present; })], ['Days absent', mark(marks, 'A') + mark(marks, 'HD') / 2 + totals(function (d) { return d.absent; })], ['Days on leave', mark(marks, 'L') + totals(function (d) { return d.leave; })], ['Overtime hours', sum(marks, function (a) { return a.otHours; }) + totals(function (d) { return d.overtime; })],
+      ['Days present', mark(marks, 'P') + mark(marks, 'HD') / 2], ['Days absent', mark(marks, 'A') + mark(marks, 'HD') / 2], ['Days on leave', mark(marks, 'L')], ['Overtime hours', sum(marks, function (a) { return a.otHours; })],
       ['Contract man-days', sum(muster, function (m) { return m.manDay; })], ['Contractor bills', bills.length + (bills.length ? ', net ' + rupees(sum(bills, function (b) { return b.net; })) : '')], ['Monthly payroll', run('Monthly')], ['Daily payroll', run('Daily')]])],
     ['Main Gate in the month', [
       ['Material inward entries', inward.length], ['Material outward entries', outward.length], ['Challans made', made.length], ['Returnable challans made', made.filter(function (c) { return c.type === 'Returnable'; }).length],
@@ -65,9 +64,9 @@ function monthlySummary_(b, me) {
 const GONE = 'Erased on request', KEEP_YEARS = 8;
 /* What is cleared in the record of the person. "paid" goes too when no pay or muster record of the last 8 financial years needs it. */
 const WORKER_PRIVATE = ['phone', 'blood', 'emergency', 'aadhaar', 'bank', 'account', 'ifsc', 'father', 'dob', 'gender', 'address', 'qualification'];
-const WORKER_PAID = ['pan', 'uan', 'esic', 'basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'dailyRate', 'bata', 'otRate', 'advance', 'otherCut', 'fixedPf', 'fixedPt', 'fixedEsic'];
+const WORKER_PAID = ['pan', 'uan', 'esic', 'basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'dailyRate', 'bata', 'otRate', 'advance', 'otherCut'];
 const PASSER = { Visitors: { name: GONE, company: '', phone: '', vehicle: '', idType: '', idLast: '', photo: '' }, Vehicles: { driver: GONE, phone: '', licence: '' } };
-const WORKER_TABLES = [['Registrations', 'empId'], ['Compliance', 'empId'], ['Leaves', 'empId'], ['Site_Transfers', 'empId'], ['Pay_Lines', 'empId'], ['Daily_Advances', 'empId'], ['Attendance', 'empId'], ['Month_Totals', 'empId'], ['Contract_Muster', 'empId'], ['Loans', 'empId'], ['Worker_Movements', 'empId']];
+const WORKER_TABLES = [['Registrations', 'empId'], ['Compliance', 'empId'], ['Leaves', 'empId'], ['Site_Transfers', 'empId'], ['Pay_Lines', 'empId'], ['Daily_Advances', 'empId'], ['Attendance', 'empId'], ['Contract_Muster', 'empId'], ['Loans', 'empId'], ['Worker_Movements', 'empId']];
 const is_ = function (x) { return function (v) { return v === x; }; };
 
 /** Finds the person by a worker, visitor pass or vehicle entry number. A visitor or driver who gave a mobile number has all visits with that number. */
@@ -111,7 +110,7 @@ function personHold_(w) {
   rows_('Pay_Runs').forEach(function (r) { if (r.category === w.category && r.status !== 'Cancelled') runs[r.month] = r; });
   const lines = rowsWhere_('Pay_Lines', 'empId', is_(w.empId)).filter(function (l) { return l.status !== 'Cancelled'; }).sort(function (a, b) { return a.payRunId < b.payRunId ? 1 : -1; }), newest = lines[0];
   lines.forEach(function (l) { months[l.payRunId.slice(0, 7)] = true; });
-  const worked = rowsWhere_('Attendance', 'empId', is_(w.empId)).filter(function (a) { return a.status !== 'Cancelled' && (a.mark === 'P' || a.mark === 'HD'); }).map(function (a) { return a.date.slice(0, 7); }).concat(rowsWhere_('Month_Totals', 'empId', is_(w.empId)).filter(function (t) { return Y.totalled(t) && t.present > 0; }).map(function (t) { return t.month; })).sort().pop();
+  const worked = rowsWhere_('Attendance', 'empId', is_(w.empId)).filter(function (a) { return a.status !== 'Cancelled' && (a.mark === 'P' || a.mark === 'HD'); }).map(function (a) { return a.date.slice(0, 7); }).sort().pop();
   if (worked && !(months[worked] && runs[worked] && runs[worked].status === 'Approved')) return 'The payroll of ' + worked + ' is not approved with ' + w.name + ' in it.';
   const owed = lines.filter(function (l) { return l.status === 'Held' || (Y.due(l) > 0 && (w.category === 'Monthly' || l === newest)); })[0];      // daily wages carry what is due into the next month
   return owed ? 'The slip ' + owed.slipNo + ' is not settled: it is held or not fully paid.' : '';
@@ -155,7 +154,7 @@ function personErase_(b, me) {
   });
   if (worker) {
     const from = Number(C.todayIndia().slice(0, 4)) - (C.todayIndia().slice(5) < '04-01' ? 1 : 0) - KEEP_YEARS + '-04', recent = function (t, name) { return rowsWhere_(t, 'empId', is_(p.id)).some(function (r) { return r.status !== 'Cancelled' && String(r[name]).slice(0, 7) >= from; }); };
-    const paid = recent('Pay_Lines', 'payRunId') || recent('Daily_Advances', 'month') || recent('Attendance', 'date') || recent('Month_Totals', 'month') || recent('Contract_Muster', 'date'), names = paid ? WORKER_PRIVATE : WORKER_PRIVATE.concat(WORKER_PAID);
+    const paid = recent('Pay_Lines', 'payRunId') || recent('Daily_Advances', 'month') || recent('Attendance', 'date') || recent('Contract_Muster', 'date'), names = paid ? WORKER_PRIVATE : WORKER_PRIVATE.concat(WORKER_PAID);
     kept = paid ? 'Name, category, dates of work, PAN, UAN, ESIC number and pay stay, because pay and muster records are kept for ' + KEEP_YEARS + ' financial years.' : '';
     rowsWhere_('Registrations', 'empId', is_(p.id)).forEach(function (r) { if (!r.erasedAt) { Object.keys(r.files || {}).forEach(function (k) { bin(r.files[k].fileId); }); eraseDetails_(r, code, me, why); } seen('Registrations', [r]); });
     [['Compliance', ['reference', 'remarks', 'documentId']], ['Leaves', ['reason']]].forEach(function (x) { const list = rowsWhere_(x[0], 'empId', is_(p.id)); clear_(x[0], list, empty(x[1]), code, me, why); seen(x[0], list); });

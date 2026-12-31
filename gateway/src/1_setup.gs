@@ -392,12 +392,10 @@ function sampleRecords_(made) {
     ['Work_Order_Rates', { workOrderId: 'WO-001', trade: 'Rigger', rate: 900, otRate: 110, startDate: day(-30) }],
     ['Employees', { category: 'Contract', name: 'Sample Helper', trade: 'Rigger', dept: 'Rigging & Crane', status: 'Active', joinDate: day(-20), contractorId: 'CON-001', workOrderId: 'WO-001', dailyRate: C.TBD }]
   ].concat(Object.keys(SAMPLE_RATES).map(function (k) { return ['Rate_Table', { name: D.RATES[k], value: SAMPLE_RATES[k], startDate: '2026-01-01', source: 'TEST ONLY. Figure of the older portal, not checked by an accountant', confirmedBy: 'Sample for TEST', status: 'Confirmed' }]; }));
-  // Once other workers are entered, a sample worker that was removed stays removed: an update must not put it back between them.
-  const others = rows_('Employees').some(function (e) { return !/^sample-/.test(e.recordId); }), removed = function (t) { return others && (t === 'Employees' || t === 'Compliance'); };
   let n = 0;
   list.forEach(function (x, i) {
     const code = 'sample-' + (i + 1);
-    if (findRow_(x[0], 'recordId', code) || removed(x[0])) return;
+    if (findRow_(x[0], 'recordId', code)) return;
     insert_(x[0], x[1], code, SYSTEM_);
     made.push('Sample ' + x[0]); n++;
   });
