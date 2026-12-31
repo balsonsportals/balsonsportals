@@ -257,7 +257,7 @@ function checkSetting_(c) {
 function afterSetting_(c) { setProp_(SETTINGS[c.rec.name][3], c.rec.value); }
 function setting_(name) {
   const x = SETTINGS[name];
-  if (!prop_(x[3])) { const r = rows_('Settings').filter(function (y) { return y.name === name; })[0]; props_()[x[3]] = String(r ? r.value : x[2]); }
+  if (!prop_(x[3])) { const r = rows_('Settings').filter(function (y) { return y.name === name; })[0]; const v = String(r ? r.value : x[2]); if (HELD_ || REVS_) setProp_(x[3], v); else props_()[x[3]] = v; }      // kept by a request that holds the lock, so that the others need not open the database
   return x[0](prop_(x[3])) ? Number(prop_(x[3])) : x[2];
 }
 function idleMinutes_() { return setting_('idleMinutes'); }

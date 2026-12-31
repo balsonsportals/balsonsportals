@@ -8,12 +8,18 @@ const PREFIX = 'balsons-v2027 ' + self.registration.scope + ' ';
 const HOME = new URL('./', self.location).href, SHELF = PREFIX + 'help', shelved = f => HOME + f + '?' + HELP[f];
 
 const has = (list, f) => Object.prototype.hasOwnProperty.call(list, f);
-/** Loads a file and compares its content with the mark. For some minutes after a release the servers of GitHub can still give out an old file. */
+const fits = async (r, mark) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer())), b => b.toString(16).padStart(2, '0')).join('').slice(0, mark.length) === mark;
+/** The same file from the release that this device has now. After an update only the changed files are loaded, which matters on a weak signal. */
+async function had(f, mark) {
+  for (const k of (await caches.keys()).filter(k => k.startsWith(PREFIX) && k !== SHELF && k !== PREFIX + VERSION)) { const r = await (await caches.open(k)).match(HOME + f); if (r && await fits(r, mark)) return r; }
+  return null;
+}
+/** Loads a file and compares its content with the mark. The copy that the page has just loaded is good too. For some minutes after a release the servers of GitHub can still give out an old file. */
 async function load(f, mark) {
-  const r = await fetch(HOME + f, { cache: 'reload' }); if (!r.ok) throw new Error(f + ': ' + r.status);
-  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()));
-  if (Array.from(sum, b => b.toString(16).padStart(2, '0')).join('').slice(0, mark.length) !== mark) throw new Error(f + ' is not from this release yet');
-  return r;
+  const old = await had(f, mark); if (old) return old;
+  let r;
+  for (const cache of ['default', 'reload']) { r = await fetch(HOME + f, { cache: cache }); if (r.ok && await fits(r, mark)) return r; }
+  throw new Error(f + (r.ok ? ' is not from this release yet' : ': ' + r.status));
 }
 self.addEventListener('install', e => {
   // All files or none, and all of one release: a mixed or half stored release is never used. The page asks again later.
