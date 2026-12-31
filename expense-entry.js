@@ -91,7 +91,7 @@
     return { payers: payers, tell: tell };
   }
   /** A picture of a bill goes into the vault. It waits behind its expense, and nobody has to wait for it. */
-  function keepBill(file, ref, shop, folder) { return R.upload(file, { folder: folder || 'bills', category: folder ? 'Other' : 'Expense bill', title: (folder ? 'Paper of ' : 'Bill of ') + (shop || 'an expense'), reference: ref }).then(r => { if (r.state === 'refused') U.toast('The photo was not accepted: ' + r.error + ' The expense is saved.'); return r; }, e => { U.toast('The photo could not be kept: ' + e.message); }); }
+  function keepBill(file, ref, shop, folder) { return R.upload(file, { folder: folder || 'bills', category: folder ? 'Other' : 'Expense bill', title: (folder ? 'Paper of ' : 'Bill of ') + (shop || 'an expense'), reference: ref }).then(r => { if (r.state === 'refused') U.toast('The photo was not accepted: ' + r.error + ' The expense is saved.'); return r; }, e => { U.toast('The photo could not be kept: ' + X.say(e)); }); }
   /** A window that adds the photo of a bill to an expense. */
   function addBill(e) {
     U.openWindow('Bill of ' + (T.short(e.expenseId) || 'this expense'), '<form><p>' + esc((e.shop || T.contents(e)) + ', ' + P.dmy(e.date)) + ', <b>' + rs(E.P(e.total)) + '</b></p><div class="bp-field"><label for="ab-file">Photo or PDF</label><input type="file" id="ab-file" accept="image/*,application/pdf" multiple></div>' + W.input('Expenses', 'noBill', { id: 'ab-why', value: e.noBill, label: 'Or: there is no bill, because', hint: 'For example: road-side tea stall, gives no bill.' }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save</button></form>', box => {
@@ -181,7 +181,7 @@
   async function add(list) {
     if (busy) { U.toast('The files before these are still being read.'); return; } const pages = [], bad = []; B.papers.forUse('expense'); B.papers.again(); busy = 'Opening the files\u2026'; S.draw();
     try {
-      for (const f of list) { try { pages.push(...await B.papers.pagesOfFile(f)); } catch (e) { bad.push(e.message); } } if (pages.length > B.papers.MOST) { pages.length = B.papers.MOST; bad.push('At most ' + B.papers.MOST + ' pages can be read at once.'); }
+      for (const f of list) { try { pages.push(...await B.papers.pagesOfFile(f)); } catch (e) { bad.push(X.say(e)); } } if (pages.length > B.papers.MOST) { pages.length = B.papers.MOST; bad.push('At most ' + B.papers.MOST + ' pages can be read at once.'); }
       busy = 'Reading ' + S.plural(pages.length, 'page') + '\u2026'; S.draw(); await B.papers.readAll(pages, n => { busy = 'Reading, ' + n + ' of ' + S.plural(pages.length, 'page') + ' done\u2026'; if ($('sc-busy')) $('sc-busy').textContent = busy; });
       I.group(pages).forEach(g => { const l = g.map(i => pages[i]); papers.push({ id: X.uid(), pages: l, v: understand(l) }); });
     } catch (e) { bad.push(S.problem(e, 'The reading')); root.console.error(e); } finally { busy = ''; } if (bad.length) U.toast(bad.join(' ')); if (waiting().length === 1) S.run('scan:' + waiting()[0].id); S.draw();

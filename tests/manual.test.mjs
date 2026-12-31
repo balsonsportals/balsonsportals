@@ -39,6 +39,11 @@ test('R-MN-05 every topic has a sharp picture with numbered marks, and no pictur
   const made = readFileSync(join(HOME, 'tools', 'manual', 'data.mjs'), 'utf8'); for (const m of made.matchAll(/\b(?:name|driver|contact): '([^']+)'/g)) assert.match(m[1], /Example|Sample|BALSONS|photo\.png/, 'an invented name: ' + m[1]);
 });
 
+test('no page, help text or manual speaks of how the portals are built: script, server, database, gateway or version numbers', () => {
+  const pages = readdirSync(HOME).filter(f => /\.(js|html)$/.test(f)).concat(readdirSync(join(HOME, 'shared')).map(f => 'shared/' + f), ['page', 'words', 'cards'].map(f => 'tools/manual/' + f + '.mjs')).filter(f => !['shared/session.js', 'shared/dictionary.js', 'config.js', 'sw.js'].includes(f));
+  const words = /\b(the|this|another) (google script|server|gateway|database)s?\b|\bevery database|older portal|setupFreshEnvironment|dictionary\.'|execution log|सर्वर|डेटाबेस|स्क्रिप्ट/i;
+  for (const f of pages) readFileSync(join(HOME, f), 'utf8').replace(/\/\*[^]*?\*\/|<!--[^]*?-->/g, '').split('\n').map(l => l.replace(/(^|\s)\/\/ .*$/, '')).forEach((l, n) => { const hit = l.match(words); assert.ok(!hit, f + ' line ' + (n + 1) + ': ' + (hit && l.slice(Math.max(0, hit.index - 60), hit.index + 80))); });
+});
 test('R-MN-08 pictures, manual and PDFs describe the present version, and no PDF is older than its texts and pictures', () => {
   assert.equal(P.version, D.VERSION, 'run tools/manual/shots.mjs again'); assert.deepEqual(JSON.parse(readFileSync(join(HOME, 'tools', 'manual', 'made.json'), 'utf8')), sources(), 'run tools/manual/books.mjs again');
 });
@@ -67,10 +72,10 @@ describe('Help on the pages', { concurrency: 2 }, () => {
     assert.ok(marks >= 15, marks + ' question marks'); await a.go('rates'); await p.click('#v-rates [data-go="help:rates"]'); await p.waitForSelector('details[data-t=rates][open] img'); await a.end();
   });
 
-  test('NEW-40, R-MN-08 the help leads to the manual, both PDFs and the quick-card of the seat, all of them are published, and it names its version', async () => {
+  test('NEW-40, R-MN-08 the help leads to the manual, both PDFs and the quick-card of the seat, all of them are published, and it shows no version number', async () => {
     for (const seat of SEATS) {
       const a = await on(readyGoogle({ purchase: true }), seat), { p } = a; await a.go('help'); const links = await p.$$eval('#hp-books a', x => x.map(e => e.getAttribute('href'))); assert.equal(links[0], `help/${MANUAL}#en-${seat}`); assert.ok(links.includes('help/' + BOOKS.en) && links.includes('help/' + BOOKS.hi)); assert.deepEqual(links.filter(l => /Card/.test(l)), (seat === 'admin' ? Object.values(CARDS) : [CARDS[seat]]).map(c => 'help/' + c.file));
-      for (const l of links) assert.ok(existsSync(join(site.dir, l.split('#')[0])), l); assert.ok((await p.innerText('#hp-books')).includes(D.VERSION)); await p.click('[data-lang=hi]'); assert.match(await p.locator('#hp-books a').first().getAttribute('href'), /#hi-/); await a.end();
+      for (const l of links) assert.ok(existsSync(join(site.dir, l.split('#')[0])), l); assert.ok(!(await p.innerText('#hp-books')).includes(D.VERSION)); await p.click('[data-lang=hi]'); assert.match(await p.locator('#hp-books a').first().getAttribute('href'), /#hi-/); await a.end();
     }
   });
 

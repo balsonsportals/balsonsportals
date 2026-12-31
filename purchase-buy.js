@@ -60,7 +60,7 @@
     const list = [];
     U.openWindow('New enquiry', '<form><p>What Store or the site needs stands under Requirements. Here you can ask for any other item or service, for example to learn its price.</p>' + T.itemList() + '<div class="bp-two"><div class="bp-field"><label for="ci-item">Item</label><input id="ci-item" list="all-items" autocomplete="off" placeholder="Code or name"></div><div class="bp-field"><label for="ci-qty">Quantity</label><input id="ci-qty" inputmode="decimal" autocomplete="off"></div></div><div class="bp-row">' + button('ci-add', 'Add to the list') + '</div><ul class="bp-list" id="ci-list"></ul><div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Choose the vendors</button></form>', box => {
       const f = box.querySelector('form'), msg = f.querySelector('.bp-msg'), add = () => { const t = T.needItem('ci-item'), n = C.clean({ type: 'n' }, U.val('ci-qty')); if (!(n > 0)) throw X.fail('BAD_INPUT', 'Enter the quantity.'); list.push([t, n]); $('ci-item').value = $('ci-qty').value = ''; $('ci-list').innerHTML = list.map(x => '<li><b>' + esc(x[0].itemId) + '</b> ' + esc(x[0].name) + ': ' + num(x[1]) + ' ' + esc(x[0].uom) + '</li>').join(''); $('ci-item').focus(); };
-      $('ci-add').onclick = () => { msg.textContent = ''; try { add(); } catch (e) { msg.className = 'bp-msg'; msg.textContent = e.message; } };
+      $('ci-add').onclick = () => { msg.textContent = ''; try { add(); } catch (e) { msg.className = 'bp-msg'; msg.textContent = X.say(e); } };
       U.onSubmit(f, msg, async () => { if ($('ci-item').value.trim()) add(); if (!list.length) throw X.fail('BAD_INPUT', 'Add at least one item.'); setTimeout(() => request(list), 0); });
     });
   }

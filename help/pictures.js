@@ -112,7 +112,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-sheets-1.webp", "w": 760, "h": 540 }
    ],
    "system": [
-    { "file": "admin-system-1.webp", "w": 1118, "h": 1368 }
+    { "file": "admin-system-1.webp", "w": 1118, "h": 1158 }
    ]
   },
   "hr": {
@@ -178,7 +178,7 @@ self.BALSONS_PICTURES = {
     { "file": "hr-statement-1.webp", "w": 1118, "h": 541 }
    ],
    "data": [
-    { "file": "hr-data-1.webp", "w": 1118, "h": 882 }
+    { "file": "hr-data-1.webp", "w": 1118, "h": 927 }
    ]
   },
   "gate": {

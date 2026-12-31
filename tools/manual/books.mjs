@@ -37,7 +37,7 @@ async function main() {
     await print(); return { p, out, print };
   };
   const book = async lang => {
-    const foot = '<div style="width:100%;padding:0 14mm;font:8px Arial,sans-serif;color:#4C6168;display:flex;justify-content:space-between"><span>BALSONS v2027 ' + (lang === 'hi' ? 'User Manual (Hindi)' : 'User Manual') + ', version ' + pictures().version + '</span><span class="pageNumber"></span></div>';
+    const foot = '<div style="width:100%;padding:0 14mm;font:8px Arial,sans-serif;color:#4C6168;display:flex;justify-content:space-between"><span>BALSONS ' + (lang === 'hi' ? 'User Manual (Hindi)' : 'User Manual') + '</span><span class="pageNumber"></span></div>';
     const b = await paper(bookHtml(lang), BOOKS[lang], { displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: foot });
     // Printed again until the numbers in the contents are the pages on which the headings stand.
     for (let first = find(b.out), n = 0; ; n++) {

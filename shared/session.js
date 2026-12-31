@@ -13,6 +13,12 @@
 
   const uid = () => crypto.randomUUID();
   const fail = (code, message, more) => Object.assign(new Error(message), { code: code }, more);
+  /** Answers of the script that speak of the technique behind the portal, in words for the person who works with it. The script itself keeps its own words. */
+  const PLAIN = [[/^The server is busy\. /, 'Many entries are being saved now. '], [/^The server could not finish this( entry)?\./, 'This could not be finished.'], [/ in the Google script yet\./, '.'], [/^Numbers of this kind are given by the server\./, 'The portal gives this number by itself.'],
+    [/^The (?:field|table) "?[^"]*"? is (?:not in the dictionary|missing)\..*/, 'This entry cannot be saved. Please tell Admin.'], [/^.*setupFreshEnvironment.*$/, 'The portal is not ready yet. Please tell Admin.'], [/ of the HR Portal v2027\./, ' of the HR Portal.'], [/ has no valid code of its own\./, ' could not be read. Please try again.']];
+  const plain = text => PLAIN.reduce((t, p) => t.replace(p[0], p[1]), String(text || ''));
+  /** The words for a person about an error. A fault inside the page itself says nothing that helps, so it is only written to the browser's own log. */
+  const say = e => { if (typeof e.code === 'string' || e.constructor === Error) return plain(e.message); root.console.error(e); return 'Something went wrong. Please try again. If it happens again, tell Admin.'; };
   /** The time, corrected with the gateway's clock when it was last reached. */
   const now = () => Date.now() + offset;
 
@@ -26,15 +32,15 @@
 
   // ---- Gateway
   async function post(body, timeout) {
-    if (!cfg.gateway) throw fail('NO_GATEWAY', 'This site is not connected to its database yet.');
+    if (!cfg.gateway) throw fail('NO_GATEWAY', 'The portal is closed at the moment. Please ask Admin.');
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeout || 60000);
     let r;
     try {
       const res = await fetch(cfg.gateway, { method: 'POST', body: JSON.stringify(body), redirect: 'follow', credentials: 'omit', signal: stop.signal });
       r = JSON.parse(await res.text());
-    } catch (e) { throw fail('OFFLINE', navigator.onLine === false ? 'There is no internet.' : 'The server could not be reached.'); } finally { clearTimeout(timer); }
+    } catch (e) { throw fail('OFFLINE', navigator.onLine === false ? 'There is no internet.' : 'There is no connection at the moment.'); } finally { clearTimeout(timer); }
     if (r.time) noteClock(r.time).catch(() => {});
-    if (!r.ok) throw Object.assign(fail(r.code || 'SERVER', r.error || 'The server gave no reason.'), { fields: r.fields, retryInSeconds: r.retryInSeconds });
+    if (!r.ok) throw Object.assign(fail(r.code || 'SERVER', plain(r.error) || 'This could not be finished. Please try again.'), { fields: r.fields, retryInSeconds: r.retryInSeconds });
     return r;
   }
   async function call(action, body, timeout) {
@@ -196,6 +202,6 @@
   }
   async function changeMode(mode, pin) { const r = await call('changeMode', { mode: mode, pin: pin }); me.mode = r.mode; keepInTab(); emit('changed'); }
 
-  B.session = { me: () => me, offlineUntil: offlineUntil, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, ping: ping, lists: lists, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
+  B.session = { me: () => me, offlineUntil: offlineUntil, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, plain: plain, say: say, post: post, call: call, ping: ping, lists: lists, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
     changeOperator: changeOperator, changeMode: changeMode, note: noteForLater, idleLeft: idleLeft, setIdle: setIdle, sendEvents: sendEvents, connected: () => !!(me && me.token) };
 })(self);

@@ -78,8 +78,8 @@
       const b = form.querySelector('[type=submit]');
       b.disabled = true; msg.className = 'bp-msg calm'; msg.textContent = 'Checking\u2026';
       try { await fn(); } catch (e) {
-        if (!msg.isConnected) { const f = form.id && $(form.id); msg = (f && f.querySelector('.bp-msg')) || msg; if (!msg.isConnected) toast(e.message); }      // the window was drawn again while the answer was on its way
-        msg.className = e.code === 'CHOOSE' ? 'bp-msg ok' : 'bp-msg'; msg.textContent = e.message;
+        if (!msg.isConnected) { const f = form.id && $(form.id); msg = (f && f.querySelector('.bp-msg')) || msg; if (!msg.isConnected) toast(X.say(e)); }      // the window was drawn again while the answer was on its way
+        msg.className = e.code === 'CHOOSE' ? 'bp-msg ok' : 'bp-msg'; msg.textContent = X.say(e);
         if (e.code !== 'CHOOSE') form.querySelectorAll('.bp-pin').forEach(i => { i.value = ''; });       // there the PIN was right
         if (!e.code) root.console.error(e);
       } finally { b.disabled = false; if (msg.className === 'bp-msg calm') msg.textContent = ''; }
@@ -157,8 +157,8 @@
     const V = {
       signIn: ['Sign in', 'JTRWF Project', null, 'Sign in'],
       change: ['Choose your own PIN', 'The first PIN came from Admin. Replace it before you continue.', field('in-old', 'Present PIN', { pin: true }) + field('in-pin', 'New PIN', { pin: true, hint: again }) + field('in-pin2', 'New PIN again', { pin: true }), 'Save new PIN'],
-      first: ['First-run setup', 'This is done once. The setup code is in the Execution log of the Google script.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
-      closed: ['This portal is not open yet', cfg.environment === 'LIVE' ? 'The live system starts after all tests are signed.' : 'The test site is ready, but the address of its Google script has not been added yet.', '', '']
+      first: ['Create the Admin seat', 'This is done once. The owner of the Google account has the setup code.', field('in-code', 'One-time setup code', { plain: true, max: 20, placeholder: 'XXXX-XXXX-XXXX' }) + field('in-user', 'Choose the Admin username', { plain: true, max: 24 }) + field('in-pin', 'Choose the Admin PIN', { pin: true, hint: again }) + field('in-pin2', 'Admin PIN again', { pin: true }) + field('in-name', 'Your name', { max: 60 }), 'Create the Admin seat'],
+      closed: ['The portal is closed at the moment', 'Please ask Admin when it opens.', '', '']
     }[view];
     const form = B.signin.draw(g, { portal: page.portal, title: V[0], text: V[1], fields: V[2], button: V[3], note: note, test: cfg.environment === 'TEST', known: known, forget: forget }), msg = g.querySelector('.bp-msg');
     if (!V[3]) return;
@@ -213,14 +213,14 @@
   }
 
   // ---------------------------------------------------------------- Shared tools. The frame of a portal (shared/frame.js) has places for them; the device check page shows them in its own top line.
-  async function syncNow() { toast('Exchanging with the server\u2026'); return await R.sync() ? 'Up to date. The server confirmed everything.' : 'Not finished: ' + R.status().error; }
+  async function syncNow() { toast('Sending and receiving\u2026'); return await R.sync() ? 'Up to date. Everything is saved.' : 'Not finished: ' + R.status().error; }
   function drawBar() {
     const line = $('bp-line'), old = $('bp-bar'), bar = doc.createElement('nav'); bar.id = 'bp-bar'; bar.setAttribute('aria-label', 'Shared tools');
     const b = (id, i, t, title) => '<button type="button" id="' + id + '" title="' + title + '">' + icon(i) + t + '</button>', state = '<button type="button" class="state" id="bp-state" aria-live="polite"></button>';
-    if (line) line.innerHTML = state + '<button type="button" class="sync" id="bp-sync" title="Exchange with the server now">Sync</button>';
+    if (line) line.innerHTML = state + '<button type="button" class="sync" id="bp-sync" title="Send and receive now">Sync</button>';
     bar.innerHTML = (line ? '' : state + '<span class="idle">Locks in <span id="bp-idle"></span></span>') +
       (X.me().seat === 'admin' && page.portal !== 'admin' && PAGE.admin !== (location.pathname.split('/').pop() || 'index.html') ? '<a href="' + PAGE.admin + '" title="Back to the Admin Portal">' + icon('home') + 'Admin</a>' : '') +
-      b('bp-qr', 'qr', 'Scan', 'Scan a QR code') + b('bp-cam', 'camera', 'Camera', 'Save a photo or PDF in the vault') + b('bp-sig', 'sign', 'Sign', 'Sign-off pad') + b('bp-vault', 'vault', 'Vault', 'Documents of this department') + b('bp-links', 'links', 'Links', 'Waiting entries and exchange with the database') + ($('lock') ? '' : b('bp-lock', 'lock', 'Lock', 'Lock the portal'));
+      b('bp-qr', 'qr', 'Scan', 'Scan a QR code') + b('bp-cam', 'camera', 'Camera', 'Save a photo or PDF in the vault') + b('bp-sig', 'sign', 'Sign', 'Sign-off pad') + b('bp-vault', 'vault', 'Vault', 'Documents of this department') + b('bp-links', 'links', 'Links', 'Waiting entries and connection') + ($('lock') ? '' : b('bp-lock', 'lock', 'Lock', 'Lock the portal'));
     if (old) old.replaceWith(bar); else ($('bp-tools') || doc.querySelector('header')).appendChild(bar);
     const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
     on('bp-state', linksWindow); on('bp-qr', () => scanWindow()); on('bp-cam', () => cameraWindow()); on('bp-sig', signWindow); on('bp-links', linksWindow); on('bp-vault', vaultWindow); on('bp-lock', () => X.lock('person'));
@@ -263,7 +263,7 @@
   async function ready() {
     const until = await X.offlineUntil(), why = [];
     if (!R.status().lastSync) why.push('The records are still being loaded.');
-    if (!await pageFiles()) why.push('The page files are not kept yet. Leave this page open.');
+    if (!await pageFiles()) why.push('The portal is still being kept on this device. Leave this page open.');
     for (const f of offlineNeeds) why.push(await f());
     if (!until) why.push('Sign in once with internet.');
     const bad = why.filter(Boolean);
@@ -280,10 +280,10 @@
         '<p><b>' + esc(D.LABEL[me.seat]) + '</b> seat, ' + esc(me.operator) + ' on duty' + (me.mode !== D.MODES[me.seat][0] ? ', ' + esc(me.mode) + ' mode' : '') + '. Last exchange: ' + (st.lastSync ? esc(when(st.lastSync)) : 'none yet on this device') + '.</p>' +
         (st.error && !st.busy ? '<div class="bp-note warn">' + esc(st.error) + (list.length ? ' Your entries are safe on this device.' : '') + '</div>' : '') +
         (st.tooLong ? '<div class="bp-note bad">' + OLD_ENTRY + '</div>' : '') + (full ? '<div class="bp-note bad">' + FULL + '</div>' : '') + '<p id="bp-ready" class="bp-muted"></p>' +
-        '<div class="bp-row" style="margin-bottom:16px">' + (X.connected() ? '<button type="button" class="bp-btn" data-a="sync"' + (st.busy ? ' disabled' : '') + '>Sync now</button><button type="button" class="bp-btn soft" data-a="reload">Reload from server</button>' : '<button type="button" class="bp-btn" data-a="pin">Enter PIN to connect</button>') +
+        '<div class="bp-row" style="margin-bottom:16px">' + (X.connected() ? '<button type="button" class="bp-btn" data-a="sync"' + (st.busy ? ' disabled' : '') + '>Sync now</button><button type="button" class="bp-btn soft" data-a="reload">Load all records again</button>' : '<button type="button" class="bp-btn" data-a="pin">Enter PIN to connect</button>') +
         '<button type="button" class="bp-btn soft" data-a="person">Change operator</button>' + (D.MODES[me.seat].length > 1 ? '<button type="button" class="bp-btn soft" data-a="mode">Working mode</button>' : '') + (list.length ? '<button type="button" class="bp-btn soft" data-a="file">Save waiting entries to a file</button>' : '') + '</div>' +
         '<h3>Not sent yet (' + list.length + ')</h3>' + (list.length ? '<ul class="bp-list">' + list.map(q => '<li><b>' + esc(name(q)) + '</b> <span class="bp-tag ' + (q.state === 'refused' ? 'bad">Not accepted' : 'warn">Waiting to send') + '</span><br><span class="bp-muted">' + esc(when(q.at)) + ', ' + esc(q.operator) + '</span>' +
-          (q.state === 'refused' ? '<br>' + esc(q.error) + '<div class="bp-row" style="margin-top:8px"><button type="button" class="bp-btn soft" data-again="' + q.code + '">Try again</button><button type="button" class="bp-btn danger" data-remove="' + q.code + '">Remove</button></div>' : '') + '</li>').join('') + '</ul>' : '<p class="bp-muted">Everything on this device has been confirmed by the server.</p>') +
+          (q.state === 'refused' ? '<br>' + esc(q.error) + '<div class="bp-row" style="margin-top:8px"><button type="button" class="bp-btn soft" data-again="' + q.code + '">Try again</button><button type="button" class="bp-btn danger" data-remove="' + q.code + '">Remove</button></div>' : '') + '</li>').join('') + '</ul>' : '<p class="bp-muted">Everything on this device is sent and saved.</p>') +
         '<div id="bp-clash"></div>';
       const act = { sync: async () => { toast(await R.sync() ? 'Up to date.' : 'Not finished: ' + R.status().error); }, pin: reconnect, reload: reloadAll, person: personWindow, mode: modeWindow, file: rescueFile };
       box.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => act[b.dataset.a](); });
@@ -303,15 +303,16 @@
     let list;
     try { list = (await X.call('clashes')).clashes; } catch (e) { return; }
     if (!el.isConnected || !list.length) return;
-    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? JSON.stringify(v) : B.work ? B.work.readable(v) : String(v);
+    const words = v => v && typeof v === 'object' ? Object.values(v).map(words).filter(Boolean).join(', ') : String(v === null || v === undefined ? '' : v);
+    const show = v => v === '' || v === undefined ? '(empty)' : typeof v === 'object' ? words(v) : B.work ? B.work.readable(v) : String(v);
     el.innerHTML = '<h3 style="margin-top:18px">Changed in two places (' + list.length + ')</h3><ul class="bp-list">' + list.map(c => '<li><b>' + esc(c.key) + '</b>, by ' + esc(c.operator) + ' (' + esc(D.LABEL[c.seat]) + ') at ' + esc(when(c.madeAt)) +
       '<table style="width:100%;margin:8px 0;border-collapse:collapse"><tr style="text-align:left"><th>Field</th><th>Now</th><th>Other version</th></tr>' + Object.keys(c.other).map(k => '<tr><td>' + esc(k === 'cancel' ? 'Cancel this record' : (D.field(c.table, k) || {}).heading) + '</td><td>' + esc(show((c.now || {})[k])) + '</td><td>' + esc(show(c.other[k])) + '</td></tr>').join('') + '</table>' +
       '<div class="bp-row"><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="now">Keep the present one</button><button type="button" class="bp-btn soft" data-c="' + esc(c.code) + '" data-k="other">Use the other version</button></div></li>').join('') + '</ul>';
-    el.querySelectorAll('[data-c]').forEach(b => { b.onclick = async () => { b.disabled = true; try { await X.call('settleClash', { code: b.dataset.c, keep: b.dataset.k }); await R.sync(); toast('Your choice is saved.'); } catch (e) { toast(e.message); b.disabled = false; } }; });
+    el.querySelectorAll('[data-c]').forEach(b => { b.onclick = async () => { b.disabled = true; try { await X.call('settleClash', { code: b.dataset.c, keep: b.dataset.k }); await R.sync(); toast('Your choice is saved.'); } catch (e) { toast(X.say(e)); b.disabled = false; } }; });
   }
   async function reloadAll() {
     toast('Loading every record again\u2026');
-    try { toast(await R.reload() ? 'Every record was loaded again from the server.' : 'Not finished: ' + R.status().error); } catch (e) { toast(e.message); }
+    try { toast(await R.reload() ? 'Every record was loaded again.' : 'Not finished: ' + R.status().error); } catch (e) { toast(X.say(e)); }
   }
   function rescueFile() {
     const me = X.me(), list = R.unsent();
@@ -476,7 +477,7 @@
       const p = signPad($('s-pad'));
       $('s-clear').onclick = p.wipe;
       const picture = () => p.picture(val('s-name') + '  |  ' + val('s-ref'));
-      $('s-down').onclick = async () => { try { p.need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
+      $('s-down').onclick = async () => { try { p.need(); B.paper.download('Signature_' + (val('s-ref') || 'BALSONS') + '.png', blobOf(picture()), 'image/png'); } catch (e) { box.querySelector('.bp-msg').textContent = X.say(e); } };
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => {
         p.need();
         const r = await keepFile(picture(), { kind: 'signOff', signer: val('s-name'), signerRole: val('s-role'), documentType: val('s-type'), reference: val('s-ref'), summary: val('s-sum') });
@@ -492,7 +493,7 @@
       const r = await X.call('openFile', { recordId: recordId, kind: kind || '' }, 120000), url = URL.createObjectURL(blobOf(r.file));
       const a = doc.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; if (r.type !== 'application/pdf' && !/^image\//.test(r.type)) a.download = r.name;
       a.click(); setTimeout(() => URL.revokeObjectURL(url), 120000);
-    } catch (e) { toast(e.code === 'OFFLINE' ? 'Files open only with internet.' : e.message); }
+    } catch (e) { toast(e.code === 'OFFLINE' ? 'Files open only with internet.' : X.say(e)); }
     b.disabled = false; b.textContent = label;
   }
   function vaultWindow() {
@@ -552,11 +553,11 @@
       gate('signIn');
       if (!cfg.gateway) { gate('closed'); return; }
       const ping = await X.ping();
-      if (!ping.ready) gate('closed', 'The Google setup is not finished. Run setupFreshEnvironment() first.');
-      else if (ping.environment !== cfg.environment) gate('closed', 'This site is ' + cfg.environment + ' but its database is ' + ping.environment + '. It stays closed.');
+      if (!ping.ready) gate('closed', 'The portal is not ready yet. Please tell Admin.');
+      else if (ping.environment !== cfg.environment) gate('closed', 'This page does not belong to these records, so it stays closed. Please tell Admin.');
       else if (ping.firstRun) gate('first');
       else B.signin.fresh();
-    } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
+    } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', X.say(e)); }
   }
 
   Object.assign(B, { start: start, ui: { $: $, syncNow: syncNow, icon: icon, openFile: openFile, reload: reloadAll, CATEGORIES: CATEGORIES, vault: vaultWindow, person: personWindow, toast: toast, clean: () => { dirty = false; }, field: field, val: val, onSubmit: onSubmit, openWindow: openWindow, closeWindow: closeWindow, outcome: outcome, scan: scanWindow, sign: signWindow, signPad: signPad, mode: modeWindow, camera: cameraWindow, links: linksWindow, ready: ready, pageFiles: pageFiles, offlineNeeds: offlineNeeds, shrink: shrink, keepFile: keepFile, install: install, reconnect: reconnect } });

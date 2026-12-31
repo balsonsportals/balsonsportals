@@ -14,8 +14,8 @@
   }
   var LOST = 'If you found this card, please return it to the site office.';
   function check() {
-    if (!m) { show('no', 'This is not a card code', 'यह कार्ड का कोड नहीं है', ['Scan the QR code on the front of the ID card. Cards of the older portal can be checked by HR.']); return; }
-    if (!cfg.gateway) { show('warn', 'Not open yet', 'अभी चालू नहीं है', []); return; }
+    if (!m) { show('no', 'This is not a card code', 'यह कार्ड का कोड नहीं है', ['Scan the QR code on the front of the ID card. An older card can be checked by HR.']); return; }
+    if (!cfg.gateway) { show('warn', 'Closed at the moment', 'अभी बंद है', []); return; }
     fetch(cfg.gateway, { method: 'POST', body: JSON.stringify({ action: 'verify', id: m[1], check: m[2] }), redirect: 'follow', credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (r) {
       if (!r.ok) { show('warn', 'The card could not be checked', 'कार्ड की जाँच नहीं हो सकी', [r.error || '']); return; }
       if (!r.found) { show('no', 'Not a valid card', 'यह कार्ड मान्य नहीं है', ['No card with this code is known. Please inform the site office.']); return; }
