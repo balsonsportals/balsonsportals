@@ -92,7 +92,7 @@
       f('summary', 'l', 'What Was Signed'), f('signedAt', 't', 'Signed At'), f('fileId', 's', 'Drive File', { secret: true }), status(['Signed', 'Cancelled'])] },
 
     // ---------------------------------------------------------------- HR database
-    Employees: { db: 'hr', key: 'empId', series: 'EMP', share: { gate: ['empId', 'name', 'dept', 'status', 'contractorId', 'papersUntil'], store: ['empId', 'name', 'dept', 'status'] }, fields: [
+    Employees: { db: 'hr', key: 'empId', series: 'EMP', share: { gate: ['empId', 'name', 'dept', 'status', 'contractorId', 'papersUntil', 'cardCode'], store: ['empId', 'name', 'dept', 'status', 'cardCode'] }, fields: [
       f('empId', 's', 'Employee ID'), f('category', 's', 'Category', { one: ['Monthly', 'Daily', 'Contract'], req: true }), f('name', 's', 'Name', REQ), f('trade', 's', 'Trade'), f('dept', 's', 'Department'), f('site', 's', 'Site'),
       status(['Active', 'Hold', 'Exited', 'Cancelled']), f('joinDate', 'd', 'Join Date'), f('exitDate', 'd', 'Exit Date'), f('phone', 's', 'Mobile', and(P, { check: 'mobile' })), f('blood', 's', 'Blood Group', P), f('emergency', 's', 'Emergency Contact', P),
       f('aadhaar', 's', 'Aadhaar', and(M, { check: 'aadhaar' })), f('pan', 's', 'PAN', and(M, { check: 'pan' })), f('uan', 's', 'UAN', and(P, { check: 'uan' })), f('esic', 's', 'ESIC No', and(P, { check: 'esic' })),

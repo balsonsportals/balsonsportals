@@ -46,7 +46,7 @@
     await R.send();
     const left = R.status();
     if (left.waiting) throw X.fail('BUSY', 'Some entries are still waiting to be sent. Try again when they have arrived.' + (left.error ? ' ' + left.error : ''));
-    const r = await X.call(action, Object.assign({ code: X.uid(), at: new Date(X.now()).toISOString() }, body), time || 120000);
+    const r = await X.call(action, Object.assign({ code: X.uid(), at: new Date(X.now()).toISOString(), hr: R.hrList || '' }, body), time || 120000);
     if (r.rows) await R.take(r.rows);
     return r;
   }

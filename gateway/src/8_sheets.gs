@@ -255,7 +255,7 @@ function past_(db) {
         if (c.mask || c.secret || v === '(private)' || v === '(erased)' || (!first && !Array.isArray(v))) { unknown[k] = true; return; }
         rec[k] = first ? (c.start !== undefined && v === '' ? c.start : C.clean(c, v)) : v[1];
       });
-      Object.assign(rec, { recordId: id, version: h.version, entryCode: h.entryCode, updatedAt: h.savedAt, seat: h.seat, operator: h.operator }, first ? { createdAt: h.savedAt } : {});
+      Object.assign(rec, { recordId: id, version: h.version, entryCode: h.entryCode }, h.operation === 'number' ? {} : { updatedAt: h.savedAt, seat: h.seat, operator: h.operator }, first ? { createdAt: h.savedAt } : {});
     });
     return { rec: rec, unknown: unknown };
   };

@@ -15,6 +15,12 @@
     return new URL('tool.html?t=' + t.itemId + '.' + Array.from(h.slice(0, 8), b => LETTERS[b % 32]).join(''), location.href).href;
   }
 
+  /** After a Clear All in HR the numbers start again. The check code on a card tells whether it is the card of the person who has the number now. An older card must not open the new person. */
+  function cardOf(id, check) {
+    const w = B.records && B.records.find && B.records.find('Employees', 'empId', id.toUpperCase());
+    return w && w.cardCode && w.cardCode !== check.toUpperCase() ? id + ' (old card)' : id;
+  }
+
   /** Returns { type, id, name }. type is worker, tool, material, challan, pass, order, or '' when the code is not one of ours. */
   function read(raw) {
     raw = String(raw || '').trim();
@@ -45,7 +51,7 @@
     if ((m = raw.match(/BHLS-CHL-\d\d-\d\d-\d+/i))) return hit('challan', m[0]);
     if ((m = raw.match(/BHLS-PO-\d\d-\d\d-\d+/i))) return hit('order', m[0]);
     if ((m = raw.match(/BHLS-GP-\d\d-\d\d-\d+/i))) return hit('pass', m[0]);
-    if ((m = raw.match(/BHLS-OR-[MDC]-\d+/i))) return hit('worker', m[0]);
+    if ((m = raw.match(/(BHLS-OR-[MDC]-\d+)(?:-OLD\d+)?(?:\.([A-Z0-9]{6})$)?/i))) return hit('worker', m[2] ? cardOf(m[1], m[2]) : m[0]);
     if ((m = raw.match(/^(?:IN|OUT)-\d+$/i))) return hit('material', m[0]);
     if ((m = raw.match(/^LN-\d+$/i))) return hit('pass', m[0]);                        // the pass of a tool on loan
     if ((m = raw.match(/^VIS-\d+$/i))) return hit('pass', m[0]);                       // the pass of a visitor

@@ -124,6 +124,7 @@ function restoreOneBackup() {
       D.SEATS.forEach(function (s) { delProp_('SESSION_' + s); });
       delProp_('SEATS'); Object.keys(SETTINGS).forEach(function (k) { delProp_(SETTINGS[k][3]); });
     }
+    numbersAfterRestore_(db, backup.getDateCreated().getTime(), { seat: 'system', username: '', operator: 'Google account owner' });
     audit_({ seat: 'system', operator: 'Google account owner' }, 'BACKUP_RESTORED', DB_NAME[db], backup.getName());
     return 'RESTORED: ' + backup.getName() + '\n' + lines.join('\n') + '\nRESULT: EVERY TABLE MATCHES THE BACKUP';
   });

@@ -47,7 +47,7 @@ function checkLines_() {
     tables.forEach(function (t) {
       const code = D.TABLES[t].series, most = {};
       if (!code || code === 'ITEM') return;
-      col(t, D.TABLES[t].key).forEach(function (k) { const m = String(k).match(/^(.*?)(\d+)$/); if (m) most[m[1]] = Math.max(most[m[1]] || 0, Number(m[2])); });
+      col(t, D.TABLES[t].key).forEach(function (k) { const m = /-OLD\d+$/.test(k) ? null : String(k).match(/^(.*?)(\d+)$/); if (m) most[m[1]] = Math.max(most[m[1]] || 0, Number(m[2])); });
       Object.keys(most).forEach(function (p) { if (!(next[p] > most[p])) late.push(p + most[p]); });
     });
     return [!late.length, late.length ? 'the counter stands behind ' + FEW_(late) : Object.keys(next).length + ' series'];
