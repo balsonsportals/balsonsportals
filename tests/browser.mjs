@@ -12,7 +12,7 @@ export async function serve() {
   const dir = mkdtempSync(join(tmpdir(), 'site-'));
   assemble('TEST', dir, GATEWAY);
   const server = http.createServer((q, s) => { const p = join(dir, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!existsSync(p)) { s.writeHead(404).end(); return; } s.writeHead(200, { 'content-type': TYPES[extname(p)] || 'text/plain', 'cache-control': 'no-store' }).end(readFileSync(p)); });
-  await new Promise(ok => server.listen(0, ok));
+  await new Promise(ok => server.listen(0, ok)); server.unref();   // a test that fails must not keep the whole run standing
   return { dir, server, base: `http://localhost:${server.address().port}/` };
 }
 export const startBrowser = () => chromium.launch(existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {});
