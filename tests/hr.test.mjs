@@ -134,6 +134,30 @@ test('R-HR-06 fixed PF, professional tax and ESIC of one worker replace the rate
   no(change(g, 'hr', 'Employees', HELPER, { fixedPf: 1800 }), /./);
 });
 
+test('HR-17, R-HR-06 month totals: a month as present, weekly off, paid leave and overtime, and never beside daily marks', () => {
+  const g = readyGoogle(), put = (list, m = MONTH, seat = 'hr') => ask(g, 'monthTotals', { month: m, list }, seat), all = Y.monthLength(MONTH), basic = row(g, 'Employees', ENGINEER).basic, full = e => ['basic', 'da', 'hra', 'conveyance', 'allowance'].reduce((n, k) => n + (e[k] || 0), 0);
+  bad(put([{ empId: ENGINEER, present: 20 }], MONTH, 'store'), /./); bad(put([], MONTH), /1 to 500/); bad(put([{ empId: ENGINEER, present: 1 }], '2026-13'), /Choose the month/);
+  const r = fine(put([{ empId: ENGINEER, present: all - 4, weekOff: 4, leave: 1, otHours: 39 }, { empId: FITTER, present: 0, weekOff: 0, leave: 0, otHours: 0 }, { empId: HELPER, present: 5 }, { empId: 'BHLS-OR-M-999', present: 5 }]));
+  assert.equal(r.saved, 2); assert.deepEqual(r.refused.map(x => x.empId), [HELPER, 'BHLS-OR-M-999']); assert.equal(row(g, 'Month_Totals', MONTH + '|' + ENGINEER).otHours, 39); assert.equal(audit(g, 'MONTH_TOTALS_ENTERED').length, 1);
+  for (const [x, re] of [[{ present: 63 }, /0 to 62 days/], [{ present: 1.3 }, /steps of 0.5/], [{ present: -1 }, /negative/], [{ present: '', leave: 2 }, /also when they are 0/], [{ otHours: 'many' }, /must be a number/]]) assert.match(fine(put([{ empId: ENGINEER, ...x }])).refused[0].error, re);
+  assert.match(fine(put([{ empId: ENGINEER, present: 3 }], Y.addMonths(MONTH, 2))).refused[0].error, /not started/);
+  // the same way through single entries
+  no(one(g, 'hr', 'Month_Totals', 'create', { month: BEFORE, empId: HELPER, present: 3 }), /contract worker/); no(cancel(g, 'hr', 'Month_Totals', MONTH + '|' + ENGINEER), /Empty the figures/); no(one(g, 'store', 'Month_Totals', 'create', { month: BEFORE, empId: ENGINEER, present: 3 }), /./);
+  // no daily mark beside them, and no leave that would change the month
+  assert.match(mark(g, [{ empId: ENGINEER, date: END, mark: 'P' }]).refused[0].error, /has month totals/); no(one(g, 'hr', 'Attendance', 'create', { empId: ENGINEER, date: END, mark: 'P' }), /has month totals/);
+  const lv = saved(one(g, 'hr', 'Leaves', 'create', { empId: ENGINEER, leaveType: D.LEAVE_TYPES[0], from: END, to: END })); no(change(g, 'hr', 'Leaves', lv.key || g.table('Leaves').at(-1).leaveId, { status: 'Approved' }), /month totals/);
+  // the pay: every day that was typed is paid, also one more than the month has. Overtime needs a rate, and 0 is a rate.
+  fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); let l = g.table('Pay_Lines').find(x => x.empId === ENGINEER); assert.equal(l.status, 'Held'); assert.match(l.note, /39 overtime hours/); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly', takeBack: true }));
+  saved(change(g, 'hr', 'Employees', ENGINEER, { otRate: 0 })); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' })); l = g.table('Pay_Lines').find(x => x.empId === ENGINEER);
+  assert.equal(l.status, 'Active'); assert.deepEqual([l.earnings.days.paid, l.earnings.days.month, l.earnings.days.lossOfPay, l.earnings.days.totals], [all + 1, all, 0, true]); assert.equal(l.earnings.items[0][1], Math.round(basic * (all + 1) / all)); assert.ok(l.earnings.gross > full(row(g, 'Employees', ENGINEER)));
+  assert.match(fine(put([{ empId: ENGINEER, present: 3 }])).refused[0].error, /with Admin/); fine(ask(g, 'submitPay', { month: MONTH, category: 'Monthly', takeBack: true }));
+  // Admin sees the days in the summary of the month
+  const s = JSON.stringify(fine(ask(g, 'monthlySummary', { month: MONTH }, 'admin'))); assert.match(s, new RegExp('Days present",' + (all - 4)));
+  // emptied totals give the month back to the daily muster, and daily marks keep totals away
+  fine(put([{ empId: ENGINEER, present: '', weekOff: '', leave: '', otHours: '' }])); assert.equal(mark(g, [{ empId: ENGINEER, date: END, mark: 'P' }]).saved, 1); assert.match(fine(put([{ empId: ENGINEER, present: 3 }])).refused[0].error, /already has daily marks/);
+  const w = { empId: 'E', basic: 3000 }, o = { rates: [] }; assert.equal(Y.monthly(w, '2026-11', [], { ...o, totals: { present: 0, weekOff: 0, leave: 0 } }).gross, 0); assert.equal(Y.monthly(w, '2026-11', [], { ...o, totals: { present: '', leave: 1 } }).days.notMarked, 30, 'an empty total is no total'); assert.equal(Y.days(w, '2026-11', [], { present: 14, weekOff: 2, leave: '' }).lossOfPay, 14);
+});
+
 test('NEW-26, R-HR-06 no unconfirmed rate and no unknown pay is ever taken as 0', () => {
   const g = readyGoogle(); mark(g, month(ENGINEER, MONTH, { [workdays[0]]: { mark: '' } }));
   saved(cancel(g, 'admin', 'Rate_Table', g.table('Rate_Table').find(r => r.name === D.RATES.esicLimit).rateId)); bad(ask(g, 'submitPay', { month: MONTH, category: 'Monthly' }), /has not confirmed these rates.*ESIC, wage limit/); assert.equal(g.table('Pay_Lines').length, 0); assert.equal(g.table('Pay_Runs').length, 0);

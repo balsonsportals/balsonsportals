@@ -316,7 +316,7 @@ ${rows.join('')}
     return slip(w, { slipNo: p.slipNo || 'DRAFT-' + p.month + '-' + w.empId, month: p.month, specimen: p.final ? '' : 'DRAFT, NOT YET APPROVED', net: p.net,
       stats: daily ? [['DAYS WORKED', d.worked], ['PAID HOLIDAYS', d.holiday], ['ABSENT', d.absent]].concat(d.overtime ? [['OVERTIME HOURS', d.overtime]] : []) : [['DAYS IN MONTH', d.month], ['PAID DAYS', d.paid], ['LOSS OF PAY DAYS', d.lossOfPay], ['WEEKLY OFFS', d.weekOff], ['HOLIDAYS', d.holiday]].concat(d.leave ? [['LEAVE', d.leave]] : []),
       earnings: earnings, deductions: deductions, employer: p.employer, advances: p.advances,
-      note: daily ? 'Daily cash advances shown in D1\u2013D31 above are deducted in full from this wage period. ' + (p.employer ? basisText(p.basis) : 'PF and ESIC are not deducted for daily-wage employees.') + (p.paid ? ' Paid during the month: \u20b9 ' + money(p.paid) + '. Still to be paid: \u20b9 ' + money(p.closing) + '.' : '') : basisText(p.basis) });
+      note: daily ? 'Daily cash advances shown in D1\u2013D31 above are deducted in full from this wage period. ' + (p.employer ? basisText(p.basis) : 'PF and ESIC are not deducted for daily-wage employees.') + (p.paid ? ' Paid during the month: \u20b9 ' + money(p.paid) + '. Still to be paid: \u20b9 ' + money(p.closing) + '.' : '') : basisText(p.basis) + (d.totals ? ' The days are month totals entered by HR' + (d.paid > d.month ? ', and all of them are paid' : '') + '.' : '') });
   }
   /** Several documents in one print, each on its own page. each: how many stand on one page. */
   function several(list, title, each) {

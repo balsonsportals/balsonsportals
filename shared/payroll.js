@@ -32,8 +32,15 @@
   }
 
   // ---------------------------------------------------------------- Days of one worker in one month
+  /** The figures of a month that HR typed as totals, for a month without a daily muster. Every day that was typed is paid, also when they are more than the days of the month. */
+  const totalled = function (t) { return !!t && t.status !== 'Cancelled' && typeof t.present === 'number'; };
+  function ofTotals(month, t) {
+    const all = monthLength(month), off = t.weekOff || 0, leave = t.leave || 0, paid = t.present + off + leave;
+    return { month: all, service: all, present: t.present, half: 0, worked: t.present, absent: Math.max(0, all - paid), weekOff: off, holiday: 0, leave: leave, overtime: t.otHours || 0, notMarked: 0, lossOfPay: Math.max(0, all - paid), paid: paid, totals: true };
+  }
   /** marks: the attendance records of this worker in this month. */
-  function days(worker, month, marks) {
+  function days(worker, month, marks, totals) {
+    if (totalled(totals)) return ofTotals(month, totals);
     const all = monthLength(month), by = {}, n = { month: all, service: 0, present: 0, half: 0, worked: 0, absent: 0, weekOff: 0, holiday: 0, leave: 0, overtime: 0, notMarked: 0, lossOfPay: 0, paid: 0 };
     marks.forEach(function (a) { if (a.empId === worker.empId && a.status !== 'Cancelled') by[a.date] = a; });
     for (let i = 1; i <= all; i++) {
@@ -76,7 +83,7 @@
   // ---------------------------------------------------------------- Monthly basis
   /** o: { rates, pfCap (provident fund on wages up to the limit only), other (deduction of this month) } */
   function monthly(w, month, marks, o) {
-    const d = days(w, month, marks), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; };
+    const d = days(w, month, marks, o.totals), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; };
     if (!(w.basic > 0)) hold.push('The basic pay is not entered (TBD).');
     if (d.notMarked) hold.push(d.notMarked + (d.notMarked === 1 ? ' day is' : ' days are') + ' not marked in the muster.');
     const share = d.paid / d.month, part = function (n) { return rupee(num(n) * share); };
@@ -109,7 +116,7 @@
   // ---------------------------------------------------------------- Daily wages
   /** o: { rates, advances: { day: amount }, opening, other } */
   function daily(w, month, marks, o) {
-    const d = days(w, month, marks), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; }, opening = o.opening || 0;
+    const d = days(w, month, marks, o.totals), R = rateReader(o.rates, monthEnd(month)), hold = [], num = function (n) { return typeof w[n] === 'number' ? w[n] : 0; }, opening = o.opening || 0;
     if (typeof w.dailyRate !== 'number' || !(w.dailyRate > 0)) hold.push('The daily rate is TBD.');
     const rate = num('dailyRate'), earnings = [['Wages (' + d.worked + ' days)', rupee(d.worked * rate)], ['Bata / Other allowance', rupee(d.worked * num('bata'))]];
     overtime(w, d, earnings, hold);
@@ -168,7 +175,7 @@
     }, 0));
   }
 
-  const Y = { monthLength: monthLength, monthEnd: monthEnd, dayOf: dayOf, addDays: addDays, addMonths: addMonths, dates: dates, isSunday: isSunday, inService: inService, rateOn: rateOn, days: days, monthly: monthly, daily: daily, due: due, inRun: inRun, tradeRate: tradeRate, MAN_DAY: MAN_DAY,
+  const Y = { monthLength: monthLength, monthEnd: monthEnd, dayOf: dayOf, addDays: addDays, addMonths: addMonths, dates: dates, isSunday: isSunday, inService: inService, rateOn: rateOn, days: days, totalled: totalled, monthly: monthly, daily: daily, due: due, inRun: inRun, tradeRate: tradeRate, MAN_DAY: MAN_DAY,
     billLines: billLines, lineAmount: lineAmount, billTotals: billTotals, planOk: planOk, planned: planned, paise: paise, same: same };
   if (typeof module === 'object' && module.exports) module.exports = Y;
   root.BALSONS_PAYROLL = Y;
