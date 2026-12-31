@@ -140,7 +140,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     return later ? e : g.hear(db, 'EDIT', e);
   };
   g.hear = (db, on, e) => { const t = g.triggers.filter(x => x.on === on && x.source === g.props['DB_' + db]); if (t.length > 1) throw new Error('Two triggers'); if (!t.length) return null; try { return vm.runInContext(t[0].fn, g.context)(e); } finally { g.locked = false; } };
-  g.changed = (db, changeType) => g.hear(db, 'CHANGE', { source: book(g.files[g.props['DB_' + db]]), changeType, user: { getEmail: () => OWNER } });
+  g.changed = (db, changeType, open) => g.hear(db, 'CHANGE', { source: (b => ({ ...b, getActiveSheet: () => b.getSheetByName(open) }))(book(g.files[g.props['DB_' + db]])), changeType, user: { getEmail: () => OWNER } });
   g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
   /** Switches the service "Drive API" on. textOf: gives the text that Google reads from the bytes of a photo. how: 'no permission' when the script may not fetch the text.
    * As in real Google the service itself gives only the first 1,000 letters of an export, inside an error message, and the whole text comes from its address. */
