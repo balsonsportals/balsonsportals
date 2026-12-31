@@ -5,6 +5,8 @@ import { readyGoogle, code } from './google-emulator.mjs';
 import * as T from './purchase-data.mjs';
 import * as W from './browser.mjs';
 import { signedCode, sizeOf } from './paper-data.mjs';
+import { createRequire } from 'node:module';
+const C = createRequire(import.meta.url)('../shared/checks.js');
 
 let site, browser;
 before(async () => { site = await W.serve(); browser = await W.startBrowser(); });
@@ -67,7 +69,7 @@ test('PUR-17, R-PU-13 a bill that is in the list already, one for another firm, 
   const other = T.gstin('27', 'OTHER' + '1234' + 'K'), a = await portal({ '600x800': (TOP('D/1', day(-5)) + HAMMER + END).replace(US, other) + 'Page 1 of 2' }, { prepare: g => { const v = T.vendor(g); bought(g, v, 'd 1', { billDate: day(-5) }); } }), { p, g } = a; await a.go('readbills'); await a.read(await a.photos([600, 800])); assert.match((await a.rows())[0], /In the list already/); await p.click('#rd-next'); const t = await p.innerText('#rd-alerts'); assert.match(t, /in the list already as BHLS-VB/); assert.match(t, /Page 2 of 2 is missing/); await a.send(); assert.match(await a.msg(), /in the list already/); assert.equal(bills(g).length, 1); await a.end();
 });
 test('PUR-17, R-PU-11 a scan of a bill with its order: the window is filled in, the difference is red after saving, and the scan is kept', async () => {
-  const a = await portal({ '600x800': TOP('O/1', day(0)).replace('Bill To', 'Buyer Order No: BHLS-PO-' + (new Date().getMonth() < 3 ? '25-26' : '26-27') + '-0001\nBill To') + '1\nTest wrench 32 mm\n8204\n10 EA\n105.00\n1,050.00\nTaxable Value\n1,050.00\nCGST 9 %\n94.50\nSGST 9 %\n94.50\nGrand Total\n1,239.00\n' }, { prepare: g => { const w = T.whole(g); T.accept(g, T.arrive(g, w.line, 10)); return w; } }), { p, g, x } = a;
+  const a = await portal({ '600x800': TOP('O/1', day(0)).replace('Bill To', 'Buyer Order No: BHLS-PO-' + C.financialYear(day(0)) + '-0001\nBill To') + '1\nTest wrench 32 mm\n8204\n10 EA\n105.00\n1,050.00\nTaxable Value\n1,050.00\nCGST 9 %\n94.50\nSGST 9 %\n94.50\nGrand Total\n1,239.00\n' }, { prepare: g => { const w = T.whole(g); T.accept(g, T.arrive(g, w.line, 10)); return w; } }), { p, g, x } = a;
   await a.go('readbills'); await a.read(await a.photos([600, 800])); await p.click('#rd-next'); assert.equal(await p.inputValue('#rd-order'), order(g, x.id).recordId); assert.equal(await p.locator('#rd-came').count(), 0); await a.send(); await p.waitForSelector('#nb-no'); assert.deepEqual([await p.inputValue('#nb-no'), await p.inputValue('#nb-date'), await p.inputValue('#nb-q0'), await p.inputValue('#nb-r0'), await p.inputValue('#nb-total')], ['O/1', day(0), '10', '105', '1239']); assert.match(await p.innerText('.bp-win'), /1 line was filled in from the scan[^]*It fits the paper[^]*The scan is kept/);
   await a.save(/The bill was saved/); await p.waitForSelector('#bi-top tr.bad'); assert.match(await p.innerText('#bi-top'), /order ₹\s100\.00/); const b = last(bills(g)); assert.deepEqual([b.orderId, b.total, b.paper, !!b.file], [x.id, 1239, 'Tax invoice', true]); assert.equal(g.table('Purchase_Orders').length, 1, 'no second order'); await a.go('readbills'); assert.match((await a.rows())[0], /Saved/); await a.end();
 });
