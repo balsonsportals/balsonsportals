@@ -108,6 +108,17 @@ test('HR-21, HR-24 monthly payroll: loss of pay, hold and release, and take back
   await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click(); assert.match(await a.paper(), /SALARY SLIP[^]*LOSS OF PAY DAYS\s*1[^]*PF wages = Basic \+ DA \([\d,.]+\), up to the 15,000 ceiling. ESIC applies when monthly gross wages are 21,000 or less/); await p.click('#p-go'); await a.says(() => p.click('#sb-go'), /is with Admin/); await a.says(() => p.click('#p-back'), /back with HR/); assert.equal(last(g, 'Pay_Runs').status, 'Draft'); await a.end();
 });
 
+test('HR-21, R-HR-06 fixed PF, professional tax and ESIC: typed in the form of a monthly worker, taken in the pay run and named on the slip', async () => {
+  const a = await hr({ prepare: g => ask(g, 'markDays', { marks: month(ENGINEER) }) }), { p, g } = a; await a.go('monthly'); await W.step(a.row('#d-list', ENGINEER), 'text=Edit'); await p.fill('#w-fixedPf', '1800'); await p.fill('#w-fixedPt', '200'); await p.fill('#w-fixedEsic', '200');
+  if (process.env.LOOK) await p.locator('.bp-win').screenshot({ path: process.env.LOOK + '/form.png' });
+  await a.save(/was saved/); const e = g.table('Employees').find(x => x.empId === ENGINEER); assert.deepEqual([e.fixedPf, e.fixedPt, e.fixedEsic], [1800, 200, 200]);
+  await a.go('payroll:Monthly:' + MONTH); const gross = e.basic + (e.da || 0) + (e.hra || 0) + (e.conveyance || 0) + (e.allowance || 0), line = a.row('#p-list', ENGINEER); assert.match(await line.innerText(), /1,800/);
+  if (process.env.LOOK) await p.screenshot({ path: process.env.LOOK + '/pay.png', fullPage: true });
+  await line.locator('.act >> text=Slip').click(); if (process.env.LOOK) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.LOOK + '/slip.png' }); }
+  const t = await a.paper(); assert.match(t, /Provident fund \(fixed amount\)\s*1,800/); assert.match(t, /ESIC \(fixed amount\)\s*200/); assert.match(t, /Professional tax \(fixed amount\)\s*200/); assert.match(t, /Fixed amounts from the record of the worker: PF, professional tax, ESIC\./); assert.ok(t.includes((gross - 2200).toLocaleString('en-IN')), 'net pay is gross less 2,200');
+  await a.end();
+});
+
 test('HR-31 to HR-35 leave with balance, certificates, transfers and vacancies', async () => {
   const a = await hr(), { p, g } = a; await a.go('leaves'); await p.fill('#lv-who', ENGINEER); await p.fill('#f-from', day(3)); await p.fill('#f-to', day(4)); await p.locator('#f-to').dispatchEvent('change'); assert.equal(await p.inputValue('#f-days'), '2'); await a.says(() => p.click('#lv [type=submit]'), /LV-/); await a.says(() => a.row('#lv-list', ENGINEER).locator('text=Approve').click(), /approved/); assert.equal(g.table('Attendance').filter(x => x.mark === 'L').length, 2);
   await a.go('vacancies'); await a.fill('#rq', { role: 'Crane operator', vacancies: '2' }); await a.says(() => p.click('#rq [type=submit]'), /REQ-/); await a.end();
