@@ -302,8 +302,11 @@ ${rows.join('')}
   function basisText(b) {
     if (!b || typeof b.esicLimit !== 'number') return '';
     const n = x => Number(x).toLocaleString('en-IN'), up = b.limit ? ', up to the ' + n(b.limit) + ' ceiling' : ', without a ceiling';
-    return b.rule ? 'Wages for PF and ESIC under the Labour Codes: ' + money(b.wages) + '. PF is taken on ' + money(b.base) + up + '. ESIC applies when these wages are ' + n(b.esicLimit) + ' or less a month.' :
-      'PF wages = Basic + DA (' + money(b.base) + ')' + up + '. ESIC applies when monthly gross wages are ' + n(b.esicLimit) + ' or less.';
+    const f = b.fixed || [], has = x => f.indexOf(x) !== -1, of = b.rule ? 'these wages are ' : 'monthly gross wages are ';
+    const own = f.length ? 'Fixed amounts from the record of the worker: ' + f.join(', ') + '.' : '';
+    const pf = !has('PF') ? (b.rule ? 'Wages for PF and ESIC under the Labour Codes: ' + money(b.wages) + '. PF is taken on ' + money(b.base) + up + '.' : 'PF wages = Basic + DA (' + money(b.base) + ')' + up + '.') : b.rule && !has('ESIC') ? 'Wages for ESIC under the Labour Codes: ' + money(b.wages) + '.' : '';
+    const esic = has('ESIC') ? '' : 'ESIC applies when ' + of + n(b.esicLimit) + ' or less' + (b.rule ? ' a month.' : '.');
+    return [own, pf, esic].filter(Boolean).join(' ');
   }
   const monthName = m => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   /** The slip of one month. p = { slipNo, month, final, days, earnings, deductions, employer, net, opening, advances, paid, closing }. Until Admin has approved the month, a mark across the slip says so. */

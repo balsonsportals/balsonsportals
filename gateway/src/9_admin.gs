@@ -64,7 +64,7 @@ function monthlySummary_(b, me) {
 const GONE = 'Erased on request', KEEP_YEARS = 8;
 /* What is cleared in the record of the person. "paid" goes too when no pay or muster record of the last 8 financial years needs it. */
 const WORKER_PRIVATE = ['phone', 'blood', 'emergency', 'aadhaar', 'bank', 'account', 'ifsc', 'father', 'dob', 'gender', 'address', 'qualification'];
-const WORKER_PAID = ['pan', 'uan', 'esic', 'basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'dailyRate', 'bata', 'otRate', 'advance', 'otherCut'];
+const WORKER_PAID = ['pan', 'uan', 'esic', 'basic', 'da', 'hra', 'conveyance', 'allowance', 'tds', 'dailyRate', 'bata', 'otRate', 'advance', 'otherCut', 'fixedPf', 'fixedPt', 'fixedEsic'];
 const PASSER = { Visitors: { name: GONE, company: '', phone: '', vehicle: '', idType: '', idLast: '', photo: '' }, Vehicles: { driver: GONE, phone: '', licence: '' } };
 const WORKER_TABLES = [['Registrations', 'empId'], ['Compliance', 'empId'], ['Leaves', 'empId'], ['Site_Transfers', 'empId'], ['Pay_Lines', 'empId'], ['Daily_Advances', 'empId'], ['Attendance', 'empId'], ['Contract_Muster', 'empId'], ['Loans', 'empId'], ['Worker_Movements', 'empId']];
 const is_ = function (x) { return function (v) { return v === x; }; };
