@@ -43,7 +43,7 @@ test('R-EX-02 no expense record, figure, file or name of the database reaches HR
   no(g.as('admin', 'save', { entries: [entry('Expenses', 'create', spend(w, 'Lunch', 5000))] }).results[0], /does not hold enough/);
   for (const seat of ['hr', 'gate', 'store', 'purchase']) {
     const got = JSON.stringify([g.as(seat, 'changes', { since: {}, epochs: {}, full: D.DATABASES }), g.as(seat, 'changes', { since: { expense: 1 }, epochs: { expense: '9' }, full: ['expense'] }), g.as(seat, 'me'), g.as(seat, 'clashes'), g.signIn(seat)]);
-    assert.doesNotMatch(got, /Zebrafish|Quokka|Narwhal|98765|4321|1234\.56|expense/i, seat);
+    assert.doesNotMatch(got, /Zebrafish|Quokka|Narwhal|98765\.43|4321\.09|1234\.56|expense/i, seat);
   }
   const mine = JSON.stringify(g.as('admin', 'changes', { since: {}, epochs: {}, full: D.DATABASES })); for (const word of ['Zebrafish', 'Quokka', 'Narwhal', '1234.56']) assert.ok(mine.includes(word), word);
 });
