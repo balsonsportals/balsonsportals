@@ -305,15 +305,14 @@
   const unsent = () => waiting.map(q => Object.assign({}, q));
 
   // ---- Reserved numbers, so that a document printed offline already has its final number
-  const pile = (series, who) => 'numbers:' + who + ':' + series, old = who => 'numbers-old:' + who;
+  const piles = series => ['numbers:' + seat() + ':' + series, 'numbers-old:' + seat()];      // the names are read first: the portal may be locked before the numbers are there
   /** What a number of this kind starts with today. The financial year changes on 1 April, India time. */
   const starts = series => D.SERIES[series].text.replace('{FY}', C.financialYear(new Date(X.now() + 19800000).toISOString().slice(0, 10)));
   const inOrder = list => Array.from(new Set(list)).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
-  /** Changes the pile in one step, so that two tabs never take the same number. Numbers of a past year are put aside. change(list) may take from the list or add to it.
-   * who is the seat at the start: the portal can be locked in the middle, and then nobody is signed in any more. */
-  const inPile = (series, change, who = seat()) => S.tx('kv', 'readwrite', s => new Promise((ok, no) => {
-    const a = s.get(pile(series, who)), b = s.get(old(who));
-    b.onsuccess = () => { try { const all = a.result || [], good = all.filter(n => n.startsWith(starts(series))), past = all.filter(n => !good.includes(n)), out = change(good); s.put(good, pile(series, who)); if (past.length) s.put((b.result || []).concat(past), old(who)); ok(out); } catch (e) { no(e); } };
+  /** Changes the pile in one step, so that two tabs never take the same number. Numbers of a past year are put aside. change(list) may take from the list or add to it. */
+  const inPile = (series, change, [pile, old] = piles(series)) => S.tx('kv', 'readwrite', s => new Promise((ok, no) => {
+    const a = s.get(pile), b = s.get(old);
+    b.onsuccess = () => { try { const all = a.result || [], good = all.filter(n => n.startsWith(starts(series))), past = all.filter(n => !good.includes(n)), out = change(good); s.put(good, pile); if (past.length) s.put((b.result || []).concat(past), old); ok(out); } catch (e) { no(e); } };
   }));
   const takeNumber = series => inPile(series, l => l.shift() || '');
   /** A number whose entry was not accepted is used for the next one. */
@@ -321,12 +320,12 @@
   const numbersLeft = series => inPile(series, l => l.slice());
   /** Keeps at least so many numbers on this device, and tells the gateway about those of a past year that were never used. */
   async function topUp(series, least) {
-    const who = seat(), have = await inPile(series, l => l.slice(), who), past = await S.get(old(who)) || [];
+    const mine = piles(series), have = await numbersLeft(series), past = await S.get(mine[1]) || [];
     if (!X.connected()) return have.length;
-    if (past.length) { await X.call('returnNumbers', { numbers: past.slice(0, 100) }); await S.set(old(who), past.slice(100)); }
+    if (past.length) { await X.call('returnNumbers', { numbers: past.slice(0, 100) }); await S.set(mine[1], past.slice(100)); }
     if (have.length >= least) return have.length;
     const r = await X.call('reserveNumbers', { series: series, count: Math.max(least, 20) });
-    return inPile(series, l => { l.push(...r.numbers); return l.length; }, who);
+    return inPile(series, l => { l.push(...r.numbers); return l.length; }, mine);
   }
   /** Hands back every unused number of these kinds, for example before the device is given away. */
   async function returnNumbers(list) {

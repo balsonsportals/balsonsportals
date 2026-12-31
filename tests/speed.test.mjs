@@ -63,6 +63,13 @@ test('a lock while the Gate fetches reserved numbers does no harm: no error, and
   for (let i = 0; i < 60 && !(await kept()).length; i++) await p.waitForTimeout(50); assert.ok(given.length >= 20); assert.deepEqual(await kept(), given); assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 
+test('a portal that is locked while the Gate counts its paper numbers shows no error, and the numbers stay with their seat', async () => {
+  const g = readyGoogle(), d = await W.device(browser, g, site.base + 'gate.html'), p = await d.page(); await W.signIn(p, g, 'gate'); await W.open(p); await W.settled(p); await W.until(p, async () => (await window.BALSONS.records.numbersLeft('CHL')).length >= 20);
+  const r = await p.evaluate(async () => { const B = window.BALSONS, had = B.records.numbersLeft('CHL'), took = B.records.takeNumber('CHL'); B.session.lock('person'); return { locked: !B.session.me(), had: (await had).length, took: await took }; });
+  assert.equal(r.locked, true); assert.ok(r.had >= 20); assert.ok(r.took); await p.waitForSelector('#in-pin'); await W.signIn(p, g, 'gate'); await W.open(p);
+  assert.equal((await p.evaluate(() => window.BALSONS.records.numbersLeft('CHL'))).includes(r.took), false, 'a number is not given twice'); assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
 test('after an idle lock the news come before the note for the audit log, and the note still arrives', async () => {
   const g = readyGoogle(), d = await W.device(browser, g, site.base + 'store.html'), p = await d.page(); await W.signIn(p, g, 'store'); await W.open(p); await W.settled(p);
   const asked = []; p.on('request', r => { if (r.method() === 'POST') asked.push(JSON.parse(r.postData()).action); });
