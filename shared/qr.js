@@ -8,12 +8,20 @@
   /** The text to print in a QR code. It holds the number only, never a name, phone or date. */
   const text = (type, id) => 'BALSONS:' + LETTER[type] + ':' + String(id).trim().toUpperCase();
 
+  /** The web address in the QR code of a tool. Any phone opens it as the public tool card, and the portals read the number out of it. The check code comes from the record code (labelCode_ in the gateway works out the same one), so the address of another tool cannot be guessed. */
+  const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  async function toolLink(t) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('tool|' + t.recordId)));
+    return new URL('tool.html?t=' + t.itemId + '.' + Array.from(h.slice(0, 8), b => LETTERS[b % 32]).join(''), location.href).href;
+  }
+
   /** Returns { type, id, name }. type is worker, tool, material, challan, pass, order, or '' when the code is not one of ours. */
   function read(raw) {
     raw = String(raw || '').trim();
     const hit = (type, id, name) => ({ type: type, id: String(id).trim().toUpperCase(), name: String(name || '').trim(), raw: raw });
     let m;
     if ((m = raw.match(/^BALSONS:([WTMCPO]):(\S+)$/i))) return hit(TYPE[m[1].toUpperCase()], m[2]);
+    if ((m = raw.match(/\/tool\.html\?t=([A-Z]{2,6}-\d{3,})\.[A-Z0-9]{8}$/i))) return hit('tool', m[1]);
     // ---- labels printed by the older portals
     if (raw[0] === '{') {
       try {
@@ -96,6 +104,6 @@
     await h.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => { if (!done) { if (!many) stop(); found(t); } }, () => {});
     return stop;
   }
-  B.qr = { text: text, read: read, draw: draw, image: image, fromImage: fromImage, camera: camera };
+  B.qr = { text: text, toolLink: toolLink, read: read, draw: draw, image: image, fromImage: fromImage, camera: camera };
   if (typeof module === 'object' && module.exports) module.exports = B.qr;
 })(typeof self === 'object' ? self : globalThis);

@@ -338,10 +338,11 @@ ${rows.join('')}
       (g.workers ? '<h4>Workers (' + g.workers.length + ')</h4>' + table(['No', 'ID', 'Name', 'Department', 'In', 'Out'], g.workers, 'No worker was checked in on this day.') : '') +
       '<h4>Pending Returnable Challans (' + open.length + ')</h4>' + table(['Ref', 'Vehicle', 'Expected Back', 'Totals', 'Pending', 'Status'], open.map(c => { const l = linesOf(c); return [c.ref, c.vehicle || '-', dmy(c.expectedBack), unitTotals(l), unitTotals(l.map(i => ({ qty: C.pending(i), unit: i.unit }))), c.status]; }), 'No pending returnable challan.') };
   }
-  /** Asset labels, 3 beside each other. The code holds the number only. */
-  function toolLabels(tools) {
+  /** Asset labels, 3 beside each other. The code opens the tool card. */
+  async function toolLabels(tools) {
+    const links = await Promise.all(tools.map(B.qr.toolLink));
     return { reference: 'LABELS-' + C.todayIndia(), title: tools.length + ' QR labels', css: REPORT_CSS + '.lab{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lab>div{border:1.5px solid #0396AF;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;break-inside:avoid;font-size:10px;line-height:1.3;min-width:0}.lab img{width:68px;height:68px;flex:none}.lab b{display:block;font-size:12px;color:#003B47}.lab em{color:#C83233;font-style:normal;font-weight:700}',
-      html: HEAD('BALSONS Asset QR Labels', tools.length + ' labels') + '<div class="lab">' + tools.map(t => '<div><img src="' + B.qr.image(B.qr.text('tool', t.itemId), 160) + '" alt=""><div><b>' + esc(t.itemId) + '</b>' + esc(String(t.name).slice(0, 48)) + '<br>Bin: ' + esc(t.bin || 'not set') + (t.certDueDate ? '<br><em>TPI: ' + esc(dmy(t.certDueDate)) + '</em>' : '') + '</div></div>').join('') + '</div>' };
+      html: HEAD('BALSONS Asset QR Labels', tools.length + ' labels') + '<div class="lab">' + tools.map((t, i) => '<div><img src="' + B.qr.image(links[i], 410) + '" alt=""><div><b>' + esc(t.itemId) + '</b>' + esc(String(t.name).slice(0, 48)) + '<br>Bin: ' + esc(t.bin || 'not set') + (t.certDueDate ? '<br><em>TPI: ' + esc(dmy(t.certDueDate)) + '</em>' : '') + '</div></div>').join('') + '</div>' };
   }
   /** A simple document from sections: [[title, [[label, value]] or { heads, rows }]]. Used for the Dossier. */
   function sheet(o) {

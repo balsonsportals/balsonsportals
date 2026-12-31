@@ -113,7 +113,7 @@
     const c = $('w-category'), set = () => { $('w-certRequired').value = NEEDS_CERT.includes(c.value) ? 'YES' : ''; }; c.addEventListener('change', set); set();
   }
   const stop = t => W.cancel('Tools', t, (typeof t.qty === 'number' && t.qty > 0 ? 'The stock of ' + num(t.qty) + ' ' + t.uom + ' goes off the list with it. ' : '') + 'The item leaves the catalogue. It stays in the log with your reason, and its code is not used again.');
-  const printLabels = list => { if (!list.length) { U.toast('No item is chosen.'); return; } P.show(P.toolLabels(list)); };
+  const printLabels = list => { if (!list.length) { U.toast('No item is chosen.'); return; } P.toolLabels(list).then(P.show); };
 
   // ---------------------------------------------------------------- Dashboard
   const overdue = () => now().loans.filter(l => C.held(l) && l.due && l.due < today());

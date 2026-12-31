@@ -26,7 +26,7 @@ self.BALSONS_PICTURES = {
     { "file": "common-links-1.webp", "w": 636, "h": 503 }
    ],
    "scan": [
-    { "file": "common-scan-1.webp", "w": 636, "h": 449 }
+    { "file": "common-scan-1.webp", "w": 636, "h": 346 }
    ],
    "camera": [
     { "file": "common-camera-1.webp", "w": 400, "h": 846 }
