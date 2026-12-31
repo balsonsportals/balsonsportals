@@ -17,10 +17,11 @@
       const rates = live('Rate_Table'), marks = R.list('Attendance').filter(a => a.date && a.date.slice(0, 7) === m), approved = {}, given = {};
       runs.forEach(r => { if (r.status === 'Approved' && r.month < m) approved[r.payRunId] = r.month; });
       live('Daily_Advances').forEach(a => { if (a.month === m && a.amount) (given[a.empId] = given[a.empId] || {})[a.day] = a.amount; });
+      const typed = {}; live('Month_Totals').forEach(t => { if (t.month === m && Y.totalled(t)) typed[t.empId] = t; });
       const by = {}; marks.forEach(a => { (by[a.empId] = by[a.empId] || []).push(a); });
       live('Employees').filter(w => w.empId && Y.inRun(w, category, m)).forEach(w => {
         const l = own[w.empId] || {}, before = category === 'Daily' ? all.filter(x => x.empId === w.empId && approved[x.payRunId]).sort((a, b) => approved[a.payRunId] < approved[b.payRunId] ? 1 : -1)[0] : null, opening = category !== 'Daily' ? 0 : before ? Y.due(before) : l.opening || 0;
-        const r = Y[category === 'Daily' ? 'daily' : 'monthly'](w, m, by[w.empId] || [], { rates: rates, pfCap: o.pfCap, advances: given[w.empId], opening: opening, other: l.other || 0 });
+        const r = Y[category === 'Daily' ? 'daily' : 'monthly'](w, m, by[w.empId] || [], { rates: rates, pfCap: o.pfCap, advances: given[w.empId], opening: opening, other: l.other || 0, totals: typed[w.empId] });
         const why = (l.status === 'Held' && /^HR: /.test(l.note || '') || (l._waiting && l.status === 'Held') ? [String(l.note).split(' | ')[0]] : []).concat(w.status === 'Hold' ? ['The worker is on hold in the HR list.'] : [], before && before.status === 'Held' ? ['The month before is still held.'] : [], r.hold);
         r.missing.forEach(n => { if (!o.missing.includes(n)) o.missing.push(n); });
         const tbd = why.length > 0 || r.net === null;
@@ -53,7 +54,7 @@
       const a = String(arg || '').split(':'); if (LABEL[a[0]]) cat = a[0]; if (/^\d{4}-\d\d$/.test(a[1])) at = a[1]; if (!at) at = first();
       el.innerHTML = S.tabs([['Monthly Basis', 'payroll:Monthly:' + at], ['Daily Wages Basis', 'payroll:Daily:' + at]], 'payroll:' + cat + ':' + at) + '<div id="p-state"></div><div id="p-tiles"></div>' +
         S.card(LABEL[cat] + ' payroll', S.search('p-find', 'Search', '<div class="bp-field"><label for="p-month">Month</label><input type="month" id="p-month" value="' + at + '" max="' + today().slice(0, 7) + '"></div>') + (cat === 'Monthly' && H.isHr() ? '<label class="bp-row" style="margin-bottom:12px"><input type="checkbox" id="p-cap" style="width:22px;height:22px"> Provident fund on wages up to the limit only</label>' : '') + '<div class="bp-row" style="margin-bottom:12px">' + (H.isHr() ? button('p-slips', 'Print all slips') + button('p-csv', 'Payroll CSV') + button('p-neft', 'Bank file (NEFT)') + button('p-pay', 'Note payments') : '') + '</div><div id="p-list"></div>', '', 'payroll') +
-        '<p class="bp-muted">' + (cat === 'Daily' ? 'Net is the opening balance plus the wages, less the advances. Still due is the net less what was already paid.' : 'Days, loss of pay and overtime come from the muster. The rates come from the rate table of Admin, by date.') + '</p>';
+        '<p class="bp-muted">' + (cat === 'Daily' ? 'Net is the opening balance plus the wages, less the advances. Still due is the net less what was already paid.' : 'Days, loss of pay and overtime come from the muster, or from the month totals under Attendance. The rates come from the rate table of Admin, by date.') + '</p>';
       $('p-find').value = find; $('p-find').oninput = () => { find = $('p-find').value; S.draw(); };
       $('p-month').onchange = () => { if ($('p-month').value) S.run('payroll:' + cat + ':' + $('p-month').value); };
       if ($('p-cap')) $('p-cap').onchange = async () => { const v = $('p-cap').checked; try { await W.send(now.run ? [['Pay_Runs', 'update', { pfCap: v }, { recordId: now.run.recordId }]] : runEntry({ pfCap: v })); } catch (e) { U.toast(e.message); } S.draw(); };

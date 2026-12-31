@@ -119,6 +119,17 @@ test('HR-21, R-HR-06 fixed PF, professional tax and ESIC: typed in the form of a
   await a.end();
 });
 
+test('HR-17, R-HR-06 month totals: typed, pasted from Excel, saved, and used by the pay run', async () => {
+  const a = await hr({ prepare: g => { const e = g.table('Employees').find(x => x.empId === ENGINEER); g.as('hr', 'save', { entries: [{ code: code(), table: 'Employees', operation: 'update', data: { otRate: 0 }, recordId: e.recordId, base: e.version, at: new Date().toISOString() }] }); ask(g, 'markDays', { marks: month(FITTER) }); } }), { p, g } = a, all = Y.monthLength(MONTH), cell = (id, f) => p.locator(`#mt-list [data-w="${id}"][data-f="${f}"]`);
+  await a.go('attendance:totals'); assert.equal(await p.inputValue('#mt-month'), MONTH); assert.equal(await cell(FITTER, 'present').isDisabled(), true); assert.match(await p.locator(`tr[data-w="${FITTER}"]`).innerText(), /Day by day/); assert.equal(await p.locator('#mt-list tr[data-w="' + HELPER + '"]').count(), 0);
+  await cell(ENGINEER, 'present').focus(); await p.evaluate(t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, `${all - 4}\t4\t1\t39\r\n`);
+  assert.deepEqual(await Promise.all(['present', 'weekOff', 'leave', 'otHours'].map(f => cell(ENGINEER, f).inputValue())), [String(all - 4), '4', '1', '39']); assert.match(await p.locator(`tr[data-w="${ENGINEER}"]`).innerText(), new RegExp(`${all + 1} of ${all}`)); assert.match(await p.innerText('#mt-state'), /1 worker not saved/);
+  if (process.env.LOOK) await p.screenshot({ path: process.env.LOOK + '/totals.png', fullPage: true });
+  await cell(ENGINEER, 'otHours').fill('x'); await a.says(() => p.click('#mt-save'), /not a number/); await cell(ENGINEER, 'otHours').fill('39,5'); await a.says(() => p.click('#mt-save'), /totals of 1 worker were saved/); const t = last(g, 'Month_Totals'); assert.deepEqual([t.present, t.weekOff, t.leave, t.otHours], [all - 4, 4, 1, 39.5]);
+  await p.waitForFunction(() => /1 worker with totals/.test(document.querySelector('#mt-state').innerText)); await a.go('payroll:Monthly:' + MONTH); assert.match(await a.row('#p-list', ENGINEER).innerText(), new RegExp(String(all + 1))); assert.match(await a.row('#p-list', ENGINEER).innerText(), /Ready/);
+  await a.row('#p-list', ENGINEER).locator('.act >> text=Slip').click(); assert.match(await a.paper(), /Overtime \(39.5 hours\)[^]*month totals entered by HR, and all of them are paid/); await a.go('attendance:month'); assert.equal(await p.locator('#at-grid').count(), 1); await a.end();
+});
+
 test('HR-31 to HR-35 leave with balance, certificates, transfers and vacancies', async () => {
   const a = await hr(), { p, g } = a; await a.go('leaves'); await p.fill('#lv-who', ENGINEER); await p.fill('#f-from', day(3)); await p.fill('#f-to', day(4)); await p.locator('#f-to').dispatchEvent('change'); assert.equal(await p.inputValue('#f-days'), '2'); await a.says(() => p.click('#lv [type=submit]'), /LV-/); await a.says(() => a.row('#lv-list', ENGINEER).locator('text=Approve').click(), /approved/); assert.equal(g.table('Attendance').filter(x => x.mark === 'L').length, 2);
   await a.go('vacancies'); await a.fill('#rq', { role: 'Crane operator', vacancies: '2' }); await a.says(() => p.click('#rq [type=submit]'), /REQ-/); await a.end();

@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.29",
+ "version": "2027.30",
  "files": {
   "common": {
    "signin": [

@@ -49,6 +49,8 @@
     notFuture: [function (s) { return s <= todayIndia(); }, 'cannot be in the future'],
     birth: [function (s) { const old = new Date(Date.parse(todayIndia()) - 14 * 365.25 * 86400000).toISOString().slice(0, 10); return s >= '1930-01-01' && s <= old; }, 'must be at least 14 years ago. Check the year'],
     overtime: [function (n) { return n >= 0 && n <= 16 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 16 hours in steps of 0.5'],
+    monthDays: [function (n) { return n <= 62 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 62 days in steps of 0.5'],
+    monthHours: [function (n) { return n <= 744 && n * 2 === Math.floor(n * 2); }, 'must be 0 to 744 hours in steps of 0.5'],
     percent: [function (n) { return n >= 0 && n <= 100; }, 'must be 0 to 100'],
     moreThan0: [function (n) { return n > 0; }, 'must be more than 0'],
     email: [function (s) { return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(s); }, 'must be an e-mail address'],

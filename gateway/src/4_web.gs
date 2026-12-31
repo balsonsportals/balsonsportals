@@ -5,7 +5,7 @@
 /* Tables that the portals may write now. A table is opened in the phase that builds its rules (stock, payroll lock, billing),
  * so that no rule can be passed by before it exists. */
 const OPEN_TABLES = ['Settings', 'Rate_Table', 'Vault_Documents', 'Employees', 'Compliance', 'Requisitions',
-  'Registrations', 'Attendance', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
+  'Registrations', 'Attendance', 'Month_Totals', 'Leaves', 'Daily_Advances', 'Pay_Runs', 'Pay_Lines', 'Contractors', 'Work_Orders', 'Work_Order_Rates', 'Contract_Muster', 'Contract_Bills', 'Bill_Lines', 'Contract_Advances', 'Site_Transfers',
   'Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts', 'Parties',
   'Tools', 'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Quotes', 'Rfqs', 'Purchase_Requirements', 'Rentals', 'Kits', 'HSE_Gaps',
   'Vendors', 'Buy_Items', 'Site_Requests', 'Purchase_Orders', 'Purchase_Order_Lines', 'Vendor_Bills', 'Vendor_Payments', 'Learned_Rules',
@@ -23,7 +23,7 @@ const ACTIONS = {
   clashes: ['any', clashes_, false], settleClash: ['any', settleClash_, true],
   reserveNumbers: ['any', reserveNumbers_, true], returnNumbers: ['any', returnNumbers_, true],
   upload: ['any', upload_, true], openFile: ['any', openFile_, true], logEvents: ['any', logEvents_, true],
-  photos: ['any', photos_, false], markDays: ['any', markDays_, true], submitPay: ['hr', submitPay_, true], payWages: ['hr', payWages_, true], payBank: ['hr', payBank_, true],
+  photos: ['any', photos_, false], markDays: ['any', markDays_, true], monthTotals: ['hr', monthTotals_, true], submitPay: ['hr', submitPay_, true], payWages: ['hr', payWages_, true], payBank: ['hr', payBank_, true],
   closeMuster: ['hr', closeMuster_, true], reopenMuster: ['hr', reopenMuster_, true], makeBill: ['hr', makeBill_, true],
   openRegistration: ['hr', openRegistration_, true], openRegistrationFile: ['hr', openRegistrationFile_, true], approveRegistration: ['hr', approveRegistration_, true], eraseRegistration: ['hr', eraseRegistration_, true],
   hrExport: ['hr', hrExport_, true], hrImport: ['hr', hrImport_, false], clearHr: ['hr', clearHr_, false],
