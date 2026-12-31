@@ -1,7 +1,7 @@
 // ===========================================================================
 // PART 3. Seats, PINs, devices and sessions
 // ===========================================================================
-const SESSION_HOURS = 12, WRONG_PINS = 5, MOST_PEOPLE = 30, LOCK_MINUTES = [1, 5, 15, 60];
+const SESSION_HOURS = 12, WRONG_PINS = 5, MOST_PEOPLE = 30, LOCK_MINUTES = [1, 5, 15, 60], LOCK_NEW = LOCK_MINUTES.concat(240, 1440);
 const OFFLINE_HOURS = { admin: 24, hr: 24, gate: 72, store: 72, purchase: 24 };
 
 /** There are five seats at most, so the end of the table is not asked for. */
@@ -32,6 +32,7 @@ function setPin_(seat, pin) {
 function username_(name, seat) {
   const u = text_(name, 24).toLowerCase();
   if (!/^[a-z][a-z0-9._-]{2,23}$/.test(u)) throw fail_('BAD_INPUT', 'The username needs 3 to 24 letters or numbers and must start with a letter.');
+  if (u !== seat && D.DEPARTMENTS.indexOf(u) !== -1) throw fail_('BAD_INPUT', 'That is the name of another department.');
   if (rows_('Seats').some(function (s) { return s.username === u && s.seat !== seat; })) throw fail_('BAD_INPUT', 'Another seat already uses that username.');
   return u;
 }
@@ -42,8 +43,9 @@ function operator_(v) {
 }
 
 // ---- Wrong PINs. A known device has its own count, so a stranger cannot lock a department out of its own device.
+// Nobody needs a username on a new device any more, so wrong PINs from new devices lock for up to a day. Admin can end that with Unlock.
 // A username that does not exist is counted in the same way, but in the short-term store, so that made-up names cannot fill the script settings.
-function tries_(key, madeUp) {
+function tries_(key, madeUp, steps) {
   const cache = CacheService.getScriptCache(), id = 'LOCK_' + sha256_(key);
   const get = function () { return madeUp ? JSON.parse(cache.get(id) || '{}') : json_('LOCK_' + key, {}); };
   const put = function (s) { if (madeUp) cache.put(id, JSON.stringify(s), 21600); else setJson_('LOCK_' + key, s); };
@@ -57,7 +59,7 @@ function tries_(key, madeUp) {
       s.fails = (s.fails || 0) + 1; s.total = (s.total || 0) + 1;
       let minutes = 0;
       if (s.fails >= WRONG_PINS) {
-        minutes = LOCK_MINUTES[Math.min(s.level || 0, LOCK_MINUTES.length - 1)];
+        minutes = (steps || LOCK_MINUTES)[Math.min(s.level || 0, (steps || LOCK_MINUTES).length - 1)];
         s.level = (s.level || 0) + 1; s.fails = 0; s.until = Date.now() + minutes * 60000;
       }
       put(s);
@@ -78,11 +80,13 @@ function device_(b, seat) {
   return findRow_('Devices', 'deviceId', hit.id) || { deviceId: hit.id, seat: seat, firstSeen: now_() };
 }
 
+/** b.username: the username, or the name of the seat (store), which a new device sends because it does not know the username yet. b.operator: may be missing on such a device; the names are given only after the right PIN. */
 function signIn_(b) {
-  const username = text_(b.username, 40).toLowerCase(), pin = String(b.pin || ''), operator = operator_(b.operator);
-  const seat = rows_('Seats').filter(function (s) { return s.username === username && s.pinHash; })[0] || null;
+  const username = text_(b.username, 40).toLowerCase(), pin = String(b.pin || ''), blank = b.operator === undefined || !String(b.operator).trim(), operator = blank ? '' : operator_(b.operator);
+  const made = rows_('Seats').filter(function (s) { return s.pinHash; }), named = function (k) { return made.filter(function (s) { return s[k] === username; })[0]; };
+  const seat = named('username') || named('seat') || null;
   const device = seat ? device_(b, seat.seat) : null;
-  const tries = tries_(!seat ? username : device ? seat.seat + '_' + device.deviceId : seat.seat, !seat);
+  const tries = tries_(!seat ? username : device ? seat.seat + '_' + device.deviceId : seat.seat, !seat, seat && !device ? LOCK_NEW : null);
   tries.check();
   if (!seat || !/^\d{6}$/.test(pin) || !same_(hashPin_(seat.salt, pin), seat.pinHash)) {
     const r = tries.wrong();
@@ -92,20 +96,24 @@ function signIn_(b) {
     return reject_('BAD_SIGN_IN', 'The username or PIN is not correct. ' + r.left + ' tries left.');
   }
   if (seat.status !== 'Active') return reject_('NOT_ALLOWED', 'This seat is disabled. Please contact Admin.');
+  const list = listOf_(seat), only = list.people.length === 1 ? list.people[0] : '';
+  if (blank && !only) return { choose: list };                // the PIN is right: this device may now see who works here. It is not signed in
   tries.clear();
-  return openSession_(seat, operator, b, device, 'SIGN_IN');
+  return openSession_(seat, operator || only, b, device, 'SIGN_IN');
 }
 
 /**
  * The lists of the sign-in page: the username of a seat and the persons on duty that Admin has set for it.
+ * last: who was on duty last, for a seat without names.
  * The page is open to everybody, so only a device that has signed in to a seat before gets its list. A device of Admin gets all of them, because Admin works on the pages of all departments.
  */
 function signInLists_(b) {
   const mine = D.SEATS.filter(function (s) { return proof_(b, s); });
   if (!mine.length) return [];
   return rows_('Seats').filter(function (s) { return s.status === 'Active' && s.pinHash && (mine.indexOf('admin') !== -1 || mine.indexOf(s.seat) !== -1); })
-    .map(function (s) { return { seat: s.seat, username: s.username, people: Array.isArray(s.people) ? s.people : [] }; });
+    .map(listOf_);
 }
+function listOf_(s) { return { seat: s.seat, username: s.username, people: Array.isArray(s.people) ? s.people : [], last: s.lastOperator || '' }; }
 /** The names that Admin has typed: each one once, in the order of Admin. */
 function people_(list) {
   const out = [], seen = {};

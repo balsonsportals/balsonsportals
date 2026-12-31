@@ -79,8 +79,8 @@
       b.disabled = true; msg.className = 'bp-msg calm'; msg.textContent = 'Checking\u2026';
       try { await fn(); } catch (e) {
         if (!msg.isConnected) { const f = form.id && $(form.id); msg = (f && f.querySelector('.bp-msg')) || msg; if (!msg.isConnected) toast(e.message); }      // the window was drawn again while the answer was on its way
-        msg.className = 'bp-msg'; msg.textContent = e.message;
-        form.querySelectorAll('.bp-pin').forEach(i => { i.value = ''; });
+        msg.className = e.code === 'CHOOSE' ? 'bp-msg ok' : 'bp-msg'; msg.textContent = e.message;
+        if (e.code !== 'CHOOSE') form.querySelectorAll('.bp-pin').forEach(i => { i.value = ''; });       // there the PIN was right
         if (!e.code) root.console.error(e);
       } finally { b.disabled = false; if (msg.className === 'bp-msg calm') msg.textContent = ''; }
     };
@@ -130,27 +130,24 @@
   const formDone = () => { dirty = false; };
 
   // ---------------------------------------------------------------- Sign-in screens
-  /* The lists of the two boxes. The usernames and the persons on duty come from Admin (Seats and PINs), to devices that have signed in before: the page is open to everybody, so a new device gets no list.
-   * Until Admin has set names for a seat, the list holds the names that were used on this device. They are kept for each portal, and so is the name that was used last. */
+  /* The lists of the two boxes. Each portal shows its own seat, already chosen, and Admin, who may open every portal. Nobody has to type.
+   * The usernames and the persons on duty come from Admin (Seats and PINs), to devices that have signed in before. The page is open to everybody, so a new device shows the name of the seat instead, and gets the names after the right PIN.
+   * Until Admin has set names for a seat, the list holds the names that were used on this device. They are kept for each seat. */
   const PEOPLE = S.NAME + '-people', people = () => { try { return JSON.parse(localStorage.getItem(PEOPLE)) || {}; } catch (e) { return {}; } };
-  function used(kind) {
-    const p = people()[page.portal]; if (p) return p[kind] || [];
-    const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}'), t = kind === 'users' ? last.username : last.operator; return t ? [t] : [];      // from before the lists
-  }
-  /** kind: users or names; user: the username that stands in the form. all: the list, first: what the box shows at the start, own: names of this device, which can be taken off it. */
+  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase(), used = seat => (people()[seat] || {}).names || [];
+  const here = () => page.portal === 'check' ? D.SEATS : Array.from(new Set([page.portal === 'expense' ? 'admin' : page.portal, 'admin']));
+  const listed = seat => X.lists().find(s => s.seat === seat), shown = seat => (listed(seat) || {}).username || D.LABEL[seat];
+  const seatOf = text => here().find(s => same(shown(s), text)) || here().find(s => same(D.LABEL[s], text) || same(s, text)) || '';
+  /** kind: users or names; user: the username that stands in the form. all: the list, first: what the box shows at the start, own: names of this device, which can be taken off it, now: what a username of the list is called now. */
   function known(kind, user) {
-    const mine = used(kind), here = page.portal === 'check' ? X.lists() : X.lists().filter(s => s.seat === page.portal).concat(page.portal === 'admin' ? [] : X.lists().filter(s => s.seat === 'admin')), same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-    const pick = l => l.find(x => mine.length && same(x, mine[0])) || '';
-    if (kind === 'users') { const l = here.map(s => s.username); return l.length ? { all: l, first: pick(l) || l[0], own: false } : { all: mine, first: mine[0] || '', own: true }; }
-    const seat = here.find(s => same(s.username, user)), l = seat ? seat.people : [];
-    return l.length ? { all: l, first: pick(l) || (l.length === 1 ? l[0] : ''), own: false } : here.length && !seat ? { all: [], first: '', own: false } : { all: mine, first: mine[0] || '', own: true };
+    if (kind === 'users') return { all: here().map(shown), first: shown(here()[0]), own: false, fixed: true, now: t => seatOf(t) ? shown(seatOf(t)) : '' };
+    const seat = seatOf(user), l = listed(seat), mine = used(seat), set = l ? l.people : [];
+    if (set.length) return { all: set, first: set.find(n => mine.length && same(n, mine[0])) || set[0], own: false };
+    return mine.length ? { all: mine, first: mine[0], own: true } : { all: l && l.last ? [l.last] : [], first: l && l.last || '', own: false, later: !l };
   }
-  const setKnown = (portal, users, names) => { const all = people(); all[portal] = { users: users.slice(0, 8), names: names.slice(0, 8) }; localStorage.setItem(PEOPLE, JSON.stringify(all)); };
-  const forget = (kind, text) => { const u = used('users'), n = used('names'), less = l => l.filter(x => x !== text); setKnown(page.portal, kind === 'users' ? less(u) : u, kind === 'names' ? less(n) : n); };
-  function remember(seat, f) {
-    const portal = seat === page.portal || seat === 'admin' ? page.portal : seat, old = people()[portal] || {}, first = (l, x) => [x].concat((l || []).filter(y => y.toLowerCase() !== x.toLowerCase()));
-    setKnown(portal, first(old.users, f.username), first(old.names, f.operator));
-  }
+  const setNames = (seat, names) => { const all = people(); all[seat] = { names: names.slice(0, 8) }; localStorage.setItem(PEOPLE, JSON.stringify(all)); };
+  const forget = (text, user) => setNames(seatOf(user), used(seatOf(user)).filter(n => n !== text));
+  const remember = me => setNames(me.seat, [me.operator].concat(used(me.seat).filter(n => !same(n, me.operator))));
   function gate(view, note) {
     closeWindow(true);
     let g = $('bp-gate');
@@ -166,21 +163,21 @@
     const form = B.signin.draw(g, { portal: page.portal, title: V[0], text: V[1], fields: V[2], button: V[3], note: note, test: cfg.environment === 'TEST', known: known, forget: forget }), msg = g.querySelector('.bp-msg');
     if (!V[3]) return;
     onSubmit(form, msg, async () => {
-      const pin = val('in-pin'), f = { username: $('in-user') ? val('in-user') : '', pin: pin, operator: $('in-name') ? val('in-name') : '' };
+      const pin = val('in-pin'), f = { username: $('in-user') ? view === 'signIn' && !X.lists().some(s => same(s.username, val('in-user'))) && seatOf(val('in-user')) || val('in-user') : '', pin: pin, operator: $('in-name') ? val('in-name') : '' };
       if (view !== 'signIn') {
         const bad = C.pinProblem(pin);
         if (bad) throw X.fail('BAD_INPUT', bad);
         if (val('in-pin2') !== pin) throw X.fail('BAD_INPUT', 'The two PINs are not the same.');
       }
       let me;
-      if (view === 'signIn') me = await X.signIn(f);
+      if (view === 'signIn') { try { me = await X.signIn(f); } catch (e) { if (e.code === 'CHOOSE') B.signin.fresh(); throw e; } }
       else if (view === 'first') me = await X.firstRun(Object.assign(f, { setupCode: val('in-code').toUpperCase() }));
       else me = await X.changePin(val('in-old'), pin);
-      if (view !== 'change') remember(me.seat, f);
+      if (view !== 'change') remember(me);
       if (me.mustChange) { gate('change'); return; }
       await enter();
     });
-    const first = Array.from(form.querySelectorAll('input')).find(i => !i.value);
+    const first = Array.from(form.querySelectorAll('input')).find(i => i.required && !i.value);
     if (first && root.matchMedia('(pointer: fine)').matches) first.focus({ preventScroll: true });      // on a phone the picture stays until the form is touched
   }
   async function enter() {
