@@ -32,10 +32,10 @@
   }
 
   // ---------------------------------------------------------------- Days of one worker in one month
-  /** The figures of a month that HR typed as totals, for a month without a daily muster. Every day that was typed is paid, also when they are more than the days of the month. */
+  /** The figures of a month that HR typed as totals, for a month without a daily muster. Every day that was typed is paid, also when they are more than the days of the month. The pay of one day is the pay of the month divided by the typed total month days; an empty one means the days of the calendar. */
   const totalled = function (t) { return !!t && t.status !== 'Cancelled' && typeof t.present === 'number'; };
   function ofTotals(month, t) {
-    const all = monthLength(month), off = t.weekOff || 0, leave = t.leave || 0, paid = t.present + off + leave;
+    const all = t.monthDays > 0 ? t.monthDays : monthLength(month), off = t.weekOff || 0, leave = t.leave || 0, paid = t.present + off + leave;
     return { month: all, service: all, present: t.present, half: 0, worked: t.present, absent: Math.max(0, all - paid), weekOff: off, holiday: 0, leave: leave, overtime: t.otHours || 0, notMarked: 0, lossOfPay: Math.max(0, all - paid), paid: paid, totals: true };
   }
   /** marks: the attendance records of this worker in this month. */
@@ -91,7 +91,7 @@
     overtime(w, d, earnings, hold);
     const gross = sum(earnings), full = num('basic') + num('da') + num('hra') + num('conveyance') + num('allowance');
 
-    const allow = part('allowance'), rest = partOf(earnings, 'House rent allowance') + partOf(earnings, 'Conveyance') + partOf(earnings, 'Overtime');
+    const allow = part('allowance'), rest = partOf(earnings, 'House rent allowance') + partOf(earnings, 'Conveyance') + extra(earnings);
     // Fixed amounts are not made smaller by absent days. A month without one paid day has none of them.
     const own = function (n) { return typeof w[n] === 'number' ? (d.paid > 0 ? w[n] : 0) : undefined; }, fixedPt = own('fixedPt');
     const s = shares(R, { rule: R.read('wageRule'), fixedPf: own('fixedPf'), fixedEsic: own('fixedEsic'), plain: basic + da, plus: allow, rest: rest, gross: gross, pfCap: o.pfCap, month: full, monthPlus: num('basic') + num('da') + num('allowance'), monthRest: num('hra') + num('conveyance') });
@@ -104,10 +104,15 @@
     if (net < 0) hold.push('The deductions are more than the earnings.');
     return result(d, earnings, deductions, s.employer, gross, cut, net, hold, R.missing, s.basis);
   }
+  /** The pay for overtime hours. A worker can have it as food allowance (otFood): the same sum and the same rules under another name, and the hours stay in the line. */
+  const EXTRA = ['Overtime', 'Food allowance'], extra = function (earnings) { return partOf(earnings, EXTRA[0]) + partOf(earnings, EXTRA[1]); };
+  /** The pay of one overtime hour. An amount in the record counts. A monthly worker without one has (Basic + HRA + DA) / days of the month / 8 in whole rupees: the owner's formula of 31 Dec 2026. TBD stays open. */
+  function otRate(w, d) { return typeof w.otRate === 'number' ? w.otRate : w.category === 'Monthly' && w.otRate !== 'TBD' ? rupee(['basic', 'hra', 'da'].reduce(function (n, k) { return n + (typeof w[k] === 'number' ? w[k] : 0); }, 0) / d.month / 8) : null; }
   function overtime(w, d, earnings, hold) {
     if (!d.overtime) return;
-    if (typeof w.otRate !== 'number') { hold.push('The overtime rate is TBD, and ' + d.overtime + ' overtime hours are marked.'); return; }
-    earnings.push(['Overtime (' + d.overtime + ' hours)', rupee(d.overtime * w.otRate)]);
+    const rate = otRate(w, d);
+    if (rate === null) { hold.push('The overtime rate is TBD, and ' + d.overtime + ' overtime hours are marked.'); return; }
+    earnings.push([w.otFood === true ? EXTRA[1] + ' (' + d.overtime + ' OT hours)' : EXTRA[0] + ' (' + d.overtime + ' hours)', rupee(paise(d.overtime * rate))]);
   }
   function result(d, earnings, deductions, employer, gross, cut, net, hold, missing, more) {
     return Object.assign({ days: d, earnings: earnings, deductions: deductions, employer: employer, gross: gross, cut: cut, net: missing.length ? null : net, hold: hold, missing: missing }, more);
@@ -122,7 +127,7 @@
     overtime(w, d, earnings, hold);
     if (d.holiday) { const k = R.read('paidHoliday'); if (k) earnings.push(['Paid holidays (' + d.holiday + ' days)', rupee(d.holiday * k * rate)]); }
     const gross = sum(earnings), given = paise(Object.keys(o.advances || {}).reduce(function (n, k) { return n + (o.advances[k] || 0); }, 0));
-    const s = R.read('dailyCover') ? shares(R, { rule: R.read('wageRule'), plain: partOf(earnings, 'Wages') + partOf(earnings, 'Paid holidays'), plus: 0, rest: partOf(earnings, 'Bata') + partOf(earnings, 'Overtime'), gross: gross, pfCap: o.pfCap }) : null;
+    const s = R.read('dailyCover') ? shares(R, { rule: R.read('wageRule'), plain: partOf(earnings, 'Wages') + partOf(earnings, 'Paid holidays'), plus: 0, rest: partOf(earnings, 'Bata') + extra(earnings), gross: gross, pfCap: o.pfCap }) : null;
     const deductions = (s ? s.worker : []).concat([['Daily cash advances (D1\u2013D31)', given], ['Advance recovery (instalments)', num('advance')], ['Canteen / mess & other', paise(num('otherCut') + (o.other || 0))]]);
     const cut = sum(deductions), net = paise(opening + gross - cut);
     return result(d, earnings, deductions, s ? s.employer : null, gross, cut, net, hold, R.missing, Object.assign({ opening: opening, given: given }, s ? s.basis : {}));

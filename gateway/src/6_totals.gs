@@ -2,7 +2,7 @@
 // PART 6b. Month totals: the muster of a month as totals, for a month that was not marked day by day
 // ===========================================================================
 Object.assign(RULES, { Month_Totals: { check: checkMonthTotal_ } });
-const TOTAL_FIGURES = ['present', 'weekOff', 'leave', 'otHours'];
+const TOTAL_FIGURES = ['monthDays', 'present', 'weekOff', 'leave', 'otHours'];
 
 /** empId: the totals of a month that count, for all workers or for one. */
 function totalsOf_(month, empId) {
@@ -20,7 +20,7 @@ function totalContext_(months) {
 }
 /** Refuses totals that may not be kept. t: the record as it will be. */
 function totalOk_(t, x) {
-  const w = x.workers[t.empId], given = TOTAL_FIGURES.some(function (n) { return typeof t[n] === 'number'; });
+  const w = x.workers[t.empId], given = TOTAL_FIGURES.slice(1).some(function (n) { return typeof t[n] === 'number'; });
   if (!w) refuse_('Worker ' + text_(t.empId, 60) + ' was not found.', 'BAD_INPUT');
   if (w.category === 'Contract') refuse_(w.empId + ' is a contract worker. Mark the days in the Contract Employees tab.', 'BAD_INPUT');
   openRun_(x.runs[t.month + '|' + w.category]);
