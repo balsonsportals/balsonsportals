@@ -238,7 +238,7 @@ test('R-HO-04 a release of which the servers still give out an old file is not s
 test('R-GT-01, R-NF-08 on a 360-pixel phone nothing runs off the screen and buttons are large enough', async () => {
   const g = readyGoogle(), d = await device(g, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }), p = await d.page();
   const wide = () => p.evaluate(() => document.documentElement.scrollWidth); const small = () => p.$$eval('button, .bp-btn, input:not([hidden]):not([type=file])', x => x.filter(e => e.offsetParent && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.textContent));
-  assert.ok(await wide() <= 360); assert.deepEqual(await small(), []);
+  await p.waitForSelector('[data-key="0"]'); assert.ok(await wide() <= 360); assert.deepEqual(await small(), []);   // the form is drawn after the page has loaded
   await signIn(p, g, 'gate'); await open(p); await p.waitForFunction(() => document.querySelectorAll('#tests .ok').length > 3, null, { timeout: 30000 });
   assert.ok(await wide() <= 360, String(await wide())); assert.deepEqual(await small(), []);
   assert.ok(await p.isVisible('#bp-cam')); await p.click('#bp-cam'); assert.ok(await wide() <= 360); assert.deepEqual(await small(), []);

@@ -50,13 +50,14 @@
   function keepInTab() { if (me) sessionStorage.setItem(TAB, JSON.stringify(me)); else sessionStorage.removeItem(TAB); }
   async function begin(r, username, pin) {
     const devices = await S.get('devices') || {};
-    devices[r.session.seat] = r.device; await S.set('devices', devices);
+    devices[r.session.seat] = r.device; await S.set('devices', devices); keepLists(r.lists);
     me = Object.assign({}, r.session, { offline: false });
     if (r.session.mustChange) return me;
     await finish(r, pin);
     return me;
   }
   async function finish(r, pin) {
+    active(true);                                                                          // first: the key of the PIN needs seconds on a slow phone, and the look at the idle time must not lock the new session
     me = Object.assign(me, { mustChange: false, deviceLock: r.deviceLock, config: r.config });
     await S.unlock(me.deviceLock);
     keepInTab();
@@ -65,6 +66,11 @@
     S.keep();
     active(true);
   }
+  // ---- The lists of the sign-in page: usernames, and the persons on duty that Admin has set. They stay on this device for work without internet.
+  const LISTS = S.NAME + '-lists', keepLists = l => { if (Array.isArray(l)) localStorage.setItem(LISTS, JSON.stringify(l)); };
+  const lists = () => { try { return JSON.parse(localStorage.getItem(LISTS)) || []; } catch (e) { return []; } };
+  /** Is the gateway there? A device that has signed in before proves it, and gets the newest lists. */
+  async function ping() { const r = await post({ action: 'ping', devices: Object.values(await S.get('devices') || {}) }, 20000); keepLists(r.lists); return r; }
   async function signIn(f) {
     const devices = Object.values(await S.get('devices') || {});
     try { return await begin(await post({ action: 'signIn', username: f.username, pin: f.pin, operator: f.operator, devices: devices }), f.username, f.pin); } catch (e) {
@@ -99,7 +105,7 @@
       throw fail('BAD_SIGN_IN', 'The username or PIN is not correct. ' + (OFFLINE_TRIES - o.wrong) + ' tries left without internet.');
     }
     o.wrong = 0; await S.set(boxName(f.username), o);
-    me = Object.assign(kept, { operator: f.operator, offline: true, offlineUntil: o.until });
+    active(true); me = Object.assign(kept, { operator: f.operator, offline: true, offlineUntil: o.until });
     if (me.until < now()) me.token = '';
     await S.unlock(me.deviceLock);
     keepInTab(); active(true);
@@ -130,7 +136,7 @@
     try { s = JSON.parse(sessionStorage.getItem(TAB)); } catch (e) { /* none */ }
     if (!s && channel) s = await new Promise(ok => { const t = setTimeout(() => ok(null), 250); on('offered', x => { clearTimeout(t); ok(x); }); channel.postMessage({ type: 'ask' }); });
     if (!s || !s.deviceLock || (idleFor() > (s.config.idleMinutes || 15) * 60000)) { sessionStorage.removeItem(TAB); return null; }
-    me = s;
+    active(true); me = s;
     await S.unlock(me.deviceLock);
     keepInTab(); active(true);
     if (me.token && me.config.gateway !== root.BALSONS_DICTIONARY.VERSION) renewConfig();
@@ -186,6 +192,6 @@
   }
   async function changeMode(mode, pin) { const r = await call('changeMode', { mode: mode, pin: pin }); me.mode = r.mode; keepInTab(); emit('changed'); }
 
-  B.session = { me: () => me, offlineUntil: offlineUntil, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
+  B.session = { me: () => me, offlineUntil: offlineUntil, on: on, off: off, emit: emit, uid: uid, now: now, fail: fail, post: post, call: call, ping: ping, lists: lists, signIn: signIn, firstRun: firstRun, changePin: changePin, resume: resume, lock: lock, watch: watch,
     changeOperator: changeOperator, changeMode: changeMode, note: noteForLater, idleLeft: idleLeft, setIdle: setIdle, sendEvents: sendEvents, connected: () => !!(me && me.token) };
 })(self);

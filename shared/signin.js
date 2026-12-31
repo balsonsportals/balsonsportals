@@ -12,7 +12,7 @@
   const other = { portal: 'admin', title: 'Device check' };                 // the page check.html has no picture of its own
   const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), is = q => root.matchMedia(q).matches;
   const calm = () => is('(prefers-reduced-motion: reduce)'), phone = () => is('(max-aspect-ratio: 1/1), (max-width: 600px)'), touch = () => is('(pointer: coarse)');
-  let g = null, portal = '', small = null, up = false, count = 0;
+  let g = null, portal = '', small = null, up = false, count = 0, fresh = () => {};
   const $ = q => g.querySelector(q), S = (k, v) => g.style.setProperty(k, typeof v === 'number' ? v + 'px' : v);
 
   // ---------------------------------------------------------------- Parts of the form
@@ -22,22 +22,31 @@
     '<div class="bp-field"><label for="in-pin">PIN</label><div class="hd-pin"><input id="in-pin" name="in-pin" class="bp-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required aria-label="PIN, 6 digits"><div class="bp-dots" aria-hidden="true">' + '<i></i>'.repeat(6) + '</div></div></div>' +
     '<div class="bp-keys" role="group" aria-label="Number keypad">' + KEYS.map(k => '<button type="button" data-key="' + k + '">' + k + '</button>').join('') + '</div>';
   function list(form, id, kind, text, o) {
-    const input = form.querySelector('#' + id), box = input.parentNode, arrow = box.querySelector('.hd-open'), menu = box.querySelector('.hd-list'); let all = o.known(kind);
+    const input = form.querySelector('#' + id), box = input.parentNode, arrow = box.querySelector('.hd-open'), menu = box.querySelector('.hd-list'); let x = {}, put = '', chosen = false, typed = false;
+    // put: what came from the list. What a person has typed is never changed, and what they chose only when it is not in the list of another username.
+    const user = () => form.querySelector('#in-user').value, get = () => { x = o.known(kind, user()); };
+    const start = () => {
+      get(); if (!menu.hidden) fill(); if (typed) return;
+      if (input.value === put && !(chosen && x.all.includes(put))) { input.value = put = x.first; chosen = false; }
+      if (touch()) input.inputMode = x.all.length ? 'none' : 'text';                       // on a phone the list comes, not the keyboard
+    };
     const shut = () => { menu.hidden = true; arrow.setAttribute('aria-expanded', 'false'); }, button = (c, t) => { const b = doc.createElement('button'); b.type = 'button'; b.className = c; b.textContent = t; return b; };
     function fill() {
       menu.textContent = '';
-      all.forEach(t => {
-        const row = doc.createElement('div'), one = button('hd-one', t), off = button('hd-off', '\u00D7'); one.setAttribute('aria-pressed', t === input.value); off.setAttribute('aria-label', 'Remove ' + t + ' from this list');
-        one.onclick = () => { input.value = t; shut(); input.focus({ preventScroll: true }); };
-        off.onclick = () => { o.forget(kind, t); all = o.known(kind); if (input.value === t) input.value = ''; fill(); menu.querySelector('button').focus(); };
-        row.append(one, off); menu.append(row);
+      x.all.forEach(t => {
+        const row = doc.createElement('div'), one = button('hd-one', t); one.setAttribute('aria-pressed', t === input.value); row.append(one); menu.append(row);
+        one.onclick = () => { input.value = put = t; chosen = true; typed = false; shut(); input.focus({ preventScroll: true }); input.dispatchEvent(new Event('change')); };
+        if (!x.own) return;                                                               // the list of Admin is changed only by Admin
+        const off = button('hd-off', '\u00D7'); off.setAttribute('aria-label', 'Remove ' + t + ' from this list');
+        off.onclick = () => { o.forget(kind, t); get(); if (input.value === t) input.value = ''; fill(); menu.querySelector('button').focus(); };
+        row.append(off);
       });
-      const fresh = button('hd-new', text); fresh.onclick = () => { input.value = ''; shut(); input.inputMode = 'text'; input.focus(); }; menu.append(fresh);
+      const fresh = button('hd-new', text); fresh.onclick = () => { input.value = ''; typed = true; shut(); input.inputMode = 'text'; input.focus(); }; menu.append(fresh);
     }
-    const open = () => { form.querySelectorAll('.hd-list').forEach(m => { if (m !== menu) { m.hidden = true; m.previousSibling.setAttribute('aria-expanded', 'false'); } }); fill(); menu.hidden = false; arrow.setAttribute('aria-expanded', 'true'); };
-    input.value = all[0] || ''; if (touch() && all.length) input.inputMode = 'none';      // on a phone the list comes, not the keyboard
+    const open = () => { form.querySelectorAll('.hd-list').forEach(m => { if (m !== menu) { m.hidden = true; m.previousSibling.setAttribute('aria-expanded', 'false'); } }); get(); fill(); menu.hidden = false; arrow.setAttribute('aria-expanded', 'true'); };
+    start();
     arrow.onclick = () => { if (!menu.hidden) { shut(); return; } open(); if (!touch()) menu.querySelector('button').focus(); };
-    input.onclick = () => { if (input.inputMode === 'none' || !touch() && all.length > 1) open(); }; input.oninput = shut;
+    input.onclick = () => { if (input.inputMode === 'none' || !touch() && x.all.length > 1) open(); }; input.oninput = () => { typed = true; shut(); };
     box.onkeydown = e => {
       if (e.key === 'Escape' && !menu.hidden) { shut(); input.focus(); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -45,6 +54,7 @@
       const rows = [...menu.querySelectorAll('.hd-one, .hd-new')], i = rows.indexOf(doc.activeElement); (rows[i + (e.key === 'ArrowDown' ? 1 : -1)] || rows[e.key === 'ArrowDown' ? 0 : rows.length - 1]).focus();
     };
     box.addEventListener('focusout', e => { if (e.relatedTarget && !box.contains(e.relatedTarget)) shut(); }); form.addEventListener('pointerdown', e => { if (!box.contains(e.target)) shut(); });
+    return start;
   }
   /** The keypad fills the PIN box. The cells show how many digits are in it, never which ones. */
   function keypad(form) {
@@ -93,7 +103,7 @@
     $('.hd-form').innerHTML = '<div class="hd-band"></div><form><div class="hd-top' + (o.fields ? ' long' : '') + '">' + (o.test ? '<span class="bp-tag warn">TEST</span>' : '') + '<h1>' + esc(o.title) + '</h1><p class="hd-sub">' + esc(o.text) + '</p></div>' + (o.fields == null ? SIGN_IN : o.fields) +
       '<div class="bp-msg" role="alert">' + esc(o.note || '') + '</div>' + (o.button ? '<button class="hd-go" type="submit">' + esc(o.button) + '</button>' : '') + '</form>';
     const form = $('form'), msg = $('.bp-msg'), go = $('.hd-go'); [...form.children].forEach((e, i) => e.style.setProperty('--i', i)); light(0);
-    let cells = () => {}; if (o.fields == null) { list(form, 'in-user', 'users', 'Type another username', o); list(form, 'in-name', 'names', 'Type another name', o); cells = keypad(form); }
+    let cells = () => {}; fresh = () => {}; if (o.fields == null) { const users = list(form, 'in-user', 'users', 'Type another username', o), names = list(form, 'in-name', 'names', 'Type another name', o); fresh = () => { users(); names(); }; ['input', 'change'].forEach(n => form.querySelector('#in-user').addEventListener(n, names)); cells = keypad(form); }
     // the suite writes into the message line; the button and the cells follow it
     new root.MutationObserver(() => {
       const wait = msg.classList.contains('calm') && !!msg.textContent; g.classList.toggle('wait', wait); if (go) go.textContent = wait ? 'Checking' : o.button; cells();
@@ -110,5 +120,6 @@
   /** Keeps the picture of this portal on the device, for a sign-in without internet. */
   function keep() { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(r => { if (r.active) r.active.postMessage({ keep: files() }); }).catch(() => {}); }
   root.addEventListener('resize', size); if (doc.fonts) doc.fonts.ready.then(size);
-  B.signin = { draw: draw, leave: leave, keep: keep, PORTAL: PORTAL };
+  /** New lists have come while the form is open. */
+  B.signin = { fresh: () => { if (g && g.isConnected && $('#in-user')) fresh(); }, draw: draw, leave: leave, keep: keep, PORTAL: PORTAL };
 })(self);

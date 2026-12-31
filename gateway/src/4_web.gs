@@ -85,10 +85,11 @@ function refused_(me, action, locked) {
 /** The same as an answer, for cases where something was written (a wrong try) and must stay written. */
 function reject_(code, message, extra) { return Object.assign({ ok: false, code: code, error: message }, extra || {}); }
 
-function ping_() {
+/** The sign-in page asks this first. A device that can prove an earlier sign-in also gets the lists of its page. */
+function ping_(b) {
   const ready = FIRST_DBS.every(function (d) { return prop_('DB_' + d); });
   const admin = ready ? seatRow_('admin') : null;
-  return { app: 'BALSONS v2027 gateway', environment: ENVIRONMENT, version: D.VERSION, ready: ready, firstRun: ready && !(admin && admin.pinHash) };
+  return Object.assign({ app: 'BALSONS v2027 gateway', environment: ENVIRONMENT, version: D.VERSION, ready: ready, firstRun: ready && !(admin && admin.pinHash) }, ready && Array.isArray((b || {}).devices) ? { lists: signInLists_(b) } : {});
 }
 
 // ---------------------------------------------------------------------------
