@@ -19,7 +19,7 @@ export const BEFORE = { 'admin:expense': spending, 'purchase:after': g => { g.bo
 export const TASKS = {
   admin: {
     'common:signin': signin,
-    'admin:home': async a => { await a.press('Refresh'); await a.see('Figures read from the server', 'Waiting for you', 'Active workforce', 'Open challans'); await a.press('Look', 'overdue'); await a.see('Saved challans'); },
+    'admin:home': async a => { await a.press('Refresh'); await a.see('Figures of', 'Waiting for you', 'Active workforce', 'Open challans'); await a.press('Look', 'overdue'); await a.see('Saved challans'); },
     'admin:dossier': async a => { await a.menu('360° Dossier'); await a.press('Workers'); await a.fill('Search', 'Ravi'); await a.press('Open', 'Ravi Example'); await a.see('BHLS-OR-D-001', 'tools not returned'); await a.press('Print'); await a.paper('Ravi Example'); },
     'admin:approvals': async a => {
       await a.menu('Approvals'); await a.press('Details', 'Monthly payroll'); await a.see('Held, not paid with this month'); await a.press('Close');
