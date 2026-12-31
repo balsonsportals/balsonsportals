@@ -1,7 +1,7 @@
 // ===========================================================================
 // PART 3. Seats, PINs, devices and sessions
 // ===========================================================================
-const SESSION_HOURS = 12, WRONG_PINS = 5, LOCK_MINUTES = [1, 5, 15, 60];
+const SESSION_HOURS = 12, WRONG_PINS = 5, MOST_PEOPLE = 30, LOCK_MINUTES = [1, 5, 15, 60];
 const OFFLINE_HOURS = { admin: 24, hr: 24, gate: 72, store: 72, purchase: 24 };
 
 /** There are five seats at most, so the end of the table is not asked for. */
@@ -68,8 +68,12 @@ function tries_(key, madeUp) {
 }
 /** The device proves itself with a key that it received at its first sign-in. The key is calculated, so it still works after a database is restored. */
 function deviceKey_(seat, id) { return hmac_('device|' + seat + '|' + id, prop_('DEVICE_SECRET')); }
-function device_(b, seat) {      // a browser sends the key of every seat that was opened in it
-  const hit = (Array.isArray(b.devices) ? b.devices : []).slice(0, 2 * D.SEATS.length).filter(function (d) { return d && /^[\w-]{16,60}$/.test(String(d.id)) && same_(String(d.key), deviceKey_(seat, d.id)); })[0];
+/** The proof in this request that the device has signed in to this seat before, or undefined. A browser sends the key of every seat that was opened in it. */
+function proof_(b, seat) {
+  return (Array.isArray(b.devices) ? b.devices : []).slice(0, 2 * D.SEATS.length).filter(function (d) { return d && /^[\w-]{16,60}$/.test(String(d.id)) && same_(String(d.key), deviceKey_(seat, d.id)); })[0];
+}
+function device_(b, seat) {
+  const hit = proof_(b, seat);
   if (!hit) return null;
   return findRow_('Devices', 'deviceId', hit.id) || { deviceId: hit.id, seat: seat, firstSeen: now_() };
 }
@@ -92,6 +96,24 @@ function signIn_(b) {
   return openSession_(seat, operator, b, device, 'SIGN_IN');
 }
 
+/**
+ * The lists of the sign-in page: the username of a seat and the persons on duty that Admin has set for it.
+ * The page is open to everybody, so only a device that has signed in to a seat before gets its list. A device of Admin gets all of them, because Admin works on the pages of all departments.
+ */
+function signInLists_(b) {
+  const mine = D.SEATS.filter(function (s) { return proof_(b, s); });
+  if (!mine.length) return [];
+  return rows_('Seats').filter(function (s) { return s.status === 'Active' && s.pinHash && (mine.indexOf('admin') !== -1 || mine.indexOf(s.seat) !== -1); })
+    .map(function (s) { return { seat: s.seat, username: s.username, people: Array.isArray(s.people) ? s.people : [] }; });
+}
+/** The names that Admin has typed: each one once, in the order of Admin. */
+function people_(list) {
+  const out = [], seen = {};
+  list.forEach(function (n) { const name = operator_(String(n).replace(/\s+/g, ' ')), k = name.toLowerCase(); if (!seen[k]) { seen[k] = true; out.push(name); } });
+  if (out.length > MOST_PEOPLE) throw fail_('BAD_INPUT', 'A seat can have up to ' + MOST_PEOPLE + ' persons on duty.');
+  return out;
+}
+
 function openSession_(seat, operator, b, device, action) {
   const t = now_();
   // A device ID that cannot prove itself is not trusted. It gets a new one.
@@ -110,7 +132,8 @@ function openSession_(seat, operator, b, device, action) {
   updateRow_('Seats', seat);
   const me = { seat: seat.seat, username: seat.username, operator: operator, deviceId: rec.deviceId, mode: s.mode, mustChange: seat.mustChange };
   audit_(me, action, seat.seat, known ? 'Known device' : 'New device');
-  return Object.assign({ session: { token: token, seat: seat.seat, username: seat.username, operator: operator, mode: s.mode, mustChange: seat.mustChange, until: s.until }, device: { id: rec.deviceId, key: deviceKey_(seat.seat, rec.deviceId) } },
+  const key = { id: rec.deviceId, key: deviceKey_(seat.seat, rec.deviceId) };
+  return Object.assign({ session: { token: token, seat: seat.seat, username: seat.username, operator: operator, mode: s.mode, mustChange: seat.mustChange, until: s.until }, device: key, lists: signInLists_({ devices: [key].concat(Array.isArray(b.devices) ? b.devices : []) }) },
     seat.mustChange ? {} : afterSignIn_(me));
 }
 /** The device lock key opens the private data stored on this device. It is given only after a full sign-in, and is the same each time for this seat and device. */
@@ -215,7 +238,7 @@ function seatList_() {
     const s = rows.filter(function (r) { return r.seat === name; })[0], live = json_('SESSION_' + name, null);
     if (!s) return { seat: name, username: '', status: 'Not created' };
     const locked = Object.keys(props_()).some(function (k) { return (k === 'LOCK_' + name || k.indexOf('LOCK_' + name + '_') === 0) && (json_(k, {}).until || 0) > Date.now(); });
-    return { seat: name, username: s.username, status: s.status, mustChange: s.mustChange, lastSignIn: s.lastSignIn, lastOperator: s.lastOperator, signedIn: !!(live && live.until > Date.now()), mode: live ? live.mode : '', locked: locked };
+    return { seat: name, username: s.username, status: s.status, mustChange: s.mustChange, lastSignIn: s.lastSignIn, lastOperator: s.lastOperator, people: Array.isArray(s.people) ? s.people : [], signedIn: !!(live && live.until > Date.now()), mode: live ? live.mode : '', locked: locked };
   }) };
 }
 function saveSeat_(b, me) {
@@ -227,6 +250,7 @@ function saveSeat_(b, me) {
   const seat = old || { seat: b.seat, status: 'Active', lastSignIn: '', lastOperator: '' }, what = [];
   if (!old || b.username !== undefined) { seat.username = username_(b.username, b.seat); what.push('username ' + seat.username); }
   if (b.status === 'Active' || b.status === 'Disabled') { if (seat.status !== b.status) what.push(b.status); seat.status = b.status; }
+  if (Array.isArray(b.people)) { seat.people = people_(b.people); what.push('persons on duty: ' + (seat.people.join(', ') || 'nobody')); }
   if (b.pin) { setPin_(seat, b.pin); seat.mustChange = true; what.push('first PIN set'); clearLocks_(b.seat); }
   seat.updatedAt = now_();
   if (old) updateRow_('Seats', seat); else append_('Seats', [seat]);

@@ -64,7 +64,7 @@
     const same = ' id="' + id + '" name="' + id + '"' + (o.required === false ? '' : ' required') + (o.hint ? ' aria-describedby="' + id + '-hint"' : '');
     const input = o.options ? '<select' + same + '>' + o.options.map(x => { const v = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(v[0]) + '"' + (v[0] === o.value ? ' selected' : '') + '>' + esc(v[1]) + '</option>'; }).join('') + '</select>'
       : o.pin ? '<input' + same + ' class="bp-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">'
-      : '<input' + same + ' type="' + (o.type || 'text') + '" value="' + esc(o.value || '') + '" maxlength="' + (o.max || 120) + '" autocomplete="off"' + (o.plain ? ' autocapitalize="none" spellcheck="false"' : '') + (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + '>';
+      : '<input' + same + ' type="' + (o.type || 'text') + '" value="' + esc(o.value || '') + '" maxlength="' + (o.max || 120) + '" autocomplete="off"' + (o.plain ? ' autocapitalize="none" spellcheck="false"' : '') + (o.placeholder ? ' placeholder="' + esc(o.placeholder) + '"' : '') + (o.list && o.list.length ? ' list="' + id + '-l"><datalist id="' + id + '-l">' + o.list.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' : '>');
     return '<div class="bp-field"><label for="' + id + '">' + esc(label) + '</label>' + input + (o.hint ? '<small id="' + id + '-hint">' + esc(o.hint) + '</small>' : '') + '</div>';
   }
   const val = id => $(id).value.trim();
@@ -130,14 +130,23 @@
   const formDone = () => { dirty = false; };
 
   // ---------------------------------------------------------------- Sign-in screens
-  // What was used for a sign-in on this device, for each portal: the lists of the two boxes. The page is open to everybody, so the server never sends such a list.
+  /* The lists of the two boxes. The usernames and the persons on duty come from Admin (Seats and PINs), to devices that have signed in before: the page is open to everybody, so a new device gets no list.
+   * Until Admin has set names for a seat, the list holds the names that were used on this device. They are kept for each portal, and so is the name that was used last. */
   const PEOPLE = S.NAME + '-people', people = () => { try { return JSON.parse(localStorage.getItem(PEOPLE)) || {}; } catch (e) { return {}; } };
-  function known(kind) {
+  function used(kind) {
     const p = people()[page.portal]; if (p) return p[kind] || [];
     const last = JSON.parse(localStorage.getItem(S.NAME + '-last') || '{}'), t = kind === 'users' ? last.username : last.operator; return t ? [t] : [];      // from before the lists
   }
+  /** kind: users or names; user: the username that stands in the form. all: the list, first: what the box shows at the start, own: names of this device, which can be taken off it. */
+  function known(kind, user) {
+    const mine = used(kind), here = page.portal === 'check' ? X.lists() : X.lists().filter(s => s.seat === page.portal).concat(page.portal === 'admin' ? [] : X.lists().filter(s => s.seat === 'admin')), same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+    const pick = l => l.find(x => mine.length && same(x, mine[0])) || '';
+    if (kind === 'users') { const l = here.map(s => s.username); return l.length ? { all: l, first: pick(l) || l[0], own: false } : { all: mine, first: mine[0] || '', own: true }; }
+    const seat = here.find(s => same(s.username, user)), l = seat ? seat.people : [];
+    return l.length ? { all: l, first: pick(l) || (l.length === 1 ? l[0] : ''), own: false } : here.length && !seat ? { all: [], first: '', own: false } : { all: mine, first: mine[0] || '', own: true };
+  }
   const setKnown = (portal, users, names) => { const all = people(); all[portal] = { users: users.slice(0, 8), names: names.slice(0, 8) }; localStorage.setItem(PEOPLE, JSON.stringify(all)); };
-  const forget = (kind, text) => { const u = known('users'), n = known('names'), less = l => l.filter(x => x !== text); setKnown(page.portal, kind === 'users' ? less(u) : u, kind === 'names' ? less(n) : n); };
+  const forget = (kind, text) => { const u = used('users'), n = used('names'), less = l => l.filter(x => x !== text); setKnown(page.portal, kind === 'users' ? less(u) : u, kind === 'names' ? less(n) : n); };
   function remember(seat, f) {
     const portal = seat === page.portal || seat === 'admin' ? page.portal : seat, old = people()[portal] || {}, first = (l, x) => [x].concat((l || []).filter(y => y.toLowerCase() !== x.toLowerCase()));
     setKnown(portal, first(old.users, f.username), first(old.names, f.operator));
@@ -314,7 +323,7 @@
     toast('The file holds real records. Keep it private, and give it only to Admin.');
   }
   function personWindow() {
-    openWindow('Change operator', '<form><p>The next person takes over this seat. Waiting entries stay under the name of the person who made them.</p>' + field('p-name', 'Name of the person on duty now', { max: 60 }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Change operator</button></form>', box => {
+    openWindow('Change operator', '<form><p>The next person takes over this seat. Waiting entries stay under the name of the person who made them.</p>' + field('p-name', 'Name of the person on duty now', { max: 60, list: ((X.lists().find(s => s.seat === X.me().seat) || {}).people || []) }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Change operator</button></form>', box => {
       onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { await X.changeOperator(val('p-name')); closeWindow(true); toast(X.me().operator + ' is on duty now.'); });
     });
   }
@@ -519,17 +528,18 @@
     X.on('disconnected', () => { drawState(); toast('The connection to your seat has ended.', { label: 'Enter PIN', run: reconnect }); });
     X.on('clash', a => toast((a.key || 'A record') + ' was changed in two places. Both versions are kept.', { label: 'Choose', run: linksWindow }));
     X.on('refused', q => toast((q.kind === 'upload' ? 'A file' : ((q.data || {})[D.TABLES[q.table].key] || 'An entry in ' + q.table.replace(/_/g, ' '))) + ' was not accepted: ' + q.error, { label: 'Open', run: linksWindow }));
-    X.on('locked', why => { R.clear(); closeWindow(true); ['bp-bar', 'bp-state', 'bp-sync'].forEach(n => { if ($(n)) $(n).remove(); }); gate('signIn', { idle: 'Locked after a time without activity.', 'offline-over': 'The time for offline use is over. Connect to the internet to sign in. Waiting entries are kept.' }[why] || ''); });
+    X.on('locked', why => { R.clear(); closeWindow(true); ['bp-bar', 'bp-state', 'bp-sync'].forEach(n => { if ($(n)) $(n).remove(); }); gate('signIn', { idle: 'Locked after a time without activity.', 'offline-over': 'The time for offline use is over. Connect to the internet to sign in. Waiting entries are kept.' }[why] || ''); X.ping().then(B.signin.fresh, () => {}); });
     root.addEventListener('online', () => { drawState(); if (X.me() && !X.connected()) toast('The internet is back.', { label: 'Enter PIN to send', run: reconnect }); });
     root.addEventListener('offline', drawState);
     try {
       if (await X.resume()) { await enter(); return; }
       gate('signIn');
       if (!cfg.gateway) { gate('closed'); return; }
-      const ping = await X.post({ action: 'ping' }, 20000);
+      const ping = await X.ping();
       if (!ping.ready) gate('closed', 'The Google setup is not finished. Run setupFreshEnvironment() first.');
       else if (ping.environment !== cfg.environment) gate('closed', 'This site is ' + cfg.environment + ' but its database is ' + ping.environment + '. It stays closed.');
       else if (ping.firstRun) gate('first');
+      else B.signin.fresh();
     } catch (e) { if (e.code !== 'OFFLINE') gate('signIn', e.message); }
   }
 

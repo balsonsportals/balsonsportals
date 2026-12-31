@@ -1,6 +1,6 @@
 /* Written by tools/manual/shots.mjs: the pictures of the help and the manual, and the version that they show. */
 self.BALSONS_PICTURES = {
- "version": "2027.27",
+ "version": "2027.28",
  "files": {
   "common": {
    "signin": [
@@ -100,7 +100,7 @@ self.BALSONS_PICTURES = {
     { "file": "admin-expense-2.webp", "w": 1240, "h": 380 }
    ],
    "seats": [
-    { "file": "admin-seats-1.webp", "w": 1118, "h": 1184 }
+    { "file": "admin-seats-1.webp", "w": 1118, "h": 1265 }
    ],
    "audit": [
     { "file": "admin-audit-1.webp", "w": 1118, "h": 478 }

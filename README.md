@@ -61,6 +61,13 @@ The pictures come from an invented site (`tools/manual/data.mjs`). A test stops 
 
 The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`). They do not prove that a version works in Google itself. That is tried in the TEST environment.
 
+## Lists of the sign-in page
+
+- Admin sets the persons on duty of each seat under Seats and PINs (column Persons On Duty of the table Seats). The username is the one of the seat.
+- The page is open to everybody. The gateway gives a list only to a device that proves an earlier sign-in to that seat with its device key (`signInLists_`). A device of Admin gets the lists of all seats, because Admin works on the pages of all departments. A new device gets nothing.
+- The lists come with the ping of the page and with the sign-in, and stay on the device for work without internet. Until Admin has set names, the list holds the names that were used on this device.
+- A name that is not in the list can be typed. It stands in the audit log like every other name.
+
 ## Reading of bills
 
 Google reads the photo of a bill in the account of the script. This is set up once for each script, by hand, before the new version is made:
