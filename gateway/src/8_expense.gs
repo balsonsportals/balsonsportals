@@ -28,7 +28,7 @@ function booksWith_(part, rec) {
 }
 /** The record as it will be, with a code of its own also when it is new. */
 function coming_(c) { const r = Object.assign({ recordId: c.code, createdAt: '' }, c.rec || {}, c.data); if (!c.rec) D.TABLES[c.table].fields.forEach(function (f) { if (f.start !== undefined && (r[f.name] === undefined || r[f.name] === '')) r[f.name] = f.start; }); if (c.operation === 'cancel') r.status = 'Cancelled'; else if (!r.status) r.status = D.field(c.table, 'status').one[0]; return r; }
-function wallet_(book, id, what) { const w = E.wallets(book)[id]; if (!id || !w || w.status === 'Cancelled') refuse_((what || 'The wallet') + ' ' + text_(id, 40) + ' was not found.', 'BAD_INPUT'); if (w.status !== 'Active') refuse_('The wallet of ' + w.name + ' is closed. Open it again first.'); return w; }
+function wallet_(book, id, what) { const w = E.wallets(book)[id]; if (!id || !w || w.status === 'Cancelled') refuse_((what || 'The wallet') + (text_(id, 40) ? ' ' + text_(id, 40) + ' was not found.' : ' is missing.'), 'BAD_INPUT'); if (w.status !== 'Active') refuse_('The wallet of ' + w.name + ' is closed. Open it again first.'); return w; }
 /** An entry of a closed day stands for ever. today: a new day must be free too. */
 function dayFree_(book, day, reason) {
   const last = E.closedUntil(book); if (day <= last) refuse_(E.closedText(last, C.todayIndia()), 'DAY_CLOSED');

@@ -4,6 +4,7 @@
 const SYSTEM_ = { seat: 'system', username: '', operator: 'Setup', deviceId: '' };
 let PROPS_ = null, BOOKS_ = {}, SHEETS_ = {};                  // kept for one request only
 let HELD_ = null, ENDS_ = {};                                   // only while entries are saved, see withLock_
+let PLACE_ = null;                                              // the row in which a person typed the new record, see newRow_
 let REVS_ = null;                                               // the change numbers of any other request that writes, see withLock_
 
 function props_() { if (!PROPS_) PROPS_ = PropertiesService.getScriptProperties().getProperties(); return PROPS_; }
@@ -100,10 +101,17 @@ function fromCell_(col, v) {
   return String(v);
 }
 function isNumberCol_(c) { return c.type === 'n' || c.type === 'm' || c.type === 'q'; }
-/** The last used row of a table and the last row that the sheet has. */
+/**
+ * The last record of a table and the last row that the sheet has. A person may be typing a new record in the free rows below the table (PART 8f). The setting OPEN_<table> says so. Such a row has no
+ * record code yet. It does not count, so that no portal, sum or number ever sees half a record.
+ */
 function end_(table) {
   if (HELD_ && ENDS_[table]) return ENDS_[table];
-  const sh = sheet_(table), end = { last: sh.getLastRow(), most: 0 };
+  const sh = sheet_(table), end = { last: sh.getLastRow(), most: 0, below: false };
+  if (end.last > 1 && prop_('OPEN_' + table)) {
+    const ids = sh.getRange(2, D.columns(table).map(function (c) { return c.name; }).indexOf('recordId') + 1, end.last - 1, 1).getValues(); let n = ids.length; while (n && ids[n - 1][0] === '') n--;
+    end.below = n < ids.length; end.last = n + 1;
+  }
   if (HELD_) ENDS_[table] = end;
   return end;
 }
@@ -153,7 +161,9 @@ function ready_(table) { const end = end_(table); if (!end.most) end.most = shee
 function append_(table, recs) {
   if (!recs.length) return 0;
   if (table === 'Seats') delProp_('SEATS');
-  const cols = D.columns(table), sh = sheet_(table), end = ready_(table), at = end.last + 1, last = end.last + recs.length;
+  const cols = D.columns(table), sh = sheet_(table), end = ready_(table), at = end.last + 1, last = end.last + recs.length, typed = PLACE_ && PLACE_.table === table && PLACE_.row === at && recs.length === 1;
+  if (typed) PLACE_ = null;                                       // the record takes the row in which it was typed
+  else if (end.below) { sh.insertRowsBefore(at, recs.length); end.most += recs.length; }      // the row that a person is typing moves down and stays below the records
   if (last > end.most) { const more = Math.max(200, last - end.most); sh.insertRowsAfter(end.most, more); end.most += more; }
   writeRange_(sh, at, cols, recs.map(function (r) { return cols.map(function (c) { return r[c.name]; }); }));
   end.last = last;

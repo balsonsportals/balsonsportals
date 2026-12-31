@@ -88,10 +88,9 @@ test('R-VI-01 Several cells at once: each row is checked, what is refused comes 
   assert.match(g.typeCells('admin', 'Audit_Log', 2, 1, [[1, 2], [3, 4]]), /Ctrl\+Z/); assert.ok(g.mails.some(m => /protected sheet/i.test(m.subject)));
 });
 
-test('R-VI-01 A value under or beside a table is no record and is taken away', () => {
-  const g = readyGoogle({ sheets: true }), n = g.table('Tools').length;
-  assert.match(type(g, 'Tools', n + 2, 'name', 'By hand'), /ADD A RECORD/); assert.equal(g.table('Tools').length, n); assert.equal(g.sheet('store', 'Tools').getLastRow(), n + 1);
-  assert.match(g.typeCells('store', 'Tools', n + 4, 2, [['a', 'b'], ['c', 'd']]), /ADD A RECORD/); assert.equal(g.sheet('store', 'Tools').getLastRow(), n + 1);
+test('R-VI-01 A value beside a table is no record and is taken away; below a table that takes no typed record too', () => {
+  const g = readyGoogle({ sheets: true }), n = g.table('Audit_Log').length;
+  assert.match(type(g, 'Audit_Log', n + 2, 'detail', 'By hand'), /only/); assert.equal(g.sheet('admin', 'Audit_Log').getRange(n + 2, col('Audit_Log', 'detail')).getValue(), '');
   if (g.sheet('store', 'Tools').getMaxColumns() > D.columns('Tools').length) { g.typeCells('store', 'Tools', 3, D.columns('Tools').length + 1, [['aside']]); assert.equal(g.sheet('store', 'Tools').getRange(3, D.columns('Tools').length + 1).getValue(), ''); }
   tool(g); clean(g);
 });
