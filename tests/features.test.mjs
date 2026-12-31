@@ -55,7 +55,18 @@ test('SHR-03 waiting entries can be saved to a file, and stay waiting until the 
 test('SHR-04 the portal installs as an app: button, manifest, icons and start page', async () => {
   const m = JSON.parse(readFileSync(site.dir + '/manifest.json', 'utf8')); assert.ok(m.name && m.short_name); assert.equal(m.display, 'standalone'); assert.ok(existsSync(site.dir + '/' + (m.start_url.replace(/^\.?\/?/, '').split(/[?#]/)[0] || 'index.html'))); assert.ok(m.icons.some(i => /512/.test(i.sizes))); for (const i of m.icons) assert.ok(existsSync(site.dir + '/' + i.src), i.src);
   for (const f of readdirSync(site.dir).filter(x => x.endsWith('.html'))) { const l = readFileSync(join(site.dir, f), 'utf8').match(/<link rel="icon"[^>]+>/g) || []; assert.ok(l.length, f + ' shows the logo in its tab'); for (const x of l) { const h = x.match(/href="([^"]+)"/)[1]; assert.ok(h.startsWith('data:image/png') || existsSync(join(site.dir, h)), f + ': ' + h); } }
-  const g = readyGoogle(), a = await on(g, 'admin', { page: 'check.html' }), { p } = a; await p.click('#install'); await a.toast(/browser menu/);
+  const g = readyGoogle(), a = await on(g, 'admin', { page: 'check.html' }), { p } = a;
+  // Each portal has the logo on its own colour in the tab: the colour of its data-portal in the design file is the background of its icons.
+  const css = readFileSync(join(site.dir, 'balsons-ent-suite.css'), 'utf8'), pages = { admin: 'index', hr: 'hr', gate: 'gate', store: 'store', purchase: 'purchase', expense: 'expense' };
+  for (const [seat, file] of Object.entries(pages)) {
+    const html = readFileSync(join(site.dir, file + '.html'), 'utf8'), own = css.match(new RegExp('\\[data-portal="' + seat + '"\\] \\{ --c-900: (#\\w{6})'))[1], links = [...html.matchAll(/<link rel="(icon|apple-touch-icon)"[^>]*href="([^"]+)"/g)].map(x => x[2]);
+    assert.deepEqual(links, [16, 32, 48].map(n => 'icons/tab-' + seat + '-' + n + '.png').concat('icons/touch-' + seat + '.png'));
+    for (const h of links) {
+      const got = await p.evaluate(async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(i.width / 2, Math.round(i.height / 8), 1, 1).data; return [i.width, i.height, '#' + [...d].slice(0, 3).map(n => n.toString(16).padStart(2, '0')).join('')]; }, 'data:image/png;base64,' + readFileSync(join(site.dir, h)).toString('base64'));
+      assert.equal(got[0], got[1]); assert.ok(h.includes('touch') || h.endsWith('-' + got[0] + '.png'), h); assert.equal(got[2].toUpperCase(), own.toUpperCase(), h);
+    }
+  }
+  await p.click('#install'); await a.toast(/browser menu/);
   await p.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.asked = true; }; e.userChoice = Promise.resolve({}); window.dispatchEvent(e); }); await p.click('#install'); await p.waitForFunction(() => window.asked); await a.end();
 });
 

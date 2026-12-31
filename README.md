@@ -30,7 +30,7 @@ The pages, the Google gateway script and the tests of the BALSONS portals. This 
 | `help/` | The pictures of the help, the two manual PDFs and the five quick-cards. The offline manual is made from them when the site is built |
 | `gateway/src/` | The Google Apps Script gateway, in parts. `5_rules.gs`, `6_hr.gs`, `7_store.gs`, `7_tools.gs`, `8_gate.gs`, `8_purchase.gs` and `8_expense.gs` hold the rules of each table. `8_reading.gs` lets Google read a photo and saves goods that were bought before. `8_vendor.gs` holds the findings of a bill and the learned rules, `8_sheets.gs` the typing in Google Sheets. `9_live.gs` holds the daily check, the trial of the backups and the way back to one. `tools/build-gateway.mjs` joins them into seven files |
 | `config/` | The published gateway address for TEST and for LIVE |
-| `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site. `libs/reading/` reads QR codes and PDFs and is loaded only when a bill is scanned |
+| `libs/`, `fonts/`, `icons/` | Stored copies, so that nothing loads from another site. `libs/reading/` reads QR codes and PDFs and is loaded only when a bill is scanned. `icons/tab-<seat>-*.png` is the tab logo of a portal on its own colour, made by `tools/tab-icons.py` |
 | `signin/`, `signin.css`, `shared/signin.js` | Sign-in pages: one picture for each portal (supplied by BALSONS) for PC and phone, the moving parts, and the lists of who signed in on this device before. A device keeps only the picture of its own portal |
 | `tools/`, `tests/`, `.github/workflows/` | Building, checking and publishing |
 
