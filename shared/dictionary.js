@@ -65,7 +65,7 @@
     // ---------------------------------------------------------------- Admin database
     Seats: { db: 'admin', internal: true, plain: true, fields: [
       f('seat', 's', 'Seat'), f('username', 's', 'Username'), f('pinHash', 's', 'PIN Hash', { secret: true }), f('salt', 's', 'Salt', { secret: true }),
-      f('status', 's', 'Status'), f('mustChange', 'b', 'Must Change PIN'), f('lastSignIn', 't', 'Last Sign-in'), f('lastOperator', 's', 'Last Operator'), f('updatedAt', 't', 'Updated At')] },
+      f('status', 's', 'Status'), f('mustChange', 'b', 'Must Change PIN'), f('lastSignIn', 't', 'Last Sign-in'), f('lastOperator', 's', 'Last Operator'), f('updatedAt', 't', 'Updated At'), late('people', 'j', 'Persons On Duty')] },
     Sessions: { db: 'admin', internal: true, plain: true, fields: [
       f('sessionHash', 's', 'Session Hash', { secret: true }), f('seat', 's', 'Seat'), f('operator', 's', 'Operator'), f('deviceId', 's', 'Device'), f('startedAt', 't', 'Started At'), f('endedAt', 't', 'Ended At'), f('endReason', 's', 'End Reason')] },
     Devices: { db: 'admin', internal: true, plain: true, fields: [
@@ -356,7 +356,7 @@
   }
   function field(table, name) { return columns(table).filter(function (c) { return c.name === name; })[0] || null; }
 
-  const D = { VERSION: '2027.27', DATABASES: DATABASES, SEATS: SEATS, DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, EXPENSE_LIST: EXPENSE_LIST, EXPENSE_ITEMS: EXPENSE_ITEMS, WALLET_KINDS: WALLET_KINDS, MONEY_KINDS: MONEY_KINDS, LIMIT_KINDS: LIMIT_KINDS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS, BILL_PAPERS: BILL_PAPERS,
+  const D = { VERSION: '2027.28', DATABASES: DATABASES, SEATS: SEATS, DEPARTMENTS: DEPARTMENTS, LABEL: LABEL, TABLES: TABLES, SERIES: SERIES, EXPIRY: EXPIRY, VAULTS: VAULTS, MODES: MODES, MODE_TABLES: MODE_TABLES, UNITS: UNITS, BUY_UNITS: BUY_UNITS, BUY_GOODS: BUY_GOODS, BUY_SERVICES: BUY_SERVICES, BUY_CATEGORIES: BUY_CATEGORIES, BUY_FOR: BUY_FOR, SPEC_STATES: SPEC_STATES, CONDITIONS: CONDITIONS, NEED_REASONS: NEED_REASONS, GATE_CATEGORIES: GATE_CATEGORIES, GATE_CONDITIONS: GATE_CONDITIONS, VEHICLE_TYPES: VEHICLE_TYPES, RATES: RATES, WORKER_FILES: WORKER_FILES, LEAVE_TYPES: LEAVE_TYPES, WORK_DEPARTMENTS: WORK_DEPARTMENTS, EXPENSE_LIST: EXPENSE_LIST, EXPENSE_ITEMS: EXPENSE_ITEMS, WALLET_KINDS: WALLET_KINDS, MONEY_KINDS: MONEY_KINDS, LIMIT_KINDS: LIMIT_KINDS, ORDER_KINDS: ORDER_KINDS, TAX_KINDS: TAX_KINDS, BILL_PAPERS: BILL_PAPERS,
     HISTORY: histName, CLASHES: clashName, columns: columns, field: field };
   if (typeof module === 'object' && module.exports) module.exports = D;
   root.BALSONS_DICTIONARY = D;

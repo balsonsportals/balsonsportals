@@ -26,7 +26,7 @@ test('every portal has its own picture and title, on a PC 70 to 30, on a phone 7
   }));
 });
 
-test('the lists offer only who signed in on this device in this portal before, and a name can be taken off', async () => {
+test('until Admin has set names, the list holds who signed in on this device in this portal before, and a name can be taken off', async () => {
   const g = readyGoogle({ purchase: true }), d = await W.device(browser, g, site.base + 'store.html'), p = await d.page(), names = () => p.locator('#in-name-list .hd-one').allTextContents(); p.setDefaultTimeout(8000);
   await p.click('#in-name + .hd-open'); assert.deepEqual(await names(), []); assert.ok(!(await p.textContent('#bp-gate')).includes('store.desk'), 'a new device shows no username');
   for (const n of ['First Person', 'Second Person', 'first person']) { await W.signIn(p, g, 'store', undefined, n); await W.open(p); await p.evaluate(() => window.BALSONS.session.lock('idle')); await p.waitForSelector('#bp-gate form'); }
@@ -35,6 +35,35 @@ test('the lists offer only who signed in on this device in this portal before, a
   await p.click('#in-name + .hd-open'); await p.click('[aria-label="Remove first person from this list"]'); assert.deepEqual(await names(), ['Second Person']); await p.click('#in-name-list .hd-new'); await p.keyboard.type('New <b>Person</b>'); assert.equal(await p.inputValue('#in-name'), 'New <b>Person</b>');
   await p.fill('#in-pin', '000001'); await p.click('#bp-gate [type=submit]'); await W.msg(p); await p.reload(); await p.waitForSelector('#in-name'); await p.click('#in-name + .hd-open'); assert.deepEqual(await names(), ['Second Person'], 'a refused sign-in is not remembered');
   await p.goto(site.base + 'gate.html'); await p.waitForSelector('#in-name'); assert.equal(await p.inputValue('#in-name'), ''); assert.equal(await p.inputValue('#in-user'), ''); assert.ok(!/000001|\d{6}/.test(await p.evaluate(() => JSON.stringify(localStorage)).then(t => (t.match(/-people.*?\}\}/) || [''])[0]))); assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
+const ask = (g, more) => g.post({ action: 'ping', ...more });
+test('the server gives the usernames and the persons on duty only to a device that has signed in to that seat, and all of them to a device of Admin', () => {
+  const g = readyGoogle({ purchase: true }), set = (seat, people) => g.as('admin', 'saveSeat', { seat, people }); assert.ok(set('gate', [' Asha  Sample ', 'Bikash Sample', 'asha sample']).ok); assert.ok(set('store', ['Kavita Sample']).ok);
+  assert.deepEqual(g.table('Seats').find(s => s.seat === 'gate').people, ['Asha Sample', 'Bikash Sample']); assert.match(g.table('Audit_Log').filter(a => a.action === 'SEAT_CHANGED').at(-2).detail, /persons on duty: Asha Sample, Bikash Sample/);
+  assert.equal(ask(g).lists, undefined); assert.deepEqual(ask(g, { devices: [] }).lists, []); const gate = g.signIn('gate'); assert.deepEqual(gate.lists, [{ seat: 'gate', username: 'gate.desk', people: ['Asha Sample', 'Bikash Sample'] }]);
+  assert.deepEqual(ask(g, { devices: [gate.device] }).lists, gate.lists); for (const d of [{ id: gate.device.id, key: 'x'.repeat(64) }, { ...gate.device, id: 'a'.repeat(36) }, null, 'text']) assert.deepEqual(ask(g, { devices: [d] }).lists, [], JSON.stringify(d));
+  const admin = g.signIn('admin'); assert.deepEqual(admin.lists.map(l => [l.seat, l.people.length]), [['admin', 0], ['hr', 0], ['gate', 2], ['store', 1], ['purchase', 0]]); assert.ok(!/pinHash|salt/i.test(JSON.stringify(admin.lists)));
+  assert.ok(g.as('admin', 'saveSeat', { seat: 'gate', status: 'Disabled' }).ok); assert.deepEqual(ask(g, { devices: [gate.device] }).lists, [], 'a disabled seat offers nothing');
+  assert.equal(g.as('store', 'saveSeat', { seat: 'store', people: ['Myself'] }).code, 'NOT_ALLOWED'); assert.match(set('hr', ['A']).error, /name of the person/); assert.match(set('hr', Array.from({ length: 31 }, (_, i) => 'Person ' + i)).error, /up to 30/); assert.ok(set('store', []).ok); assert.deepEqual(g.table('Seats').find(s => s.seat === 'store').people, []);
+});
+
+test('Admin sets the persons on duty, and the sign-in pages offer them with the real username, also without internet', async () => {
+  const g = readyGoogle({ purchase: true }), ad = await W.device(browser, g, site.base + 'index.html'), a = await ad.page(); a.setDefaultTimeout(8000); await W.signIn(a, g, 'admin'); await W.open(a); await W.settled(a);
+  await a.evaluate(() => { location.hash = 'seats'; }); await a.click('[data-seat=store] [data-do=people]'); for (const n of ['Asha Sample', 'Bikash Sample', 'asha sample']) { await a.fill('#sp-new', n); await a.click('#sp-add'); } assert.equal(await a.locator('#sp-list button').count(), 2);
+  assert.ok(await a.locator('#sp-all option').count() > 0, 'names of workers are offered'); await a.fill('#sp-new', 'Third <b>Sample</b>'); await a.click('.bp-win [type=submit]'); await a.waitForFunction(() => /are saved/.test((document.querySelector('#bp-toast') || {}).textContent)); assert.match(await a.textContent('[data-seat=store] dl'), /Asha Sample, Bikash Sample, Third <b>Sample<\/b>/);
+  const d = await W.device(browser, g, site.base + 'store.html'), p = await d.page(), box = id => p.inputValue('#' + id), all = async id => { await p.click('#' + id + ' + .hd-open'); const l = await p.locator('#' + id + '-list .hd-one').allTextContents(); await p.click('#' + id + ' + .hd-open'); return l; }, out = async () => { await p.evaluate(() => window.BALSONS.session.lock('idle')); await p.waitForSelector('#in-pin'); }; p.setDefaultTimeout(8000);
+  await p.waitForTimeout(300); assert.deepEqual(await all('in-name'), [], 'a new device shows nobody'); await W.signIn(p, g, 'store', undefined, 'Night Helper'); await W.open(p); await p.evaluate(() => window.BALSONS.ui.person()); assert.equal(await p.locator('#p-name-l option').count(), 3); await out();
+  assert.equal(await box('in-user'), 'store.desk'); assert.equal(await box('in-name'), '', 'nobody is chosen when the last name is not in the list'); assert.deepEqual(await all('in-name'), ['Asha Sample', 'Bikash Sample', 'Third <b>Sample</b>']); assert.equal(await p.locator('#in-name-list .hd-off').count(), 0);
+  await p.click('#in-name + .hd-open'); await p.click('#in-name-list .hd-one:nth-child(1) >> text=Bikash'); await p.fill('#in-pin', g.pins.store); await p.click('#bp-gate [type=submit]'); await W.open(p); assert.equal(g.table('Shifts').at(-1).operator, 'Bikash Sample'); await out(); assert.equal(await box('in-name'), 'Bikash Sample');
+  // Admin changes the list and the username: the open page follows after it is opened again. A name that a person has typed stays.
+  await a.click('[data-seat=store] [data-do=people]'); await a.click('[aria-label="Remove Bikash Sample"]'); await a.click('.bp-win [type=submit]'); await a.waitForFunction(() => /Asha Sample, Third/.test(document.querySelector('[data-seat=store] dl').textContent)); await a.click('[data-seat=store] [data-do=name]'); await a.fill('#se-user', 'main.store'); await a.click('.bp-win [type=submit]'); await a.waitForFunction(() => /main\.store/.test(document.querySelector('[data-seat=store] dl').textContent));
+  await p.reload(); await p.waitForFunction(() => document.querySelector('#in-user') && document.querySelector('#in-user').value === 'main.store'); assert.equal(await box('in-name'), ''); assert.deepEqual(await all('in-name'), ['Asha Sample', 'Third <b>Sample</b>']);
+  await p.fill('#in-name', 'Somebody Else'); await p.evaluate(() => window.BALSONS.signin.fresh()); assert.equal(await box('in-name'), 'Somebody Else');
+  await d.net(false); await p.evaluate(() => { window.BALSONS.signin.fresh(); }); assert.deepEqual(await all('in-user'), ['main.store']); assert.deepEqual(d.errors, []); assert.deepEqual(ad.errors, []); await d.ctx.close();
+  // On the device of Admin every portal has its list, and the names follow the username.
+  await a.evaluate(() => window.BALSONS.session.lock('idle')); await a.goto(site.base + 'store.html'); await a.waitForSelector('#in-user'); await a.click('#in-user + .hd-open'); assert.deepEqual(await a.locator('#in-user-list .hd-one').allTextContents(), ['main.store', 'chief']); await a.click('#in-user-list >> text=main.store'); await a.click('#in-name + .hd-open'); assert.equal(await a.locator('#in-name-list .hd-one').count(), 2); await a.click('#in-name-list >> text=Asha');
+  await a.click('#in-user + .hd-open'); await a.click('#in-user-list >> text=chief'); assert.notEqual(await a.inputValue('#in-name'), 'Asha Sample', 'the name goes with the seat'); await a.goto(site.base + 'expense.html'); await a.waitForSelector('#in-user'); assert.equal(await a.inputValue('#in-user'), 'chief'); await ad.ctx.close();
 });
 
 test('after the sign-in the portal can be used at once, while the picture goes away over it', async () => {
