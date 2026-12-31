@@ -16,7 +16,7 @@
   const $ = q => g.querySelector(q), S = (k, v) => g.style.setProperty(k, typeof v === 'number' ? v + 'px' : v);
 
   // ---------------------------------------------------------------- Parts of the form
-  /** A box with a list: what was used on this device before, and typing a new one. */
+  /** A box with a list. */
   const pick = (id, label, x, open) => '<div class="bp-field"><label for="' + id + '">' + label + '</label><div class="hd-pick"><input id="' + id + '" name="' + id + '" type="text" required autocomplete="off" ' + x + '><button type="button" class="hd-open" aria-label="' + open + '" aria-expanded="false" aria-controls="' + id + '-list"></button><div class="hd-list" id="' + id + '-list" role="group" aria-label="' + open + '" hidden></div></div></div>';
   const SIGN_IN = '<div class="hd-two pick">' + pick('in-user', 'Username', 'maxlength="24" autocapitalize="none" spellcheck="false"', 'Show usernames') + pick('in-name', 'Person on duty', 'maxlength="60"', 'Show names') + '</div>' +
     '<div class="bp-field"><label for="in-pin">PIN</label><div class="hd-pin"><input id="in-pin" name="in-pin" class="bp-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required aria-label="PIN, 6 digits"><div class="bp-dots" aria-hidden="true">' + '<i></i>'.repeat(6) + '</div></div></div>' +
@@ -26,9 +26,10 @@
     // put: what came from the list. What a person has typed is never changed, and what they chose only when it is not in the list of another username.
     const user = () => form.querySelector('#in-user').value, get = () => { x = o.known(kind, user()); };
     const start = () => {
-      get(); if (!menu.hidden) fill(); if (typed) return;
-      if (input.value === put && !(chosen && x.all.includes(put))) { input.value = put = x.first; chosen = false; }
-      if (touch()) input.inputMode = x.all.length ? 'none' : 'text';                       // on a phone the list comes, not the keyboard
+      get(); if (!menu.hidden) fill(); input.required = !x.later; input.placeholder = x.later ? 'After the PIN' : ''; if (typed) return;
+      const kept = chosen && (x.now ? x.now(put) : x.all.includes(put) ? put : '');
+      if (input.value === put) { input.value = put = kept || x.first; chosen = !!kept; }
+      if (touch()) input.inputMode = x.all.length || x.later ? 'none' : 'text';                       // on a phone the list comes, not the keyboard
     };
     const shut = () => { menu.hidden = true; arrow.setAttribute('aria-expanded', 'false'); }, button = (c, t) => { const b = doc.createElement('button'); b.type = 'button'; b.className = c; b.textContent = t; return b; };
     function fill() {
@@ -38,9 +39,10 @@
         one.onclick = () => { input.value = put = t; chosen = true; typed = false; shut(); input.focus({ preventScroll: true }); input.dispatchEvent(new Event('change')); };
         if (!x.own) return;                                                               // the list of Admin is changed only by Admin
         const off = button('hd-off', '\u00D7'); off.setAttribute('aria-label', 'Remove ' + t + ' from this list');
-        off.onclick = () => { o.forget(kind, t); get(); if (input.value === t) input.value = ''; fill(); menu.querySelector('button').focus(); };
+        off.onclick = () => { o.forget(t, user()); get(); if (input.value === t) input.value = ''; fill(); menu.querySelector('button').focus(); };
         row.append(off);
       });
+      if (x.fixed) return;                                                                // every username of this portal is in the list
       const fresh = button('hd-new', text); fresh.onclick = () => { input.value = ''; typed = true; shut(); input.inputMode = 'text'; input.focus(); }; menu.append(fresh);
     }
     const open = () => { form.querySelectorAll('.hd-list').forEach(m => { if (m !== menu) { m.hidden = true; m.previousSibling.setAttribute('aria-expanded', 'false'); } }); get(); fill(); menu.hidden = false; arrow.setAttribute('aria-expanded', 'true'); };
@@ -92,7 +94,7 @@
   const raise = v => { if (up !== v) { up = v; size(); } };
 
   // ---------------------------------------------------------------- For the suite
-  /** o: portal, view, title, text, fields (left out: the boxes of the sign-in), button, note, test, known(kind), forget(kind, text). Gives the form back. */
+  /** o: portal, view, title, text, fields (left out: the boxes of the sign-in), button, note, test, known(kind, user), forget(name, user). Gives the form back. */
   function draw(el, o) {
     if (g !== el || portal !== o.portal || !$('.hd-see')) {
       g = el; portal = o.portal; count = 0; g.className = 'hd is-' + own(); g.innerHTML = '<div class="hd-see"></div><div class="hd-form"></div><div class="hd-door"></div>'; picture();
@@ -103,11 +105,11 @@
     $('.hd-form').innerHTML = '<div class="hd-band"></div><form><div class="hd-top' + (o.fields ? ' long' : '') + '">' + (o.test ? '<span class="bp-tag warn">TEST</span>' : '') + '<h1>' + esc(o.title) + '</h1><p class="hd-sub">' + esc(o.text) + '</p></div>' + (o.fields == null ? SIGN_IN : o.fields) +
       '<div class="bp-msg" role="alert">' + esc(o.note || '') + '</div>' + (o.button ? '<button class="hd-go" type="submit">' + esc(o.button) + '</button>' : '') + '</form>';
     const form = $('form'), msg = $('.bp-msg'), go = $('.hd-go'); [...form.children].forEach((e, i) => e.style.setProperty('--i', i)); light(0);
-    let cells = () => {}; fresh = () => {}; if (o.fields == null) { const users = list(form, 'in-user', 'users', 'Type another username', o), names = list(form, 'in-name', 'names', 'Type another name', o); fresh = () => { users(); names(); }; ['input', 'change'].forEach(n => form.querySelector('#in-user').addEventListener(n, names)); cells = keypad(form); }
+    let cells = () => {}; fresh = () => {}; if (o.fields == null) { const users = list(form, 'in-user', 'users', '', o), names = list(form, 'in-name', 'names', 'Type another name', o); fresh = () => { users(); names(); }; ['input', 'change'].forEach(n => form.querySelector('#in-user').addEventListener(n, names)); cells = keypad(form); }
     // the suite writes into the message line; the button and the cells follow it
     new root.MutationObserver(() => {
       const wait = msg.classList.contains('calm') && !!msg.textContent; g.classList.toggle('wait', wait); if (go) go.textContent = wait ? 'Checking' : o.button; cells();
-      form.classList.remove('no'); if (msg.textContent && !wait) { raise(true); void form.offsetWidth; form.classList.add('no'); } size();
+      form.classList.remove('no'); if (msg.textContent && !wait) raise(true); if (msg.textContent && !wait && !msg.classList.contains('ok')) { void form.offsetWidth; form.classList.add('no'); } size();
     }).observe(msg, { childList: true });
     size(); return form;
   }
