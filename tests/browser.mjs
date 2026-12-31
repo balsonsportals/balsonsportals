@@ -38,7 +38,11 @@ export async function device(browser, g, address, options = {}) {
 export async function signIn(p, g, seat, pin = g.pins[seat], name = 'Test ' + seat) {
   await p.fill('#in-user', seat === 'admin' ? 'chief' : seat + '.desk'); await p.fill('#in-pin', pin); await p.fill('#in-name', name); await p.click('#bp-gate [type=submit]');
 }
-export const open = p => p.waitForSelector('#bp-state');
+/** Waits until the portal is open after a sign-in. When it does not open, the failure says what the sign-in page showed (never the PIN), because a slow machine alone does not explain it. */
+export const open = p => p.waitForSelector('#bp-state').catch(async e => {
+  const seen = await p.evaluate(() => { const t = s => (document.querySelector(s) || {}).textContent, k = window.BALSONS && window.BALSONS.session, m = k && k.me(); return { address: location.href, message: t('.bp-msg'), button: t('.hd-go'), digits: document.querySelectorAll('.bp-dots .on').length, seat: m && m.seat, connected: k && k.connected(), helper: !!navigator.serviceWorker.controller, toast: t('#bp-toast') }; }).catch(x => x.message);
+  e.message += '\nThe page showed: ' + JSON.stringify(seen); throw e;
+});
 /** Presses a step of a row. Rarer steps stand behind the key with three dots. */
 export async function step(row, what) { const b = row.locator(what).first(); if (!await b.isVisible()) await row.locator('[data-rest]').first().click(); await b.click(); }
 export const msg = p => p.waitForFunction(() => { const m = document.querySelector('#bp-gate .bp-msg'); return m && m.className === 'bp-msg' && m.textContent; }).then(h => h.jsonValue());
