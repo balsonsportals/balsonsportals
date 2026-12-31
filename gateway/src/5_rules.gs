@@ -23,7 +23,7 @@ function next_(c) { return Object.assign({}, c.rec || {}, c.data); }
 function live_(table, name, value) { return rows_(table).filter(function (r) { return r[name] === value && r.status !== 'Cancelled'; }); }
 function known_(table, value, what) {
   const r = value ? live_(table, D.TABLES[table].key, value)[0] : null;
-  if (!r) refuse_(what + ' ' + text_(value, 60) + ' was not found.', 'BAD_INPUT');
+  if (!r) refuse_(what + (text_(value, 60) ? ' ' + text_(value, 60) + ' was not found.' : ' is missing.'), 'BAD_INPUT');
   return r;
 }
 function fixed_(c, names, message) { names.forEach(function (n) { if (c.rec && c.data[n] !== undefined && c.data[n] !== c.rec[n]) refuse_(message || D.field(c.table, n).heading + ' cannot be changed. Cancel this record and enter it again.'); }); }

@@ -20,6 +20,10 @@ class Sheet {
   getMaxRows() { return this.maxRows; }
   getMaxColumns() { return this.maxCols; }
   insertRowsAfter(_, n) { this.maxRows += n; }
+  moveNotes(to) { const n = {}; for (const k in this.notes) { const [a, b] = k.split(',').map(Number); n[to(a) + ',' + b] = this.notes[k]; } this.notes = n; }
+  insertRowsBefore(r, n) { if (r > this.maxRows) throw new Error('Out of bounds'); for (const l of [this.cells, this.formats]) { while (l.length < r - 1) l.push(undefined); l.splice(r - 1, 0, ...Array.from({ length: n }, () => [])); } this.maxRows += n; this.moveNotes(a => a >= r ? a + n : a); }
+  /** As Google: to is the row before which it goes, counted before the move. */
+  moveRows(range, to) { const from = range.getRow(), n = range.getNumRows(); if (n !== 1 || to < 1 || to > this.maxRows + 1) throw new Error('Out of bounds'); const at = to > from ? to - 1 : to; for (const l of [this.cells, this.formats]) { while (l.length < Math.max(from, to - 1)) l.push(undefined); l.splice(at - 1, 0, l.splice(from - 1, 1)[0]); } this.moveNotes(a => a === from ? at : from < a && a <= at ? a - 1 : at <= a && a < from ? a + 1 : a); }
   insertColumnsAfter(_, n) { this.maxCols += n; }
   getLastRow() { for (let r = this.cells.length; r > 0; r--) if ((this.cells[r - 1] || []).some(v => v !== '' && v !== undefined)) return r; return 0; }
   getLastColumn() { return Math.max(0, ...this.cells.map(r => { let n = (r || []).length; while (n && (r[n - 1] === '' || r[n - 1] === undefined)) n--; return n; })); }
@@ -136,7 +140,7 @@ export function createGoogle({ environment = 'TEST', user = OWNER, openTables = 
     return later ? e : g.hear(db, 'EDIT', e);
   };
   g.hear = (db, on, e) => { const t = g.triggers.filter(x => x.on === on && x.source === g.props['DB_' + db]); if (t.length > 1) throw new Error('Two triggers'); if (!t.length) return null; try { return vm.runInContext(t[0].fn, g.context)(e); } finally { g.locked = false; } };
-  g.changed = (db, changeType) => g.hear(db, 'CHANGE', { source: book(g.files[g.props['DB_' + db]]), changeType, user: { getEmail: () => OWNER } });
+  g.changed = (db, changeType, open) => g.hear(db, 'CHANGE', { source: (b => ({ ...b, getActiveSheet: () => b.getSheetByName(open) }))(book(g.files[g.props['DB_' + db]])), changeType, user: { getEmail: () => OWNER } });
   g.table = table => JSON.parse(g.run(`JSON.stringify(rows_(${JSON.stringify(table)}))`));
   /** Switches the service "Drive API" on. textOf: gives the text that Google reads from the bytes of a photo. how: 'no permission' when the script may not fetch the text.
    * As in real Google the service itself gives only the first 1,000 letters of an export, inside an error message, and the whole text comes from its address. */

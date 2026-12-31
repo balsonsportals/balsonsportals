@@ -88,10 +88,9 @@ test('R-VI-01 Several cells at once: each row is checked, what is refused comes 
   assert.match(g.typeCells('admin', 'Audit_Log', 2, 1, [[1, 2], [3, 4]]), /Ctrl\+Z/); assert.ok(g.mails.some(m => /protected sheet/i.test(m.subject)));
 });
 
-test('R-VI-01 A value under or beside a table is no record and is taken away', () => {
-  const g = readyGoogle({ sheets: true }), n = g.table('Tools').length;
-  assert.match(type(g, 'Tools', n + 2, 'name', 'By hand'), /ADD A RECORD/); assert.equal(g.table('Tools').length, n); assert.equal(g.sheet('store', 'Tools').getLastRow(), n + 1);
-  assert.match(g.typeCells('store', 'Tools', n + 4, 2, [['a', 'b'], ['c', 'd']]), /ADD A RECORD/); assert.equal(g.sheet('store', 'Tools').getLastRow(), n + 1);
+test('R-VI-01 A value beside a table is no record and is taken away; below a table that takes no typed record too', () => {
+  const g = readyGoogle({ sheets: true }), n = g.table('Audit_Log').length;
+  assert.match(type(g, 'Audit_Log', n + 2, 'detail', 'By hand'), /only/); assert.equal(g.sheet('admin', 'Audit_Log').getRange(n + 2, col('Audit_Log', 'detail')).getValue(), '');
   if (g.sheet('store', 'Tools').getMaxColumns() > D.columns('Tools').length) { g.typeCells('store', 'Tools', 3, D.columns('Tools').length + 1, [['aside']]); assert.equal(g.sheet('store', 'Tools').getRange(3, D.columns('Tools').length + 1).getValue(), ''); }
   tool(g); clean(g);
 });
@@ -122,7 +121,7 @@ test('R-VI-04 Deleted rows, moved columns and values changed while nobody watche
   const g = readyGoogle({ sheets: true }), id = tool(g, { bin: 'A1' }); g.run('dailyBackup()'); clean(g); const r = at(g, 'Tools', 'itemId', id), sh = g.sheet('store', 'Tools'), was = sh.cells[r - 1].slice();
   assert.equal(g.changed('store', 'FORMAT'), ''); assert.equal(g.changed('store', 'INSERT_GRID'), '');
   sh.deleteRow(r); assert.match(g.changed('store', 'REMOVE_ROW'), new RegExp('Ctrl\\+Z.*' + id)); assert.ok(g.mails.some(m => m.body.includes(id))); assert.match(state(g).bad.join(), /row was deleted/);
-  sh.cells.splice(r - 1, 0, was); clean(g); sh.cells.splice(2, 0, []); assert.equal(g.changed('store', 'INSERT_ROW'), ''); clean(g);
+  sh.cells.splice(r - 1, 0, was); clean(g); for (const open of ['none', 'Tools', 'Vendors']) { sh.cells.splice(2, 0, []); assert.match(g.changed('store', 'INSERT_ROW', open), /^The empty row was taken out/, open); clean(g); assert.equal(g.changed('store', 'INSERT_ROW', open), ''); }
   g.cache = {}; sh.cells[0].reverse(); assert.match(g.changed('store', 'REMOVE_COLUMN'), /not at its place/); sh.cells[0].reverse();
   sh.getRange(r, col('Tools', 'bin')).setValue('secretly'); assert.match(state(g).bad.join(), new RegExp(id + '.*changed, and no entry')); assert.ok(!state(g).bad.join().includes('secretly'));
   g.run('dailyBackup()'); const j = row(g, 'Jobs', 'job', 'Sheets and portals'); assert.equal(j.result, 'FAILED'); assert.match(j.detail, new RegExp(id));

@@ -20,7 +20,7 @@ function checkLIVE() { return run_('LIVE', check_); }
 const COVER = 'BALSONS';
 const FONT = 'Inter', INK = '#22313A', SOFT = '#6B7880', RED = '#E03C3C', LINE = '#E3E8EB';
 const TONE = { ok: ['#DDF3E4', '#17663A'], todo: ['#FDEFCF', '#8A5A00'], bad: ['#FBDDDD', '#A61C1C'], info: ['#DCE9FA', '#1A4C93'], off: ['#E9ECEE', '#66727A'] };
-const LOOK = '4';      // raise it after a change of the look, so that every database gets it again
+const LOOK = '5';      // raise it after a change of the look, so that every database gets it again
 const REMIND = 'BALSONS: every entry typed here is checked like an entry in the portals.';
 const REMINDS = [REMIND, 'BALSONS: only look here. Make every change in the portals.'];      // the second is the reminder of look 3
 
@@ -154,7 +154,7 @@ function cover_(book, db, env, tables) {
   sh.getRange('B5').setValue(' ' + b.name).setFontSize(14).setFontWeight('bold');
   sh.getRange('C5').setValue(b.about);
   sh.getRange('B6').setValue(' Before you type').setFontWeight('bold').setFontColor(TONE.todo[1]);
-  sh.getRange('C6').setValue('What you type in a table is checked and saved like an entry of Admin. A wrong value is put back. New records go on the sheet ADD A RECORD. Never sort, never delete rows, never move columns. If it happens, press Ctrl+Z at once.' + (b.secret ? ' Do not share this file: it holds ' + b.secret + '.' : ' Do not share this file.')).setWrap(true);
+  sh.getRange('C6').setValue('What you type in a table is checked and saved like an entry of Admin. A wrong value is put back. Type a new record in the first free row below its table, or on the sheet ADD A RECORD. Never sort, never delete rows, never move columns. If it happens, press Ctrl+Z at once.' + (b.secret ? ' Do not share this file: it holds ' + b.secret + '.' : ' Do not share this file.')).setWrap(true);
   sh.getRange('C6:D6').merge();
   sh.getRange('B6:D6').setBackground(TONE.todo[0]);
   sh.getRange('B8:D8').setValues([[' Table', 'What it holds', 'Written in']]).setFontWeight('bold').setFontColor(SOFT).setBorder(null, null, true, null, null, null, LINE, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
