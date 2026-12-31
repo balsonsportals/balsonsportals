@@ -178,5 +178,5 @@ test('R-DP-04 a lost device is cut off as soon as Admin disables its seat', asyn
   const b = await W.device(browser, g, site.base + 'gate.html'), q = await b.page(); await W.signIn(q, g, 'gate'); assert.match(await W.msg(q), /disabled|not allowed|not correct/i); await b.ctx.close();
 });
 });
-/* Name, contact and emergency for work and safety; identity, bank and fund numbers for wages and the law; trade and certificate for the work; agency for contract workers. */
-const LISTED = ['aadhaar', 'account', 'address', 'agency', 'bank', 'blood', 'certExpiry', 'certName', 'consent', 'dept', 'dob', 'emergency', 'esic', 'father', 'gender', 'ifsc', 'name', 'pan', 'phone', 'qualification', 'site', 'supervisor', 'trade', 'uan', 'workOrder'];
+/* Name, contact and emergency for work and safety; identity, bank and fund numbers for wages and the law; trade and certificate for the work. The category and the contractor are the choice of HR, and the form does not ask for them. */
+const LISTED = ['aadhaar', 'account', 'address', 'bank', 'blood', 'certExpiry', 'certName', 'consent', 'dept', 'dob', 'emergency', 'esic', 'father', 'gender', 'ifsc', 'name', 'pan', 'phone', 'qualification', 'site', 'trade', 'uan'];

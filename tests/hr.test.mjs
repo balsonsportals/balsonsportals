@@ -202,6 +202,13 @@ test('PUB-01 to PUB-06 registration: only sends, never reads, and becomes a work
   let last; for (let i = 0; i < 4; i++) last = g.post({ action: 'register', ...form() }); assert.equal(last.code, 'BUSY', 'one number cannot fill the list');
 });
 
+test('HR decides the category: a form without it is saved, a form of the old page too, and nobody is approved without a category', () => {
+  const g = readyGoogle(), send_ = (last, wanted) => { const f = form({ personal: { ...form().personal, phone: MOBILE.slice(0, 9) + last }, identity: { ...form().identity, aadhaar: other(last) } }); f.trade = { ...f.trade }; delete f.trade.wanted; if (wanted) Object.assign(f.trade, wanted); return row(g, 'Registrations', fine(g.post({ action: 'register', ...f })).regId); };
+  const now_ = send_('1'), old = send_('2', { wanted: 'Contract', agency: 'Test Works', workOrder: 'W-1' }); assert.equal(now_.trade.wanted, ''); assert.deepEqual([old.trade.wanted, old.trade.agency], ['Contract', 'Test Works']);
+  const count = g.table('Employees').length; for (const r of [now_, old]) for (const worker of [{}, { category: '' }, { category: 'Other' }]) bad(ask(g, 'approveRegistration', { recordId: r.recordId, worker }), /./); assert.equal(g.table('Employees').length, count); assert.equal(row(g, 'Registrations', now_.regId).status, 'New');
+  assert.match(fine(ask(g, 'approveRegistration', { recordId: now_.recordId, worker: { category: 'Monthly' } })).empId, /-M-/); assert.match(fine(ask(g, 'approveRegistration', { recordId: old.recordId, worker: { category: 'Daily' } })).empId, /-D-/, 'the choice of HR counts, not the old form');
+});
+
 test('A rejected registration is erased by HR at once, or by the daily job after 90 days', () => {
   const g = readyGoogle(), send_ = last => { const r = fine(g.post({ action: 'register', ...form({ personal: { ...form().personal, phone: MOBILE.slice(0, 9) + last }, identity: { ...form().identity, aadhaar: other(last) } }) })); return row(g, 'Registrations', r.regId); }, a = send_('1'), b = send_('2'), c = send_('3'), d = send_('4');
   assert.ok(!JSON.stringify(g.table('Change_History_HR')).includes('Rakesh'), 'new history lines hold no details');
