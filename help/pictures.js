@@ -128,7 +128,7 @@ self.BALSONS_PICTURES = {
    ],
    "registrations": [
     { "file": "hr-registrations-1.webp", "w": 1118, "h": 364 },
-    { "file": "hr-registrations-2.webp", "w": 916, "h": 1413 }
+    { "file": "hr-registrations-2.webp", "w": 916, "h": 1209 }
    ],
    "workers": [
     { "file": "hr-workers-1.webp", "w": 1118, "h": 587 },
