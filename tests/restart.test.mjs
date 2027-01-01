@@ -52,6 +52,6 @@ test('A second run is safe and marks with the next ending', () => {
 test('In LIVE it runs only when exactly the counted records stand there, and stops before any change otherwise', () => {
   const expects = x => `RESTART_EXPECTS.TEST = ${JSON.stringify(x)}`, g = ready();
   g.run(expects({})); assert.match(stopped(g), /Employees has \d+ records, not 0/);
-  g.run('RESTART_EXPECTS.TEST = null'); g.run("setJson_('SYNC_gate', { at: 1, waiting: 2 })"); assert.match(stopped(g), /gate has 2 entries waiting/); g.run("delProp_('SYNC_gate')");
+  g.run("setJson_('SYNC_gate', { at: 1, waiting: 2 })"); assert.match(stopped(g), /gate has 2 entries waiting/); g.run("delProp_('SYNC_gate')"); g.run('RESTART_EXPECTS.TEST = null');
   const emp = g.table('Employees').find(e => e.category === 'Daily').empId; make(g, 'store', 'Loans', { itemId: 'SAMPLE-001', empId: emp, qty: 1, due: day(3) }); assert.match(stopped(g), /tools on loan/);
 });

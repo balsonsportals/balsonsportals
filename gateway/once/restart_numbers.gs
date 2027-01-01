@@ -10,7 +10,7 @@
  * It stops before the first change when something stands there that was not expected, see RESTART_EXPECTS. */
 const RESTART_TABLES = ['Material_Inward', 'Material_Outward', 'Challans', 'Challan_Items', 'Visitors', 'Vehicles', 'Worker_Movements', 'Agency_Drafts',
   'Loans', 'Loan_Returns', 'Tool_Passes', 'Gate_Acceptance', 'Stock_Counts', 'Rentals', 'Money_Moves', 'Advances', 'Expenses', 'Expense_Lines', 'Reimbursements', 'Cash_Counts'];
-/* How many records may stand in these tables, counted just before. A table that is not named must be empty. null: no limit (TEST). */
+/* How many records may stand in these tables, counted just before. A table that is not named must be empty. null: no limit, and a device of TEST that still holds an invented entry does not matter. */
 const RESTART_EXPECTS = { LIVE: { Challans: 1, Challan_Items: 1, Money_Moves: 1, Employees: 1, Compliance: 4, Registrations: 1 }, TEST: null };
 
 /** Looks and reports only. */
@@ -60,7 +60,7 @@ function restartNumbers() {
 function restartPlan_() {
   const want = RESTART_EXPECTS[ENVIRONMENT], lines = ['BEFORE, ' + ENVIRONMENT + ', ' + indiaTime_()], map = {}, known = {}, wrong = [];
   if (live_('Loans', 'status', 'Open').length) wrong.push('Store has tools on loan');
-  D.SEATS.forEach(function (s) { const w = json_('SYNC_' + s, null); if (w && w.waiting) wrong.push(s + ' has ' + w.waiting + ' entries waiting on a device'); });
+  D.SEATS.forEach(function (s) { const w = json_('SYNC_' + s, null); if (want && w && w.waiting) wrong.push(s + ' has ' + w.waiting + ' entries waiting on a device'); });
   HR_ORDER.concat(RESTART_TABLES).forEach(function (t) {
     const keys = column_(t, D.TABLES[t].key), open = keys.filter(function (k) { return !isOld_(k); });
     keys.forEach(function (k) { known[k] = true; });
