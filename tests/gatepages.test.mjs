@@ -1,6 +1,7 @@
 /* The Main Gate Portal in a real Chrome, with the Google stand-in behind it. Every person, vehicle and company here is invented. */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { readyGoogle, code } from './google-emulator.mjs';
 import * as W from './browser.mjs';
@@ -165,4 +166,19 @@ test('R-GT-07 Admin opens the Gate, text is never run as code, and the device ke
   await a.go('visitors'); await p.fill('#f-name', 'Admin Visitor'); await p.fill('#f-host', 'Test Host'); await a.send('#v-form', /saved/); assert.equal(row(g, 'Visitors', 'name', 'Admin Visitor').status, 'Inside');
   const kept = await p.evaluate(async () => { let t = JSON.stringify(localStorage) + JSON.stringify(sessionStorage); for (const i of await indexedDB.databases()) { const db = await new Promise(ok => { const r = indexedDB.open(i.name); r.onsuccess = () => ok(r.result); }); for (const s of db.objectStoreNames) { const l = await new Promise(ok => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); }); t += JSON.stringify(l, (k, v) => v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? new TextDecoder().decode(v) : v); } db.close(); } return t; }); for (const x of ['Test Visitor', 'Test Driver', MOBILE, g.pins.admin]) assert.ok(!kept.includes(x), x); await a.end();
 });
+});
+test('After the restart of the numbers on 1 January 2027 a device of the Gate gives its old numbers away and starts at 1', async () => {
+  const a = await gate({ prepare: g => { g.as('gate', 'reserveNumbers', { series: 'CHL', count: 20 }); } }), { g, p } = a, fy = (await p.evaluate(() => window.BALSONS.records.numbersLeft('CHL')))[0].match(/\d\d-\d\d/)[0]; assert.equal((await p.evaluate(() => window.BALSONS.records.numbersLeft('CHL')))[0], `BHLS-CHL-${fy}-0021`);
+  vm.runInContext(readFileSync(new URL('../gateway/once/restart_numbers.gs', import.meta.url), 'utf8'), g.context); g.run('restartNumbers()'); await a.go('data');
+  await a.says(() => p.click('#d-return'), /unused numbers were returned/); assert.deepEqual(await p.evaluate(async () => [await window.BALSONS.records.numbersLeft('CHL'), await window.BALSONS.records.numbersLeft('IN')]), [[], []]);
+  await p.evaluate(async () => { for (const s of ['CHL', 'IN', 'OUT', 'VIS']) await window.BALSONS.records.topUp(s, 20); }); assert.deepEqual(await p.evaluate(async () => [(await window.BALSONS.records.numbersLeft('CHL'))[0], (await window.BALSONS.records.numbersLeft('IN'))[0]]), [`BHLS-CHL-${fy}-0001`, 'IN-0001']); await a.end();
+});
+test('A device of the Gate throws the numbers away by itself that it had before 1 January 2027', async () => {
+  const a = await gate(), { p } = a, kv = f => p.evaluate(f);
+  const fy = (await p.evaluate(() => window.BALSONS.records.numbersLeft('CHL')))[0].match(/\d\d-\d\d/)[0];
+  await p.evaluate(fy => window.BALSONS.storage.tx('kv', 'readwrite', s => { s.delete('numbers-2027:gate:CHL'); s.delete('numbers-2027:gate:IN'); s.put(['BHLS-CHL-' + fy + '-0907', 'BHLS-CHL-' + fy + '-0908'], 'numbers:gate:CHL'); s.put(['IN-0907'], 'numbers:gate:IN'); }), fy);
+  const left = () => kv(async () => [await window.BALSONS.records.numbersLeft('CHL'), await window.BALSONS.records.numbersLeft('IN'), await window.BALSONS.storage.get('numbers:gate:CHL'), await window.BALSONS.storage.get('numbers:gate:IN')].map(x => x || null));
+  assert.deepEqual(await left(), [[], [], null, null]);      // also without internet: an old number is never offered
+  await kv(async () => { for (const s of ['CHL', 'IN']) await window.BALSONS.records.topUp(s, 20); });
+  const [chl, inn] = await left(); assert.equal(chl.length, 20); assert.equal(inn.length, 20); assert.ok(!chl.concat(inn).some(n => /090[78]$/.test(n))); await a.end();
 });
