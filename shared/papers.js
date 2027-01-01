@@ -4,7 +4,7 @@
   'use strict';
   const B = root.BALSONS, X = B.session, doc = root.document;
   const LIB = 'libs/reading/', LONG = 2400, HEAVY = 1.9 * 1024 * 1024 * 4 / 3, MOST = 40, FILES = 'image/*,application/pdf';
-  const problem = e => e.code === 'OFFLINE' || e.code === 'SIGN_IN_REQUIRED' ? 'The reading needs the internet and your seat to be connected.' : e.message;
+  const problem = e => e.code === 'OFFLINE' || e.code === 'SIGN_IN_REQUIRED' ? 'The reading needs the internet and your seat to be connected.' : X.say(e);
   /** Why nothing can be read now: the reading is not switched on in the script. use: the portal that asks, when it is not Purchase. */
   let off = '', use = '';
 

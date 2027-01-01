@@ -38,7 +38,7 @@
     try { const m = await fn(b); if (typeof m === 'string') U.toast(m); } catch (e) { U.toast(problem(e)); if (!e.code) root.console.error(e); }
     if (b.isConnected) { b.disabled = false; b.removeAttribute('aria-busy'); }
   }
-  const problem = (e, what) => e.code === 'OFFLINE' || e.code === 'SIGN_IN_REQUIRED' ? (what || 'This step') + ' needs the internet and your seat to be connected. Nothing was changed.' : e.message;
+  const problem = (e, what) => e.code === 'OFFLINE' || e.code === 'SIGN_IN_REQUIRED' ? (what || 'This step') + ' needs the internet and your seat to be connected. Nothing was changed.' : X.say(e);
   const syncNow = U.syncNow;
   /** Asks the gateway for a step that needs it, after everything that waits was sent, and keeps the records that come back. */
   async function direct(action, body, time) {
@@ -88,7 +88,7 @@
     portal = o.portal; drawing = o.everyDraw; add('help', 'Manual & Help/FAQ', B.help.view(portal));
     B.start({ portal: portal, scan: o.scan, scanDirect: o.scanDirect, ready: () => {
       const who = () => { const me = X.me(); if (me) { $('who').textContent = me.operator + ' on duty'; $('seat').textContent = D.LABEL[me.seat] + (me.mode && me.mode !== D.MODES[me.seat][0] ? ', ' + me.mode : ''); } };
-      const old = () => { const g = X.me() && X.me().config.gateway; $('old').hidden = !g || g === D.VERSION; $('old').textContent = 'The Google script is another version (' + g + ') than this page (' + D.VERSION + '). Please tell Admin. Until then some buttons will not work.'; };
+      const old = () => { const g = X.me() && X.me().config.gateway; $('old').hidden = !g || g === D.VERSION; $('old').textContent = 'The portal is being updated. Some buttons will not work for a short time. If this line stays, please tell Admin.'; };
       ['entered', 'changed'].forEach(n => { X.on(n, old); X.on(n, who); }); old(); who();
       F.start(Object.assign({ head: headOf, view: () => view }, o));
       $('main').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) run(b.dataset.go); const k = e.target.closest('.ad-choice button'); if (k) { const f = $(k.parentElement.dataset.for); f.value = k.dataset.value; f.dispatchEvent(new Event('input')); } const s = e.target.closest('[data-sync]'); if (s) busy(s, syncNow); });

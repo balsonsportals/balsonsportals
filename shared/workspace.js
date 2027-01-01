@@ -108,7 +108,7 @@
         '<div class="bp-field" id="w-reason-box" hidden><label for="w-reason">Reason</label><input id="w-reason" maxlength="500"></div><div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn" type="submit">Save</button><button type="button" class="bp-btn soft" id="w-cancel">Cancel</button></div></form>', box => {
         const el = box.querySelector('form');
         $('w-cancel').onclick = () => U.closeWindow();
-        if (left) $('w-open').onclick = async () => { try { Object.assign(opened, (await X.call('reveal', { table: o.table, recordId: o.rec.recordId })).fields); draw(true); } catch (e) { box.querySelector('.bp-msg').textContent = e.message; } };
+        if (left) $('w-open').onclick = async () => { try { Object.assign(opened, (await X.call('reveal', { table: o.table, recordId: o.rec.recordId })).fields); draw(true); } catch (e) { box.querySelector('.bp-msg').textContent = X.say(e); } };
         U.onSubmit(el, el.querySelector('.bp-msg'), async () => {
           mark(el);
           const typed = read(el, o.table, names), data = {};
@@ -144,7 +144,7 @@
         const list = (await X.call('history', { table: table, recordId: rec.recordId })).history.reverse(), text = (n, v) => v === '' || v === undefined || v === null ? '(empty)' : D.field(table, n) && !/^\(|\u2022/.test(v) ? show(table, n, v) : String(v);
         if (!box.isConnected) return;
         box.innerHTML = '<ul class="bp-list">' + list.map(h => '<li><b>' + esc({ create: 'Created', update: 'Changed', cancel: 'Cancelled' }[h.operation]) + '</b> by ' + esc(h.operator) + ' (' + esc(D.LABEL[h.seat] || h.seat) + '), ' + esc(when(h.madeAt)) + (h.reason ? '<br>Reason: ' + esc(h.reason) : '') + (h.operation === 'update' ? Object.entries(h.changes).filter(e => Array.isArray(e[1]) || e[1] === '(private)').map(([n, c]) => '<br><span class="bp-muted">' + esc((D.field(table, n) || {}).heading || n) + ':</span> ' + (Array.isArray(c) ? esc(text(n, c[0])) + ' \u2192 <b>' + esc(text(n, c[1])) + '</b>' : 'private detail changed')).join('') : '') + '</li>').join('') + '</ul>';
-      } catch (e) { if (box.isConnected) box.innerHTML = '<div class="bp-note warn">' + esc(e.code === 'OFFLINE' ? 'The history opens only with internet.' : e.message) + '</div>'; }
+      } catch (e) { if (box.isConnected) box.innerHTML = '<div class="bp-note warn">' + esc(e.code === 'OFFLINE' ? 'The history opens only with internet.' : X.say(e)) + '</div>'; }
     });
   }
 
@@ -195,11 +195,11 @@
     /** A column with next: Enter sends the value and opens the same column of the next row at once. The answer comes as a message. */
     const onward = () => {
       const v = read(holder, table, [c.name])[c.name], tr = td.parentElement; if (v === '' || c.reason && c.reason(r, v)) { save(); return; }
-      let list; try { list = c.entries ? c.entries(r, v, '') : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId }]]; } catch (e) { msg.textContent = e.message; return; }
+      let list; try { list = c.entries ? c.entries(r, v, '') : [[o.table, 'update', { [c.name]: v }, { recordId: r.recordId }]]; } catch (e) { msg.textContent = X.say(e); return; }
       over = true; td.innerHTML = '<b>' + esc(v) + '</b>'; let n = tr.nextElementSibling; while (n && !n.querySelector('[data-k="' + b.dataset.k + '"]')) n = n.nextElementSibling;
       if (n) n.querySelector('[data-k="' + b.dataset.k + '"]').click(); else { U.clean(); X.emit('records'); }
       send(list).then(a => { U.toast(r.itemId ? r.itemId + ': ' + v + (a[0].state === 'saved' ? ' is saved.' : a[0].state === 'clash' ? ' was changed in two places. Open Links to choose.' : ' is safe on this device and will be sent.') : U.outcome(a[0], c.label + ' ' + v)); again(tr, td); },
-        e => { td.innerHTML = before + '<div class="bp-bad">' + esc(v) + ' was not saved. ' + esc(e.message) + '</div>'; U.toast((r.itemId || c.label) + ': ' + v + ' was not saved. ' + e.message); }).then(() => X.emit('records'));
+        e => { td.innerHTML = before + '<div class="bp-bad">' + esc(v) + ' was not saved. ' + esc(X.say(e)) + '</div>'; U.toast((r.itemId || c.label) + ': ' + v + ' was not saved. ' + X.say(e)); }).then(() => X.emit('records'));
     };
     const save = async () => {
       if (over) return;
@@ -211,7 +211,7 @@
         const why = c.reason && c.reason(r, v);
         if (why) { leave(); ask('Reason needed', why, 'Save', async t => { await go(t); }, { calm: true }); return; }
         await go('');
-      } catch (e) { over = false; i.disabled = false; holder.querySelector('.bp-muted:last-child').remove(); msg.textContent = e.message; i.focus(); }
+      } catch (e) { over = false; i.disabled = false; holder.querySelector('.bp-muted:last-child').remove(); msg.textContent = X.say(e); i.focus(); }
     };
     i.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); leave(); } else if (e.key === 'Enter' && i.tagName !== 'TEXTAREA') { e.preventDefault(); if (c.next) onward(); else save(); } };
     i.onblur = () => { if (!i.disabled) save(); };

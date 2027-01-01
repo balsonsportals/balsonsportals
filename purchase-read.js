@@ -47,7 +47,7 @@
     if (work) { U.toast('The files before these are still being read.'); return; }
     const list = Array.from(files || []); if (!list.length) return; const pages = [], bad = []; B.papers.again(); work = { done: 0, all: 0 }; show();
     try {
-      for (const f of list) { try { pages.push(...await pagesOfFile(f)); } catch (e) { bad.push(e.message || f.name + ' could not be opened.'); } }
+      for (const f of list) { try { pages.push(...await pagesOfFile(f)); } catch (e) { bad.push(X.say(e) || f.name + ' could not be opened.'); } }
       if (pages.length > MOST) { bad.push('At most ' + MOST + ' pages can be read at once. The rest was left out.'); pages.length = MOST; }
       work.all = pages.length; show(); await readAll(pages, n => { work.done = n; show(); });
       if (into) { into.pages = into.pages.concat(pages); understand(into); } else papers = papers.concat(I.group(pages).map(g => made(g.map(i => pages[i]))));

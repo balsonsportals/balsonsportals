@@ -115,7 +115,7 @@
     const now = operation === 'create' ? {} : B.records.list(table).find(r => r.recordId === more.recordId);
     if (!now) throw X.fail('NOT_FOUND', 'That record is not on this device.');
     const clean = {};
-    Object.keys(data || {}).forEach(k => { const c = D.field(table, k); if (!c) throw new Error('The field ' + k + ' is not in the dictionary.'); clean[k] = C.clean(c, data[k]); });
+    Object.keys(data || {}).forEach(k => { const c = D.field(table, k); if (!c) throw new Error('This entry cannot be saved. Please tell Admin. (' + k + ')'); clean[k] = C.clean(c, data[k]); });
     if (operation !== 'cancel') {
       const full = {};
       D.TABLES[table].fields.forEach(c => { full[c.name] = clean[c.name] !== undefined && clean[c.name] !== '' ? clean[c.name] : now[c.name] !== undefined && clean[c.name] === undefined ? now[c.name] : c.start !== undefined && operation === 'create' ? c.start : ''; });
@@ -155,19 +155,19 @@
       if (!next) await X.sendEvents();                                // an exchange brings the news first: nobody waits for the log
     } catch (e) {
       if (!X.me()) return;                                            // locked while sending. The entries are still stored.
-      lastError = e.message;
+      lastError = X.say(e);
       if (!e.code) throw e;
     }
   }
   async function sendEntries(part) {
     const r = await X.call('save', { entries: part.map(q => ({ code: q.code, table: q.table, operation: q.operation, recordId: q.recordId, base: q.base, data: q.data, reason: q.reason, at: q.at, operator: q.operator, hr: q.hr })) });
-    let retry = r.results.length ? '' : 'The server did not answer about these entries.';      // it may answer about the first ones only: the rest goes out in the next request
+    let retry = r.results.length ? '' : 'There was no answer about these entries. They are sent again.';      // it may answer about the first ones only: the rest goes out in the next request
     for (const a of r.results) {
       const q = part.find(x => x.code === a.code);
       if (!q) continue;
       if (a.state === 'saved' || a.state === 'already' || a.state === 'clash') await settled(q, a);
-      else if (a.state === 'refused') await refused(q, a.error);
-      else retry = a.error;
+      else if (a.state === 'refused') await refused(q, X.plain(a.error));
+      else retry = X.plain(a.error);
     }
     if (retry) throw X.fail('BUSY', retry);
   }
@@ -176,7 +176,7 @@
       const r = await X.call('upload', Object.assign({}, q.info, { code: q.code, at: q.at, operator: q.operator, hr: q.hr, file: q.file }), 180000);
       await settled(Object.assign(q, { table: q.info.kind === 'signOff' ? 'Sign_Offs' : 'Vault_Documents' }), r);
     } catch (e) {
-      if (['BAD_INPUT', 'NOT_ALLOWED'].includes(e.code)) await refused(q, e.message); else throw e;
+      if (['BAD_INPUT', 'NOT_ALLOWED'].includes(e.code)) await refused(q, X.say(e)); else throw e;
     }
   }
   async function settled(q, a) {
@@ -272,7 +272,7 @@
       try { await send(); } finally { next = null; }
       if (lastError) return false;
       receiving++;
-      try { await receive(); await X.sendEvents(); return true; } catch (e) { lastError = e.message; if (!e.code) throw e; return false; } finally { receiving--; changed(); }
+      try { await receive(); await X.sendEvents(); return true; } catch (e) { lastError = X.say(e); if (!e.code) throw e; return false; } finally { receiving--; changed(); }
     })();
     return mine;
   }

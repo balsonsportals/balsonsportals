@@ -17,7 +17,7 @@
   }
   async function load() {
     if (!m) { say('This is not a tool code', 'यह औज़ार का कोड नहीं है', 'Scan the QR code on the label of the tool.'); return; }
-    if (!cfg.gateway) { say('Not open yet', 'अभी चालू नहीं है'); return; }
+    if (!cfg.gateway) { say('Closed at the moment', 'अभी बंद है'); return; }
     say('Opening the tool card', 'औज़ार का कार्ड खुल रहा है');
     let r; try { r = await ask(); } catch (e) { say('No connection', 'इंटरनेट नहीं है', 'The tool card needs internet. Inside the Store Portal, Scan also works without it.', true); return; }
     if (!r.ok) { say('The card could not be opened', 'कार्ड नहीं खुल सका', r.error, true); return; }

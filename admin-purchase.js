@@ -130,7 +130,7 @@
   }
   /** Report R04 with prices and the vendor reports: the same that Purchase prints. */
   function report(h) {
-    const E = B.reports.engine({ card: h.card, button: h.button, search: h.search, pick: h.pick, draw: h.draw, problem: e => e.message }, { item: id => C.isOther(id) ? buyable(id) : R.find('Tools', 'itemId', id), cats: Object.keys(D.SERIES.ITEM.letters), title: 'Reports of the buying', intro: 'Report R04, and the twelve vendor reports.', route: 'report' });
+    const E = B.reports.engine({ card: h.card, button: h.button, search: h.search, pick: h.pick, draw: h.draw, problem: e => X.say(e) }, { item: id => C.isOther(id) ? buyable(id) : R.find('Tools', 'itemId', id), cats: Object.keys(D.SERIES.ITEM.letters), title: 'Reports of the buying', intro: 'Report R04, and the twelve vendor reports.', route: 'report' });
     return E.screen([B.reports.procurement(E, live, true)].concat(N.reports(E, { live: live, book: () => now().book, got: got, item: goodsOf })));
   }
   B.adminBuy = { grave: grave, proposed: proposed, drawMore: drawMore, waiting: waiting, late: late, due: due, orderedIn: orderedIn, monthName: monthName, open: open, drawAsks: drawAsks, view: view, report: report, rupees: rupees, vendorName: vendorName, linesOf: linesOf, billsOf: billsOf, totalOf: totalOf, state: state, way: way, paper: paper };
