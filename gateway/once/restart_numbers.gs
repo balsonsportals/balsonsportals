@@ -13,6 +13,11 @@ const RESTART_TABLES = ['Material_Inward', 'Material_Outward', 'Challans', 'Chal
 /* How many records may stand in these tables, counted just before. A table that is not named must be empty. null: no limit, and a device of TEST that still holds an invented entry does not matter. */
 const RESTART_EXPECTS = { LIVE: { Challans: 1, Challan_Items: 1, Money_Moves: 1, Employees: 1, Compliance: 4, Registrations: 1 }, TEST: null };
 
+/** Afterwards: the daily check by hand, and the next number of every series. Reads only. */
+function restartCheck() {
+  const l = checkEverything() + '\nNEXT NUMBERS | ' + rows_('Counters').map(function (c) { return c.series + c.nextNumber; }).join(' | ') + '\nRESERVED NOW | ' + rows_('Number_Blocks').map(function (b) { return b.series + ' ' + b.from + '-' + b.to; }).join(' | ');
+  console.log(l); return l;
+}
 /** Looks and reports only. */
 function restartLook() { checkOwner_(); const l = restartPlan_().lines.join('\n'); console.log(l); return l; }
 function restartNumbers() {

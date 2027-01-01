@@ -26,7 +26,7 @@ const used = g => {
 
 test('Every paper of HR, Gate, Store and Expense starts at 1, Purchase goes on, and no record or link is lost', () => {
   const g = ready(), u = used(g), fy = FY(u.c), before = Object.fromEntries(Object.keys(D.TABLES).filter(t => D.TABLES[t].key).map(t => [t, g.table(t).length]));
-  assert.match(g.run('restartNumbers()'), /NUMBERS STARTED AGAIN/);
+  assert.match(g.run('restartNumbers()'), /NUMBERS STARTED AGAIN/); assert.match(g.run('restartCheck()'), /NEXT NUMBERS .*IN-1 /);
   for (const t in before) assert.equal(g.table(t).length, before[t], t);
   const c = row(g, 'Challans', u.c + '-OLD1'); assert.equal(c.status, 'Open'); assert.equal(g.table('Challan_Items')[0].ref, c.ref); assert.equal(g.table('Vault_Documents').find(d => d.title === 'Challan photo').reference, c.ref);
   assert.equal(g.table('Advances')[0].moveId, `BHLS-MNY-${fy}-0003-OLD1`); assert.equal(g.table('Expense_Lines')[0].expenseId, u.e + '-OLD1'); assert.equal(g.table('Vault_Documents').find(d => d.title === 'Bill of lunch').reference, u.e + '-OLD1');
