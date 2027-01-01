@@ -131,6 +131,19 @@ test('R-SH-09, R-HR-13 every printed document shows its reference and the time o
   const c = make(g, 'gate', 'Material_Inward', { date: day(0), party: 'Sample', description: 'Rods', qty: 1, unit: 'KG' }).key; const b = await on(g, 'gate'); await b.go('reports'); await b.p.locator('#main button, main button').filter({ hasText: /Print|report/i }).first().click(); const rep = await b.paper(); assert.match(rep, new RegExp(c)); assert.match(rep, time); await b.end(); await a.end();
 });
 
+// The owner asked for it on 1 Jan 2027, with a letter of BALSONS as the sample: thin, black, square, 7 mm from the edge.
+test('Every page of every paper has the box border, and cards, labels and tags that are cut out have none', async () => {
+  const g = readyGoogle(), a = await on(g, 'admin'), { p } = a, rule = await p.evaluate(async () => {
+    const B = window.BALSONS, P = B.docs, out = {}, e = B.records.find('Employees', 'empId', 'BHLS-OR-D-001'), box = document.createElement('div'); box.style.width = '800px'; document.body.append(box);
+    const papers = { challan: P.challan({ ref: 'BHLS-CHL-26-27-0001', date: '2026-12-25', type: 'Returnable' }, [{ line: 1, description: 'Item', unit: 'NOS', qty: 2 }]), slip: P.slipPreview(e), report: P.sheet({ title: 'Report', reference: 'R-1', sections: [] }), lying: Object.assign(P.sheet({ title: 'Report', reference: 'R-2', sections: [] }), { page: 'A4 landscape' }), card: P.idCard(e, [], ''), cards: P.several([P.idCard(e, [], ''), P.idCard(e, [], '')], 'ID cards', 2), labels: await P.toolLabels(B.records.list('Tools').slice(0, 1)) };
+    for (const [k, d] of Object.entries(papers)) { const f = (await B.paper.preview(box, d.html, d)).frame, w = f.contentWindow, r = Array.from(f.contentDocument.styleSheets).flatMap(s => Array.from(s.cssRules)).find(x => x instanceof w.CSSPageRule).style, b = w.getComputedStyle(f.contentDocument.body); out[k] = [r.getPropertyValue('border-top-style'), r.getPropertyValue('border-top-color'), r.getPropertyValue('margin-top'), r.getPropertyValue('padding-top'), b.borderTopStyle]; }
+    box.remove(); return out;
+  });
+  for (const k of ['challan', 'slip', 'report', 'lying']) { assert.deepEqual(rule[k].slice(0, 3), ['solid', 'rgb(0, 0, 0)', '7mm'], k); assert.match(rule[k][3], /3mm|10\.6/); assert.equal(rule[k][4], 'solid', k + ' shows it on the screen too'); }
+  for (const k of ['card', 'cards', 'labels']) { assert.doesNotMatch(rule[k][0], /solid/, k); assert.equal(rule[k][4], 'none', k); }
+  await a.end();
+});
+
 test('R-SH-10 every CSV export of every portal opens in Excel: Hindi readable, one row for each record, the same columns in each row', async () => {
   const hindi = 'नमूना नाम, "दो"', g = readyGoogle(); make(g, 'hr', 'Employees', { category: 'Daily', name: hindi, trade: 'Rigger', dailyRate: 500 }); make(g, 'store', 'Tools', { category: 'Hardware & Fasteners', name: hindi, uom: 'EA', qty: 4 }); make(g, 'gate', 'Material_Inward', { date: day(0), party: hindi, description: hindi, qty: 1, unit: 'KG' }); make(g, 'gate', 'Material_Outward', { date: day(0), party: hindi, description: hindi, qty: 1, unit: 'KG', category: 'Consumables' });
   const parse = t => { const out = [[]]; let cell = '', q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; } else if (c === '"') q = true; else if (c === ',') { out.at(-1).push(cell); cell = ''; } else if (c === '\r') { out.at(-1).push(cell); cell = ''; } else if (c === '\n') out.push([]); else cell += c; } return out.slice(0, -1); };

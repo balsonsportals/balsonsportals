@@ -60,6 +60,8 @@ The pictures come from an invented site (`tools/manual/data.mjs`). A test stops 
 
 `letterhead.json` holds the company address, tax numbers and signatory for the printed documents. It is private and stays out of this repository. The pages receive it from the gateway after sign-in.
 
+Every page of every paper has the box border of the letters of BALSONS: 0.5 pt, black, square, 7 mm from the edge of the paper (`shared/print.js`, and `hr-public.css` for the receipt of the registration). The text stays 10 mm from the edge, so a layout does not move. A document with `cards: true` (ID cards, labels, tags) has none. Chrome and Edge draw it; another browser prints the paper without it.
+
 The tests run the gateway in an imitation of Google (`tests/google-emulator.mjs`). They do not prove that a version works in Google itself. That is tried in the TEST environment.
 
 ## Speed
