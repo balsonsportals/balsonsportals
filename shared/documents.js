@@ -1,6 +1,6 @@
 /* BALSONS v2027 printed documents. One layout for each document, used by every portal.
  * The layouts of the ID card (2.3 x 3.5 inches) and of Challan v4 were changed by the owner on 25 Dec 2026. They and the slips are locked. The company details come from the gateway, not from this file.
- * Each function returns { html, reference, title, page, margin, css, plain } for B.paper.print and B.paper.preview. */
+ * Each function returns { html, reference, title, page, margin, css, plain, cards } for B.paper.print and B.paper.preview. */
 (function (root) {
   'use strict';
   const B = root.BALSONS, D = root.BALSONS_DICTIONARY, C = root.BALSONS_CHECKS, esc = B.paper.esc, when = B.paper.when;
@@ -157,7 +157,7 @@ ${back}
 <span>&#9650; BACK SIDE</span>
 </div>
 </div>`;
-    return { html: html, reference: e.empId, title: 'ID card', plain: true, margin: '8mm' };
+    return { html: html, reference: e.empId, title: 'ID card', plain: true, cards: true, margin: '8mm' };
   }
 
   // ---------------------------------------------------------------- Challan v4
@@ -341,7 +341,7 @@ ${rows.join('')}
   /** Asset labels, 3 beside each other. The code opens the tool card. */
   async function toolLabels(tools) {
     const links = await Promise.all(tools.map(B.qr.toolLink));
-    return { reference: 'LABELS-' + C.todayIndia(), title: tools.length + ' QR labels', css: REPORT_CSS + '.lab{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lab>div{border:1.5px solid #0396AF;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;break-inside:avoid;font-size:10px;line-height:1.3;min-width:0}.lab img{width:68px;height:68px;flex:none}.lab b{display:block;font-size:12px;color:#003B47}.lab em{color:#C83233;font-style:normal;font-weight:700}',
+    return { reference: 'LABELS-' + C.todayIndia(), title: tools.length + ' QR labels', cards: true, css: REPORT_CSS + '.lab{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lab>div{border:1.5px solid #0396AF;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;break-inside:avoid;font-size:10px;line-height:1.3;min-width:0}.lab img{width:68px;height:68px;flex:none}.lab b{display:block;font-size:12px;color:#003B47}.lab em{color:#C83233;font-style:normal;font-weight:700}',
       html: HEAD('BALSONS Asset QR Labels', tools.length + ' labels') + '<div class="lab">' + tools.map((t, i) => '<div><img src="' + B.qr.image(links[i], 410) + '" alt=""><div><b>' + esc(t.itemId) + '</b>' + esc(String(t.name).slice(0, 48)) + '<br>Bin: ' + esc(t.bin || 'not set') + (t.certDueDate ? '<br><em>TPI: ' + esc(dmy(t.certDueDate)) + '</em>' : '') + '</div></div>').join('') + '</div>' };
   }
   /** A simple document from sections: [[title, [[label, value]] or { heads, rows }]]. Used for the Dossier. */
