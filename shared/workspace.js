@@ -136,7 +136,7 @@
   }
   function cancel(table, rec, what) {
     const id = rec[D.TABLES[table].key] || 'this entry';
-    ask('Cancel ' + id, what || 'The record leaves the working lists. It stays in the log with your reason, and its number is not used again.', 'Cancel the record', async why => U.outcome((await send([[table, 'cancel', {}, { recordId: rec.recordId, reason: why }]]))[0], 'The cancellation'));
+    ask('Cancel ' + id, what || 'The record leaves the working lists. It stays in the log with your reason, and its number is not used again.', 'Cancel the record', async why => { const a = (await send([[table, 'cancel', {}, { recordId: rec.recordId, reason: why }]]))[0]; lists.forEach(l => l.delete(rec.recordId)); return U.outcome(a, 'The cancellation'); });
   }
   async function history(table, rec) {
     U.openWindow('History of ' + (rec[D.TABLES[table].key] || 'this record'), '<p class="bp-muted">Loading\u2026</p>', async box => {
@@ -152,6 +152,7 @@
   /**
    * o: table, rows, empty, page, cols: [{ name, label, html(rec), edit: true or settings for input(), num, table and value(rec) when the value stands in another table }], actions(rec): [[label, run, kind]], pick: Set of chosen record codes
    * entries(rec, value, reason) of a column returns the entries to save, when the value does not belong to the record of the row itself.
+   * picked(): runs after every tick. only: the steps of this screen use only the ticks of the rows that the filter shows.
    * A row with _sum holds totals: it cannot be chosen.
    * A cell with edit is changed in the row: click or press Enter, type, Enter saves, Escape leaves it as it was.
    */
@@ -161,15 +162,44 @@
     return list.slice(0, first).map(b).join('') + (list.length > first ? '<button type="button" class="bp-mini dots" data-rest aria-expanded="false" aria-label="More steps">' + U.icon('more') + '</button><span class="rest" hidden>' + list.slice(first).map((a, k) => b(a, k + first)).join('') + '</span>' : '');
   }
   const rest = b => { const box = b.nextElementSibling; box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden)); };
+  /**
+   * The line over a list with ticks: Select all, how many are ticked, and Remove all ticks. o: rows, pick, picked and only, as for a list. drawn: so many rows are on the screen.
+   * Select all takes every row that the filter shows, also those behind "Show more". Ticks on rows that a filter hides stay, and the line names them, because the steps use them too.
+   * The boxes of the rows carry data-tick with the record code.
+   */
+  const PICK = '<div class="bp-pick"></div>', lists = new Set();
+  function ticking(el, o, drawn) {
+    const can = o.rows.filter(r => !r._sum), line = el.querySelector('.bp-pick'); lists.add(o.pick);
+    line.innerHTML = (can.length ? '<label><input type="checkbox" data-all><b>Select all' + (can.length > 1 ? ' ' + can.length : '') + '</b></label>' : '') + '<span role="status"></span><button type="button" class="bp-link" data-none>Remove all ticks</button>';
+    const show = () => {
+      const n = can.filter(r => o.pick.has(r.recordId)).length, away = o.only ? 0 : o.pick.size - n, more = can.length - drawn;
+      const i = line.querySelector('[data-all]'); if (i) { i.checked = n > 0 && n === can.length; i.indeterminate = n > 0 && n < can.length; }
+      el.querySelectorAll('[data-tick]').forEach(x => { x.checked = o.pick.has(x.dataset.tick); });
+      line.querySelector('span').textContent = (!n ? '' : n < can.length ? n + ' of ' + can.length + ' ticked.' : n === 1 ? '1 ticked.' : 'All ' + n + ' are ticked' + (more > 0 ? ', also the ' + more + ' behind Show more.' : '.')) + (!away ? '' : ' ' + away + (n ? ' more' : '') + (away === 1 ? ' is' : ' are') + ' ticked but not in this list.');
+      line.querySelector('[data-none]').hidden = !n && !away; line.hidden = !can.length && !away;
+    };
+    const changed = () => { show(); if (o.picked) o.picked(); };
+    line.querySelector('[data-none]').onclick = () => { o.pick.clear(); changed(); };
+    el.onchange = e => {
+      const i = e.target; if (i.type !== 'checkbox' || i.dataset.all === undefined && !i.dataset.tick) return;
+      (i.dataset.tick ? [i.dataset.tick] : can.map(r => r.recordId)).forEach(id => { if (i.checked) o.pick.add(id); else o.pick.delete(id); }); changed();
+    };
+    show();
+  }
+  /** The box "Select all" of a window or a short list: it ticks all boxes that can be ticked, and it follows them. boxes(): these boxes. done(): runs after it. */
+  function allTicks(all, boxes, done) {
+    const list = () => boxes().filter(i => !i.disabled), show = () => { const l = list(), n = l.filter(i => i.checked).length; all.checked = n > 0 && n === l.length; all.indeterminate = n > 0 && n < l.length; };
+    all.onchange = () => { list().forEach(i => { i.checked = all.checked; }); if (done) done(); }; list().forEach(i => i.addEventListener('change', show)); show();
+  }
   function grid(el, o) {
     if (el.querySelector('.bp-editing')) return;                       // never redraw under a person who is typing
     const max = Number(el.dataset.max) || o.page || 25, rows = o.rows.slice(0, max);
     const label = c => c.label || D.field(c.table || o.table, c.name).heading;
     const cell = (r, c) => c.html ? c.html(r) : esc(show(c.table || o.table, c.name, c.value ? c.value(r) : r[c.name]));
-    el.innerHTML = !o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
-      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick' + (r._sum ? ' none' : '') + '">' + (r._sum ? '' : '<input type="checkbox" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '"' + (o.pick.has(r.recordId) ? ' checked' : '') + '>') + '</td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
+    el.innerHTML = (o.pick ? PICK : '') + (!o.rows.length ? '<p class="bp-empty">' + esc(o.empty || 'Nothing here yet.') + '</p>' : '<div class="bp-grid-wrap"><table class="bp-grid"><thead><tr>' + (o.pick ? '<th><span class="bp-hide">Choose</span></th>' : '') + o.cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(label(c)) + '</th>').join('') + (o.actions ? '<th><span class="bp-hide">Actions</span></th>' : '') + '</tr></thead><tbody>' +
+      rows.map((r, i) => '<tr data-i="' + i + '">' + (o.pick ? '<td class="pick' + (r._sum ? ' none' : '') + '">' + (r._sum ? '' : '<input type="checkbox" data-tick="' + esc(r.recordId) + '" aria-label="Choose ' + esc(r[D.TABLES[o.table].key]) + '">') + '</td>' : '') + o.cols.map((c, k) => { const text = cell(r, c), html = text || '<span class="bp-muted">\u2014</span>', may = (typeof c.edit === 'function' ? c.edit(r) : c.edit) && r.status !== 'Cancelled' && !r._refused; return '<td data-label="' + esc(label(c)) + '" class="' + (c.num ? 'num' : '') + (text || may ? '' : ' none') + '">' + (may ? '<button type="button" class="bp-cell" data-k="' + k + '" title="Change ' + esc(label(c)) + '">' + html + '</button>' : html) + (k === 0 ? state(r) : '') + '</td>'; }).join('') +
         (o.actions ? '<td class="act">' + steps(o.actions(r)) + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
-      (o.rows.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + o.rows.length + ')</button>' : '');
+      (o.rows.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + o.rows.length + ')</button>' : ''));
     const left = el.dataset.open ? rows.findIndex(r => r.recordId === el.dataset.open) : -1, dots = left >= 0 && el.querySelector('tr[data-i="' + left + '"] [data-rest]'); if (dots) rest(dots);      // a new drawing leaves the open steps open
     el.onclick = e => {
       if (e.target.closest('[data-more]')) { el.dataset.max = max + 50; grid(el, o); return; }
@@ -179,7 +209,7 @@
       if (b.dataset.rest !== undefined) { rest(b); el.dataset.open = b.nextElementSibling.hidden ? '' : r.recordId; } else if (b.dataset.a !== undefined) o.actions(r)[b.dataset.a][1](r, b);
       else if (b.dataset.k !== undefined) editCell(el, b, r, o, o.cols[b.dataset.k]);
     };
-    if (o.pick) el.onchange = e => { const tr = e.target.closest('tr[data-i]'); if (!tr || e.target.type !== 'checkbox') return; const id = rows[tr.dataset.i].recordId; if (e.target.checked) o.pick.add(id); else o.pick.delete(id); if (o.picked) o.picked(); };
+    if (o.pick) ticking(el, o, rows.filter(r => !r._sum).length);
   }
   function editCell(el, b, r, o, c) {
     if (el.querySelector('.bp-editing')) return;
@@ -236,5 +266,5 @@
     });
   }
 
-  B.work = { money: money, readable: readable, loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime, undo: undo };
+  B.work = { money: money, readable: readable, loans: loans, input: input, read: read, mark: mark, send: send, form: form, record: record, ask: ask, cancel: cancel, history: history, grid: grid, PICK: PICK, ticking: ticking, allTicks: allTicks, steps: steps, rest: rest, csv: csv, csvCols: csvCols, show: show, state: state, tag: tag, matches: matches, nowLocal: nowLocal, isoTime: isoTime, undo: undo };
 })(self);
