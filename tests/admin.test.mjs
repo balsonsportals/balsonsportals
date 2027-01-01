@@ -71,7 +71,7 @@ test('ADM-06 to ADM-11, DOS-01 command centre: true figures, TBD apart, cards, t
   const a = await admin(), { p, g } = a; await p.waitForSelector('#k-events li');
   const tile = n => p.locator('#k-tiles .ad-tile').nth(n).innerText();
   assert.match(await tile(0), /Active workforce\s+3\b/); assert.match(await tile(1), /Open challans\s+0\b/); assert.match(await tile(2), /Store stock, all units\s+4\b[^]*1 items with a stock, 1 TBD/); assert.match(await tile(3), /Vault documents\s+0\b/);
-  assert.match(await p.textContent('#k-time'), /read from the server on/); assert.equal(await p.locator('#k-launch a[href^="https://drive.google.com/"]').count(), 4);
+  assert.match(await p.textContent('#k-time'), /Figures of /); assert.equal(await p.locator('#k-launch a[href^="https://drive.google.com/"]').count(), 4);
   assert.match(await p.innerText('#k-health'), /Main Gate[^]*Last backup[^]*Google storage/); assert.equal(await p.locator('#k-events li').count(), 8); assert.match(await p.innerText('#k-events'), /Test Admin/);
   assert.match(await p.innerText('#k-rules'), /HR\s+Employees\s+Main Gate\s+Employee ID, Name, Department, Status/); assert.doesNotMatch(await p.innerText('#k-rules'), /Aadhaar|Basic|Bank/);
   seed(g, 'store', HELMET); await p.click('#k-refresh'); await p.waitForFunction(() => /24/.test(document.querySelectorAll('#k-tiles .ad-tile')[2].innerText));
@@ -196,7 +196,7 @@ test('NEW-29, ST-14 a tool pass of Store leaves on a challan that Admin makes, a
 test('ADM-03, ADM-09, ADM-12, ADM-13, NEW-36 system: idle time, backup, connection, sync and reload', async () => {
   const a = await admin(), { p, g } = a, said = re => p.waitForFunction(r => new RegExp(r).test(document.querySelector('#sy-msg').textContent), re.source); await a.go('system'); await p.waitForSelector('#sy-health table');
   await p.fill('#sy-min', '1'); await p.click('#sy-idle [type=submit]'); await p.waitForFunction(() => /2 to 120/.test(document.querySelector('#sy-idle .bp-msg').textContent)); await p.fill('#sy-min', '30'); await a.says(() => p.click('#sy-idle [type=submit]'), /idle time was saved/); await p.waitForFunction(() => /^(29|30):/.test(document.querySelector('#bp-idle').textContent)); assert.equal(await p.inputValue('#sy-pct'), '70'); await p.fill('#sy-pct', '60'); await a.says(() => p.click('#sy-rent [type=submit]'), /level was saved/); assert.equal(String(g.table('Settings').find(x => x.name === 'rentPercent').value), '60');
-  await p.click('#sy-backup'); await said(/5 databases copied/); assert.match(await p.innerText('#sy-health'), /Expense Manager\s+With Admin\s+With Admin\s+\d+/); await p.waitForFunction(() => /Last backup\s*Done/.test(document.querySelector('#sy-health').textContent)); await p.click('#sy-test'); await said(/TEST gateway answered/);
+  await p.click('#sy-backup'); await said(/5 copies were saved/); assert.match(await p.innerText('#sy-health'), /Expense Manager\s+With Admin\s+With Admin\s+\d+/); await p.waitForFunction(() => /Last backup\s*Done/.test(document.querySelector('#sy-health').textContent)); await p.click('#sy-test'); await said(/The portal answered in/);
   seed(g, 'store', HELMET); await a.says(() => p.click('#sy-sync'), /Up to date/); assert.equal(await p.evaluate(() => window.BALSONS.records.list('Tools').length), 3); await a.says(() => p.click('#sy-reload'), /loaded again/); assert.equal(await p.evaluate(() => window.BALSONS.records.list('Tools').length), 3); await a.end();
 });
 
@@ -211,7 +211,7 @@ test('R-AD-03, DOS-02 to DOS-06, NEW-37 search, combined list, filters, detail, 
 });
 
 test('Before the Google script is updated, the Admin Portal says so and still opens', async () => {
-  const a = await admin({}, g => g.run("D.VERSION = '2027.2';")), { p } = a; assert.match(await p.innerText('#old'), /Google script is older than this page/); for (const v of VIEWS) await a.go(v);
+  const a = await admin({}, g => g.run("D.VERSION = '2027.2';")), { p } = a; assert.match(await p.innerText('#old'), /The portal is being updated/); for (const v of VIEWS) await a.go(v);
   // after the update a reload is enough, without a new sign-in
   const newest = await p.evaluate(() => window.BALSONS_DICTIONARY.VERSION); a.g.run(`D.VERSION = '${newest}';`); await p.reload(); await p.waitForSelector('#bp-bar'); await p.waitForFunction(() => document.querySelector('#old').hidden && window.BALSONS.session.me().config.gateway === window.BALSONS_DICTIONARY.VERSION); await a.end();
 });

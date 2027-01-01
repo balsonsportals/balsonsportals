@@ -34,7 +34,7 @@
       return bad.length ? 'Not accepted: ' + bad[0].error : wait ? C.many(wait, 'mark waits', 'marks wait') + ' on this device and will be sent when the internet is back.' : todo.length > 1 ? todo.length + ' marks were saved.' : '';
     }
     /** One tap. The screen shows it at once. */
-    const tap = (w, date, mark, ot) => { const r = book().get(w.empId + '|' + date); put([{ w: w, empId: w.empId, date: date, mark: mark, otHours: ot !== undefined ? ot : (mark === 'A' || mark === 'L' || !mark) && r && r.otHours ? '' : undefined }]).then(t => { if (/^Not accepted/.test(t)) U.toast(t); }, e => U.toast(e.message)); };
+    const tap = (w, date, mark, ot) => { const r = book().get(w.empId + '|' + date); put([{ w: w, empId: w.empId, date: date, mark: mark, otHours: ot !== undefined ? ot : (mark === 'A' || mark === 'L' || !mark) && r && r.otHours ? '' : undefined }]).then(t => { if (/^Not accepted/.test(t)) U.toast(t); }, e => U.toast(X.say(e))); };
 
     // ---- One day
     function dayHtml() {
@@ -106,7 +106,7 @@
     function overtime(w, d, r) { U.openWindow('Overtime of ' + w.name, '<form><p>' + esc(P.dmy(d)) + '</p>' + W.input(o.table, 'otHours', { id: 'ot-h', value: r.otHours, hint: '0 to 16 hours, in steps of 0.5' }) + '<div class="bp-msg" role="alert"></div><button class="bp-btn" type="submit">Save</button></form>', box => { U.onSubmit(box.querySelector('form'), box.querySelector('.bp-msg'), async () => { const v = U.val('ot-h') === '' ? '' : Number(U.val('ot-h').replace(',', '.')), t = await put([{ w: w, empId: w.empId, date: d, mark: r.mark, otHours: v }]); if (/^Not accepted/.test(t)) throw X.fail('BAD_INPUT', t); U.closeWindow(true); }); }); }
     function monthDraw() {
       const from = s.month + '-01', to = Y.monthEnd(s.month), dates = Y.dates(from, to), at = book(), l = list(from, to), box = $(id('grid')), x = box.scrollLeft, y = box.scrollTop, on = document.activeElement, back = on && box.contains(on) && on.dataset.d ? [on.dataset.w, on.dataset.d] : null;
-      $(id('note')).innerHTML = from < H.oldest() ? '<div class="bp-note">This device keeps ' + KEEP + ' days of the muster. Days before ' + esc(P.dmy(H.oldest())) + ' are safe on the server and are not shown here.</div>' : '';
+      $(id('note')).innerHTML = from < H.oldest() ? '<div class="bp-note">This device keeps ' + KEEP + ' days of the muster. Days before ' + esc(P.dmy(H.oldest())) + ' are safe in the main records and are not shown here.</div>' : '';
       const stop = new Map(l.map(w => [w.empId, o.banner && o.lock(w, from) || '']));
       box.innerHTML = l.length ? '<table><thead><tr><th>Worker</th>' + dates.map(d => { const g = new Date(d + 'T00:00:00Z').getUTCDay(); return '<th' + (g ? '' : ' class="sun"') + '>' + Number(d.slice(8)) + '<small>' + LETTER[g] + '</small></th>'; }).join('') + (o.totals || ['Days', 'OT']).map(t => '<th>' + t + '</th>').join('') + '</tr></thead><tbody>' + l.slice(0, 150).map(w => {
         const marks = dates.map(d => at.get(w.empId + '|' + d)), n = count(marks), work = n.P + n.HD / 2;

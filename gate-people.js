@@ -31,7 +31,7 @@
         if (here) { const t = await G.markOut('Worker_Movements', here, w.name); if (t) done(t); return; }
         const why = warn.length ? U.val('wk-why') : ''; if (warn.length && why.length < 3) throw X.fail('BAD_INPUT', 'Write who allowed it and why.');
         const a = await W.send([['Worker_Movements', 'create', { empId: w.empId, timeIn: G.nowIso(), warning: warn.join(' ').slice(0, 300), note: why }]]); U.clean(); done(U.outcome(a[0], w.name + ', check in'));
-      } catch (e) { if (!e.code) throw e; msg.textContent = e.message; if ($('wk-why')) $('wk-why').focus(); }
+      } catch (e) { if (!e.code) throw e; msg.textContent = X.say(e); if ($('wk-why')) $('wk-why').focus(); }
     });
   }
   /** A worker card that is scanned on any screen opens here, and never goes into a material field. */

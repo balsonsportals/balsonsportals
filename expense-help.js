@@ -38,8 +38,8 @@
         'सीमा बदलें और बजट रखें', ['मेन्यू में Limits and budgets दबाएँ। हर सीमा का अभी का मान दिखता है।', 'Change दबाएँ, नया मान और किस दिन से लागू है, लिखें। बंद दिनों का पुराना मान बना रहता है।', 'Set a budget दबाएँ: सभी खर्च, एक श्रेणी या एक चीज़ के लिए। पोर्टल 80 % और 100 % पर बताता है। यह कुछ रोकता नहीं।']],
       log: ['See who changed what', ['In the menu press Activity log and choose the days.', 'Each line shows the time, the entry, the old and the new value and the reason. Nobody can change or delete the log.'],
         'देखें किसने क्या बदला', ['मेन्यू में Activity log दबाएँ और दिन चुनें।', 'हर पंक्ति में समय, प्रविष्टि, पुराना और नया मान और कारण है। इस लॉग को कोई बदल या मिटा नहीं सकता।']],
-      data: ['Keep a backup of your own', ['The database is copied each night by itself.', 'For a copy of your own press Backup in the menu, then Save the backup. Keep the file where only you can open it.'],
-        'अपना बैकअप रखें', ['डेटाबेस की कॉपी हर रात अपने आप बनती है।', 'अपनी कॉपी के लिए मेन्यू में Backup, फिर Save the backup दबाएँ। फ़ाइल ऐसी जगह रखें जहाँ केवल आप खोल सकें।']]
+      data: ['Keep a backup of your own', ['All records are copied each night by themselves.', 'For a copy of your own press Backup in the menu, then Save the backup. Keep the file where only you can open it.'],
+        'अपना बैकअप रखें', ['सभी रिकॉर्ड की कॉपी हर रात अपने आप बनती है।', 'अपनी कॉपी के लिए मेन्यू में Backup, फिर Save the backup दबाएँ। फ़ाइल ऐसी जगह रखें जहाँ केवल आप खोल सकें।']]
     },
     faq: [
       ['The bill has several items.', 'Press Another item on this bill. Each line has its own item and amount. The bill counts once, with the sum of its lines.', 'एक बिल में कई चीज़ें हैं।', 'Another item on this bill दबाएँ। हर लाइन की अपनी चीज़ और रकम होती है। बिल एक ही बार गिना जाता है, लाइनों के जोड़ के साथ।', 'spend'],
@@ -52,7 +52,7 @@
       ['Do the wallet holders sign in?', 'No. Only Admin opens this portal. The persons sign on your screen or on a printed voucher.', 'क्या वॉलेट वाले लोग साइन इन करते हैं?', 'नहीं। यह पोर्टल केवल Admin खोलता है। लोग आपकी स्क्रीन पर या छपे वाउचर पर हस्ताक्षर करते हैं।', 'money'],
       ['A figure of a closed day was wrong.', 'Open the entry and press Take back. A reversal is made with the date of today. Then enter it again. Both stay visible for ever.', 'बंद दिन की रकम गलत थी।', 'प्रविष्टि खोलें और Take back दबाएँ। आज की तारीख से उल्टी प्रविष्टि बनती है। फिर दोबारा लिखें। दोनों हमेशा दिखती रहती हैं।', 'look'],
       ['Why does it say Too little data?', 'The portal does not guess. A forecast needs 7 days with entries, and a comparison of prices needs 5 earlier entries.', 'Too little data क्यों लिखा है?', 'पोर्टल अंदाज़ा नहीं लगाता। महीने के अनुमान के लिए 7 दिन की प्रविष्टियाँ चाहिए और दाम की तुलना के लिए 5 पुरानी प्रविष्टियाँ।', 'look'],
-      ['Who can see these figures?', 'Only Admin. The other portals get no expense, no wallet and no bill. The server refuses them.', 'ये आँकड़े कौन देख सकता है?', 'केवल Admin। दूसरे पोर्टलों को कोई खर्च, वॉलेट या बिल नहीं मिलता। सर्वर मना कर देता है।', 'look']
+      ['Who can see these figures?', 'Only Admin. The other portals get no expense, no wallet and no bill.', 'ये आँकड़े कौन देख सकता है?', 'केवल Admin। दूसरे पोर्टलों को कोई खर्च, वॉलेट या बिल नहीं मिलता।', 'look']
     ]
   };
   if (typeof module === 'object') module.exports = HELP; else (root.BALSONS_HELP = root.BALSONS_HELP || {}).expense = HELP;

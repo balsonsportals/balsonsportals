@@ -37,7 +37,7 @@
   /** Several orders at once, one for each vendor. */
   async function newOrders(list) {
     const all = list.map(o => entries({ vendorId: o.vendorId, kind: kindOf(o.items), requiredBy: dayOf(o) }, o.items));
-    try { await W.send(all.flatMap(e => e.list)); U.toast(all.length === 1 ? 'The draft was made. Look at it, then send it to Admin.' : all.length + ' drafts were made. Look at each one, then send it to Admin.'); S.run('orders:draft'); } catch (e) { U.toast(e.message); }
+    try { await W.send(all.flatMap(e => e.list)); U.toast(all.length === 1 ? 'The draft was made. Look at it, then send it to Admin.' : all.length + ' drafts were made. Look at each one, then send it to Admin.'); S.run('orders:draft'); } catch (e) { U.toast(X.say(e)); }
   }
   S.add('neworder', 'New order', { open: el => { el.innerHTML = '<div class="bp-note">Choose the vendor and the delivery date in the window. <button type="button" class="bp-link" data-go="orders">All orders</button></div>'; setTimeout(() => newOrder(), 0); }, draw: () => {} });
 
