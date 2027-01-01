@@ -101,6 +101,7 @@ form > .bp-group:first-child { margin-top: 0; }
 .bp-grid .num { text-align: right; font-variant-numeric: tabular-nums; } .bp-grid td.num { white-space: nowrap; }
 .bp-grid .act { white-space: nowrap; text-align: right; } .bp-grid .bp-num { white-space: nowrap; } .ad-side .bp-grid .bp-num { white-space: normal; }
 .bp-grid .pick { width: 34px; } .bp-grid .pick input { width: 20px; height: 20px; margin: 4px; accent-color: var(--c-800); }
+.bp-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 44px; margin: 0 0 6px; font-size: 14px; } .bp-pick label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 6px; cursor: pointer; } .bp-pick input { width: 20px; height: 20px; flex: none; margin: 4px 4px 4px 12px; accent-color: var(--c-800); } .bp-pick[hidden], .bp-pick [hidden] { display: none; }
 .bp-cell { font: inherit; color: inherit; text-align: inherit; background: none; border: 0; border-bottom: 1px dashed #8A9CA2; border-radius: 0; padding: 2px 0; min-height: 28px; cursor: text; }
 .bp-cell:hover { border-bottom-color: var(--c-600); background: var(--c-100); }
 .bp-mini { min-height: 34px; padding: 5px 10px; margin: 0 0 4px 4px; border: 1px solid var(--edge); border-radius: 7px; background: #fff; color: var(--ink); font: 600 13px/1.2 var(--font); cursor: pointer; }

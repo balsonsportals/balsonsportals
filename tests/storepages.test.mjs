@@ -62,6 +62,23 @@ test('ST-05, ST-06 search, filters, saved filters, categories, cards and table',
   await p.selectOption('#i-flag', ''); await p.selectOption('#i-state', 'Complete'); assert.equal(await n(), 9); await p.click('#i-clear'); await p.click('[data-look=table]'); assert.equal(await p.locator('#i-list tr[data-i]').count(), 12); await p.reload(); await W.open(p); await p.waitForSelector('#i-list tr[data-i]'); await a.end();
 });
 
+test('ST-08 Select all ticks the whole list of the filter, says what it ticked, and keeps hidden ticks in sight', async () => {
+  const a = await store({ at: '#items' }), { p, g } = a, line = () => p.innerText('#i-list .bp-pick span'), ticks = () => p.locator('#i-list [data-tick]:checked').count(), all = '#i-list .bp-pick [data-all]';
+  assert.equal(await line(), ''); await p.click('[data-cat="Lifting & Rigging Equipment"]'); assert.match(await p.innerText('#i-list .bp-pick label'), /Select all 3/); await p.check(all); assert.equal(await ticks(), 3); assert.equal(await line(), 'All 3 are ticked.'); assert.equal(await p.innerText('#i-picked'), '3 chosen');
+  await p.uncheck('.st-card:has-text("LR-002") [data-tick]'); assert.equal(await line(), '2 of 3 ticked.'); assert.ok(await p.evaluate(x => document.querySelector(x).indeterminate, all));
+  await p.click('[data-look=table]'); assert.equal(await ticks(), 2, 'the table keeps the ticks of the cards'); await p.click('[data-cat="Hardware & Fasteners"]'); assert.equal(await line(), '2 are ticked but not in this list.'); await p.check(all); assert.equal(await line(), 'All 4 are ticked. 2 more are ticked but not in this list.');
+  await p.uncheck(all); assert.equal(await p.innerText('#i-picked'), '2 chosen', 'taking the tick away touches only this list'); await p.click('#i-clear'); await p.click('#i-lab'); assert.match((await a.paper()).text, /2 labels[^]*LR-001[^]*LR-003/);
+  await p.click('#i-list [data-none]'); assert.equal(await ticks(), 0); assert.equal(await line(), ''); await p.fill('#i-find', 'no such item'); assert.ok(!await p.isVisible('#i-list .bp-pick')); await p.fill('#i-find', ''); await p.click('[data-cat="Lifting & Rigging Equipment"]'); await p.check(all);
+  await p.click('#i-more'); await p.fill('#m-v', 'C-1'); assert.match(await p.innerText('#m-list'), /3 of 3 will change/); await a.save(/3 saved/); assert.deepEqual(g.table('Tools').filter(t => t.bin === 'C-1').map(t => t.itemId).sort(), ['LR-001', 'LR-002', 'LR-003']); assert.equal(await line(), ''); await a.end();
+});
+
+test('Select all takes the items behind Show more too, and a change of many items is saved whole', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => t('PT-' + String(i + 101), 'Power Tools & Equipment', 'Test drill ' + i, 1)), a = await store({ empty: true, prepare: g => assert.ok(g.as('store', 'storeImport', { code: code(), pin: g.pins.store, confirm: 'IMPORT', file: { tools: many, hseGaps: [] } }).ok), at: '#items' }), { p, g } = a, line = () => p.innerText('#i-list .bp-pick span');
+  await p.click('[data-cat="Power Tools & Equipment"]'); await p.check('#i-list [data-all]'); assert.equal(await line(), 'All 60 are ticked, also the 36 behind Show more.'); await p.click('[data-look=table]'); assert.equal(await line(), 'All 60 are ticked, also the 30 behind Show more.');
+  await p.click('#i-list [data-more]'); assert.equal(await p.locator('#i-list [data-tick]:checked').count(), 60); assert.equal(await line(), 'All 60 are ticked.'); await p.click('#i-more'); await p.fill('#m-v', 'D-1'); assert.match(await p.innerText('#m-list'), /60 of 60 will change/); await a.save(/60 saved/); assert.equal(g.table('Tools').filter(t => t.bin === 'D-1').length, 60);
+  await a.go('tobuy:'); await p.check('#tb-list [data-all]'); assert.match(await p.innerText('#tb-n'), /ticked/); await a.go('quotes'); await p.check('#q-list [data-all]'); assert.match(await p.innerText('#q-n'), /items are ticked/); await a.end();
+});
+
 test('every published picture of a tool is used, small, square, free to use and named with its maker', () => {
   const root = {}; new Function('self', readFileSync(join(HOME, 'photos/photos.js'), 'utf8'))(root); const { kinds, items } = root.BALSONS_PHOTOS, dir = readdirSync(join(HOME, 'photos')).filter(f => f !== 'photos.js').sort();
   assert.deepEqual(dir, Object.keys(kinds).map(k => k + '.webp').sort()); assert.deepEqual(Object.keys(kinds).filter(k => !Object.values(items).includes(k)), []); assert.deepEqual(Object.values(items).filter(k => !kinds[k]), []);
@@ -130,7 +147,7 @@ test('ST-13, R-ST-06 the lock of an expired certificate on the issue, the pass a
 });
 
 test('R-ST-10, ST-11, NEW-31 a crew kit is issued in one step, and Store edits what belongs to it', async () => {
-  const a = await store({ at: '#kits' }), { p, g } = a; const before = g.table('Loans').length; assert.match(await p.innerText('#k-list'), /Rigging Crew Kit/); await p.click('#k-list >> text=Rigging Crew Kit'); assert.match(await p.textContent('#k-go'), /Issue 2 items/);
+  const a = await store({ at: '#kits' }), { p, g } = a; const before = g.table('Loans').length; assert.match(await p.innerText('#k-list'), /Rigging Crew Kit/); await p.click('#k-list >> text=Rigging Crew Kit'); assert.match(await p.textContent('#k-go'), /Issue 2 items/); assert.ok(await p.isChecked('#k-all')); await p.uncheck('#k-all'); assert.ok(await p.isDisabled('#k-go')); await p.check('#k-all'); assert.match(await p.textContent('#k-go'), /Issue 2 items/);
   await p.click('#k-edit'); await p.fill('#ke-item', 'HF-001'); await p.click('#ke-put'); await a.save(/was saved/); assert.ok(row(g, 'Kits', 'name', 'Rigging Crew Kit').kitItems.includes('HF-001')); await p.waitForFunction(() => /3 items/.test(document.querySelector('#k-go').textContent)); await p.uncheck('#k-rows [data-id="LR-003"]');
   await p.fill('#is-emp', FITTER); await p.fill('#k-site', 'Bay 2'); await a.sign(); await a.says(() => p.click('#k-go'), /2 items issued/); const l = g.table('Loans').slice(before); assert.deepEqual(l.map(x => [x.itemId, x.qty, x.zone, x.due]).sort(), [['HF-001', 1, 'Rigging Crew Kit', day(14)], ['LR-001', 1, 'Rigging Crew Kit', day(14)]]); assert.equal(l[0].signature, l[1].signature); assert.deepEqual([qty(g, 'HF-001'), qty(g, 'LR-001')], [9, 7]);
   await p.click('#k-add'); await p.fill('#ke-name', 'Small Kit'); await p.fill('#ke-item', 'Test grease'); await p.click('#ke-put'); await a.save(/was saved/); assert.deepEqual(last(g, 'Kits').kitItems, ['CH-001']); await a.end();

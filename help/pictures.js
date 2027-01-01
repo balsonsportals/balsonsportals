@@ -68,7 +68,7 @@ self.BALSONS_PICTURES = {
    ],
    "store": [
     { "file": "admin-store-1.webp", "w": 1118, "h": 1282 },
-    { "file": "admin-store-2.webp", "w": 1118, "h": 546 }
+    { "file": "admin-store-2.webp", "w": 1118, "h": 596 }
    ],
    "approvals": [
     { "file": "admin-approvals-1.webp", "w": 1118, "h": 664 },
@@ -131,7 +131,7 @@ self.BALSONS_PICTURES = {
     { "file": "hr-registrations-2.webp", "w": 916, "h": 1209 }
    ],
    "workers": [
-    { "file": "hr-workers-1.webp", "w": 1118, "h": 587 },
+    { "file": "hr-workers-1.webp", "w": 1118, "h": 637 },
     { "file": "hr-workers-2.webp", "w": 1118, "h": 326 }
    ],
    "certificates": [
@@ -242,10 +242,10 @@ self.BALSONS_PICTURES = {
     { "file": "store-home-1.webp", "w": 1118, "h": 1783 }
    ],
    "items": [
-    { "file": "store-items-1.webp", "w": 992, "h": 657 }
+    { "file": "store-items-1.webp", "w": 992, "h": 707 }
    ],
    "photos": [
-    { "file": "store-photos-1.webp", "w": 1118, "h": 858 },
+    { "file": "store-photos-1.webp", "w": 1118, "h": 908 },
     { "file": "store-photos-2.webp", "w": 636, "h": 680 },
     { "file": "store-photos-3.webp", "w": 1118, "h": 397 }
    ],
@@ -254,7 +254,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-tbd-2.webp", "w": 1118, "h": 255 }
    ],
    "labels": [
-    { "file": "store-labels-1.webp", "w": 1118, "h": 698 },
+    { "file": "store-labels-1.webp", "w": 1118, "h": 748 },
     { "file": "store-labels-2.webp", "w": 916, "h": 519 }
    ],
    "issue": [
@@ -290,7 +290,7 @@ self.BALSONS_PICTURES = {
     { "file": "store-have-2.webp", "w": 1118, "h": 468 }
    ],
    "tobuy": [
-    { "file": "store-tobuy-1.webp", "w": 1118, "h": 719 },
+    { "file": "store-tobuy-1.webp", "w": 1118, "h": 769 },
     { "file": "store-tobuy-2.webp", "w": 636, "h": 607 }
    ],
    "needs": [
@@ -335,8 +335,8 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-home-1.webp", "w": 1118, "h": 1567 }
    ],
    "needs": [
-    { "file": "purchase-needs-1.webp", "w": 1118, "h": 487 },
-    { "file": "purchase-needs-2.webp", "w": 636, "h": 709 }
+    { "file": "purchase-needs-1.webp", "w": 1118, "h": 558 },
+    { "file": "purchase-needs-2.webp", "w": 636, "h": 757 }
    ],
    "others": [
     { "file": "purchase-others-1.webp", "w": 636, "h": 892 },
@@ -347,7 +347,7 @@ self.BALSONS_PICTURES = {
     { "file": "purchase-rfqs-2.webp", "w": 636, "h": 571 }
    ],
    "quotes": [
-    { "file": "purchase-quotes-1.webp", "w": 1118, "h": 1006 }
+    { "file": "purchase-quotes-1.webp", "w": 1118, "h": 1056 }
    ],
    "orders": [
     { "file": "purchase-orders-1.webp", "w": 1118, "h": 736 },
