@@ -173,7 +173,7 @@
       },
       draw: arg => {
         const l = rows({ tbd: arg === 'tbd' }), el = $('d-list');
-        if (!cards) { W.grid(el, { table: 'Employees', rows: l, pick: chosen, empty: 'No worker matches.', cols: cols(), actions: actions }); return; }
+        if (!cards) { W.grid(el, { table: 'Employees', rows: l, pick: chosen, only: true, empty: 'No worker matches.', cols: cols(), actions: actions }); return; }
         const max = Number(el.dataset.max) || 24; el.onchange = null;
         el.innerHTML = '<div class="hr-cards">' + l.slice(0, max).map((e, i) => '<section class="hr-card ' + e.category + '" data-i="' + i + '">' + face(e.empId, e.name) + '<div><h3>' + esc(e.name) + W.state(e) + '</h3><p>' + esc(e.trade || 'No trade') + '</p><p class="bp-num">' + esc(e.empId || 'No number yet') + '</p></div><div class="wide"><p>' + esc([e.dept, e.site].filter(Boolean).join(', ')) + '</p>' + (isHr() || category === 'Contract' ? '<p><b>' + esc(pay(e)) + '</b></p>' : '') + '<p>Police ' + certTag(e.empId, 'Police') + ' Medical ' + certTag(e.empId, 'Medical') + '</p><p>' + statusTag(e) + (e.cardReprint ? ' ' + tag('warn', 'Card to reprint') : '') + '</p></div><div class="bp-row wide">' + W.steps(actions(e)) + '</div></section>').join('') + '</div>' + (l.length ? '' : '<p class="bp-empty">No worker matches.</p>') + (l.length > max ? '<button type="button" class="bp-btn soft" data-more>Show more (' + max + ' of ' + l.length + ')</button>' : '');
         el.onclick = ev => { if (ev.target.closest('[data-more]')) { el.dataset.max = max + 24; S.draw(); return; } const b = ev.target.closest('button'); if (!b) return; if (b.dataset.rest !== undefined) { W.rest(b); return; } const e = l[b.closest('[data-i]').dataset.i]; actions(e)[b.dataset.a][1](e, b); };
