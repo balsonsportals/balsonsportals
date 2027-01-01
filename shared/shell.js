@@ -55,14 +55,15 @@
     const list = Object.keys(fields), key = D.TABLES[table].key;
     U.openWindow('Change ' + recs.length + ' records', '<form>' + pick('m-field', 'Field to change', list.map(n => [n, fields[n].label || D.field(table, n).heading])) + '<div id="m-value"></div><div id="m-list"></div><div class="bp-msg" role="alert"></div><div class="bp-row"><button class="bp-btn" type="submit">Save the changes</button><button type="button" class="bp-btn soft" id="m-no">Go back</button></div></form>', box => {
       const f = box.querySelector('form'), name = () => $('m-field').value, value = () => W.read($('m-value'), table, [name()])[name()];
-      const show = () => { const v = value(), go = recs.filter(r => JSON.stringify(r[name()]) !== JSON.stringify(v)); $('m-list').innerHTML = '<p><b>' + go.length + '</b> of ' + recs.length + ' will change.</p><ul class="bp-list hr-short">' + go.slice(0, 60).map(r => '<li><b>' + esc(r[key]) + '</b> ' + esc(r.name || '') + ': ' + esc(W.show(table, name(), r[name()]) || '(empty)') + ' \u2192 <b>' + esc(W.show(table, name(), v) || '(empty)') + '</b></li>').join('') + '</ul>'; return go; };
+      const show = () => { const v = value(), go = recs.filter(r => JSON.stringify(r[name()]) !== JSON.stringify(v)); $('m-list').innerHTML = '<p><b>' + go.length + '</b> of ' + recs.length + ' will change.</p><ul class="bp-list hr-short">' + go.slice(0, 400).map(r => '<li><b>' + esc(r[key]) + '</b> ' + esc(r.name || '') + ': ' + esc(W.show(table, name(), r[name()]) || '(empty)') + ' \u2192 <b>' + esc(W.show(table, name(), v) || '(empty)') + '</b></li>').join('') + (go.length > 400 ? '<li>and ' + (go.length - 400) + ' more</li>' : '') + '</ul>'; return go; };
       const field = () => { $('m-value').innerHTML = W.input(table, name(), Object.assign({ id: 'm-v' }, fields[name()])); $('m-v').oninput = show; show(); };
       $('m-field').onchange = field; $('m-no').onclick = () => U.closeWindow(true); field();
       U.onSubmit(f, f.querySelector('.bp-msg'), async () => {
         const v = value(), go = show(); if (!go.length) throw X.fail('BAD_INPUT', 'No record would change.');
-        const a = await R.saveAll(go.map(r => [table, 'update', { [name()]: v }, { recordId: r.recordId }])), bad = a.filter(x => x.state === 'refused'), ok = a.filter(x => x.state === 'saved').length;
+        if (go.length > 25) f.querySelector('.bp-msg').textContent = 'Saving ' + go.length + ' changes\u2026';
+        const a = await R.saveAll(go.map(r => [table, 'update', { [name()]: v }, { recordId: r.recordId }]), 20000), bad = a.filter(x => x.state === 'refused'), ok = a.filter(x => x.state === 'saved').length;
         for (const x of bad) await R.remove(x.code, true);
-        U.closeWindow(true); U.toast(ok + ' saved.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + ' waiting to send.' : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '')); if (done) done();
+        U.closeWindow(true); U.toast(ok + ' saved.' + (a.length - ok - bad.length ? ' ' + (a.length - ok - bad.length) + (a.some(x => x.sending) ? ' are still being sent.' : ' waiting to send.') : '') + (bad.length ? ' ' + bad.length + ' not accepted: ' + bad[0].error : '')); if (done) done();
       });
     });
   }
