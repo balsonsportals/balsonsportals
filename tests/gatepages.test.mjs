@@ -173,3 +173,12 @@ test('After the restart of the numbers on 1 January 2027 a device of the Gate gi
   await a.says(() => p.click('#d-return'), /unused numbers were returned/); assert.deepEqual(await p.evaluate(async () => [await window.BALSONS.records.numbersLeft('CHL'), await window.BALSONS.records.numbersLeft('IN')]), [[], []]);
   await p.evaluate(async () => { for (const s of ['CHL', 'IN', 'OUT', 'VIS']) await window.BALSONS.records.topUp(s, 20); }); assert.deepEqual(await p.evaluate(async () => [(await window.BALSONS.records.numbersLeft('CHL'))[0], (await window.BALSONS.records.numbersLeft('IN'))[0]]), [`BHLS-CHL-${fy}-0001`, 'IN-0001']); await a.end();
 });
+test('A device of the Gate throws the numbers away by itself that it had before 1 January 2027', async () => {
+  const a = await gate(), { p } = a, kv = f => p.evaluate(f);
+  const fy = (await p.evaluate(() => window.BALSONS.records.numbersLeft('CHL')))[0].match(/\d\d-\d\d/)[0];
+  await p.evaluate(fy => window.BALSONS.storage.tx('kv', 'readwrite', s => { s.delete('numbers-2027:gate:CHL'); s.delete('numbers-2027:gate:IN'); s.put(['BHLS-CHL-' + fy + '-0907', 'BHLS-CHL-' + fy + '-0908'], 'numbers:gate:CHL'); s.put(['IN-0907'], 'numbers:gate:IN'); }), fy);
+  const left = () => kv(async () => [await window.BALSONS.records.numbersLeft('CHL'), await window.BALSONS.records.numbersLeft('IN'), await window.BALSONS.storage.get('numbers:gate:CHL'), await window.BALSONS.storage.get('numbers:gate:IN')].map(x => x || null));
+  assert.deepEqual(await left(), [[], [], null, null]);      // also without internet: an old number is never offered
+  await kv(async () => { for (const s of ['CHL', 'IN']) await window.BALSONS.records.topUp(s, 20); });
+  const [chl, inn] = await left(); assert.equal(chl.length, 20); assert.equal(inn.length, 20); assert.ok(!chl.concat(inn).some(n => /090[78]$/.test(n))); await a.end();
+});
