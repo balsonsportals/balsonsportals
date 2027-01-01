@@ -59,7 +59,7 @@ test('the portal opens while the slow phone still makes the key for work without
 
 test('a lock while the Gate fetches reserved numbers does no harm: no error, and the numbers stay on the device', async () => {
   const g = readyGoogle(), d = await W.device(browser, g, site.base + 'gate.html'); let given = []; await d.ctx.route(/script\.google\.com/, async r => { const body = r.request().postData(); if (!/"action":"reserveNumbers"/.test(body)) return r.fallback(); const reply = g.post(body); given = given.concat(reply.numbers || []); await new Promise(ok => setTimeout(ok, 700)); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(reply) }); }); const p = await d.page(); await W.signIn(p, g, 'gate'); await Promise.all([p.waitForRequest(r => /"action":"reserveNumbers"/.test(r.postData() || '')), W.open(p)]); await p.evaluate(() => window.BALSONS.session.lock('person')); await p.waitForSelector('#in-pin');
-  const kept = () => p.evaluate(() => new Promise(ok => window.BALSONS.storage.tx('kv', 'readonly', s => { const v = s.get('numbers:gate:CHL'); v.onsuccess = () => ok(v.result || []); })));
+  const kept = () => p.evaluate(() => new Promise(ok => window.BALSONS.storage.tx('kv', 'readonly', s => { const v = s.get('numbers-2027:gate:CHL'); v.onsuccess = () => ok(v.result || []); })));
   for (let i = 0; i < 60 && !(await kept()).length; i++) await p.waitForTimeout(50); assert.ok(given.length >= 20); assert.deepEqual(await kept(), given); assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 

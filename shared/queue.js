@@ -305,12 +305,14 @@
   const unsent = () => waiting.map(q => Object.assign({}, q));
 
   // ---- Reserved numbers, so that a document printed offline already has its final number
-  const piles = series => ['numbers:' + seat() + ':' + series, 'numbers-old:' + seat()];      // the names are read first: the portal may be locked before the numbers are there
+  // The numbers began again at 1 on 1 January 2027. What a device had reserved before stands in the third pile. It is never used again and is thrown away.
+  const piles = series => ['numbers-2027:' + seat() + ':' + series, 'numbers-old:' + seat(), 'numbers:' + seat() + ':' + series];      // the names are read first: the portal may be locked before the numbers are there
   /** What a number of this kind starts with today. The financial year changes on 1 April, India time. */
   const starts = series => D.SERIES[series].text.replace('{FY}', C.financialYear(new Date(X.now() + 19800000).toISOString().slice(0, 10)));
   const inOrder = list => Array.from(new Set(list)).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
   /** Changes the pile in one step, so that two tabs never take the same number. Numbers of a past year are put aside. change(list) may take from the list or add to it. */
-  const inPile = (series, change, [pile, old] = piles(series)) => S.tx('kv', 'readwrite', s => new Promise((ok, no) => {
+  const inPile = (series, change, [pile, old, before] = piles(series)) => S.tx('kv', 'readwrite', s => new Promise((ok, no) => {
+    s.delete(before);
     const a = s.get(pile), b = s.get(old);
     b.onsuccess = () => { try { const all = a.result || [], good = all.filter(n => n.startsWith(starts(series))), past = all.filter(n => !good.includes(n)), out = change(good); s.put(good, pile); if (past.length) s.put((b.result || []).concat(past), old); ok(out); } catch (e) { no(e); } };
   }));
